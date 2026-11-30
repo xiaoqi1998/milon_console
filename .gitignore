@@ -69,3 +69,36 @@ tools/seeder/seed_state.json.tmp
 tools/seeder/__pycache__/
 __pycache__/
 *.pyc
+
+# ============================================================
+# 密钥与凭据(2026-11-30 开源清理)
+# 以下模式均为本地调试产物,含明文私钥/助记词/证书,严禁入库
+# ============================================================
+*.hex
+*_priv*.json
+*priv*.hex
+*_testdata.json
+*_accounts.json
+_legacy_accounts.json
+audit_keys/
+seedaccounts/
+vc_*.json
+*_report.json
+*_result.json
+*_params.json
+*_dataset.json
+
+# 本地调试产物
+*.bak-*
+nul
+gui-test-screenshots/
+*.pem
+*.key
+*.p12
+*.pfx
+
+# 内部设计流程文档(AI 协作产物,保留在本地不入库)
+docs/superpowers/
+
+# Python SDK 已有独立开源仓库 xiaoqi1998/milon-python-sdk
+pysdk-develop/

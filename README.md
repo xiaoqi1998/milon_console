@@ -11,7 +11,7 @@ Milon API Server 将 Milon Go SDK 封装成 RESTful HTTP API，并提供一个�
 - 账户与密钥工具：支持账户生成、公钥派生、地址派生、签名与验签。
 - 多种支付/签名模式：支持 `unified_payer_all`、`unified_dual_sign`、`unified_payer_only_gas`、`split`、`multi_signer`、`sponsored`。
 - Faucet：支持领水和余额查询。
-- MCP 端点：`/mcp` 把 REST 能力全量映射为 64 个 MCP 工具，供 ZCode / Claude 等 AI 编程代理直连。
+- MCP 端点：`/mcp` 把 REST 能力映射为 50 个 MCP 工具，供 ZCode / Claude 等 AI 编程代理直连。
 - Web 控制台：访问 `http://localhost:8080` 可打开调试页面。
 
 ## 快速开始
@@ -88,7 +88,7 @@ curl http://localhost:8080/api/version
 | `DEFAULT_NETWORK` | `devNet` | 默认网络，支持 `devNet`（走代理）、`dev-node1`..`dev-node4`（直连节点） |
 | `MILON_RPC_URL` | 空 | 覆盖 `devNet`（代理）的 RPC 地址 |
 | `MILON_DEV_NODES` | 空 | 覆盖直连节点列表，逗号分隔；第 i 项成为 `dev-node(i+1)`，条目数随列表长度变化 |
-| `MILON_CHAIN_ID` | `0` | 自定义 chain id |
+| `MILON_CHAIN_ID` | `0` | 覆盖全部内置网络的 chain id（`0` = 不覆盖，跟随 SDK 内置的 10010）。链 id 混进每笔交易/指令/授权哈希，必须与实际对话的链一致 |
 | `ENABLE_BODY_LOG` | `false` | 是否记录请求体与响应体（脱敏后输出，见下方说明） |
 | `MCP_AUTH_TOKEN` | 空 | `/mcp` 端点的 Bearer 鉴权令牌；为空时不鉴权 |
 | `MILON_ACCOUNTS` | 空 | 自托管兜底的操作账户（raw JSON 数组，非 base64）；`X-Milon-Accounts` 请求头优先，详见 MCP 章「客户端配置操作账户」 |
@@ -307,7 +307,7 @@ curl http://localhost:8080/api/idl/metadata
 
 ## MCP
 
-服务在同一端口内置 MCP（Model Context Protocol）端点 `/mcp`，把 REST 能力全量映射为 **64 个 MCP 工具**，供 ZCode、Claude 等 AI 编程代理直接以自然语言驱动链上操作。工具与 REST 端点一一对应，行为完全一致，完整对照表见 [API.md](API.md) 的「MCP 端点」章节；也可经 `GET /api/mcp/tools` 程序化获取工具清单（含名称/描述/分组/REST 映射，与注册表同源），或直接在 Web 控制台的「MCP 接入」页查看配置方法与可搜索的工具总览。全部工具调用随 /mcp 请求的 X-Milon-Network 头选择网络（缺省走服务端默认网络），多用户各带各的头互不干扰；REST 侧为同名请求头。
+服务在同一端口内置 MCP（Model Context Protocol）端点 `/mcp`，把 REST 能力映射为 **50 个 MCP 工具**，供 ZCode、Claude 等 AI 编程代理直接以自然语言驱动链上操作。工具与 REST 端点一一对应，行为完全一致，完整对照表见 [API.md](API.md) 的「MCP 端点」章节；也可经 `GET /api/mcp/tools` 程序化获取工具清单（含名称/描述/分组/REST 映射，与注册表同源），或直接在 Web 控制台的「MCP 接入」页查看配置方法与可搜索的工具总览。全部工具调用随 /mcp 请求的 X-Milon-Network 头选择网络（缺省走服务端默认网络），多用户各带各的头互不干扰；REST 侧为同名请求头。
 
 其中 7 个为面向 AI 高频工作流的高层封装：`tx_track`（交易全链路追踪）、`idl_apps`/`idl_methods`（IDL 分页查询，避免 200KB 上下文爆炸）、`transfer_mil`（转账快捷封装）、`account_summary`（地址全景聚合）、`contract_write_safe`（先模拟再上链）、`error_lookup`（错误码翻译）。
 
@@ -500,14 +500,26 @@ milon-api-server/
 │   ├── util.go
 │   └── view_handler.go
 ├── middleware/                   # CORS 和请求日志
-├── mcpserver/                    # MCP 端点（/mcp，64 个工具映射 REST）
+├── mcpserver/                    # MCP 端点（/mcp，50 个工具映射 REST）
 ├── types/                        # 请求、响应和转换辅助类型
 ├── static/                       # Web 调试控制台
+├── tools/
+│   ├── seeder/                   # 测试数据播种器（Python）
+│   ├── static_tests/             # 前端源码直抽测试（node）
+│   └── ...                       # 各类探针与运维脚本
 └── gosdk-develop/                # 内置 Milon Go SDK
 ```
 
 ## 备注
 
-- `gosdk-develop/` 是当前项目直接依赖的本地 SDK 源码目录。
-- `gosdk-develop-backup-20260812/` 是备份目录，不参与 `go.mod` 的 replace。
+- `gosdk-develop/` 是当前项目直接依赖的本地 SDK 源码目录，`go.mod` 通过 `replace` 指向它。
+- 前端测试位于 `tools/static_tests/`，运行 `node tools/static_tests/test_seed_overview.js` 之类即可；它们直接从 `static/` 抽取真实源码做断言，无需构建。
 - 生产环境建议关闭 `ENABLE_UTIL_SIGN`，并将 `ALLOWED_ORIGINS` 配置为明确域名。
+
+## 许可证
+
+[MIT](LICENSE)
+
+## 相关仓库
+
+- [milon-python-sdk](https://github.com/xiaoqi1998/milon-python-sdk) — Milon Python SDK
