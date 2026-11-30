@@ -160,14 +160,14 @@ func (h *ContractHandler) ReadContractMulti(c *gin.Context) {
 		return
 	}
 
-	// 2026-11-30 批三：view=decoded 逐条按 IDL 解码。
+	// 2026-11-30 批三：view 逐条按 IDL 解码。
 	// 评测实测 contract_read 回 1000000、contract_read_multi 回裸 postcard hex
 	// （0x0200039af...），同一语义两种形态，后者 AI 拿到手用不了——
 	// "批量读省往返"的设计意图被废掉。
 	//
-	// 过渡期默认 raw（2026-11-30 定稿）：默认改 decoded 属破坏性变更，
-	// 会让依赖裸 hex 的现有调用方失效，故先保兼容，文档引导用 decoded。
-	if c.DefaultQuery("view", "raw") == "decoded" {
+	// 默认已翻转为 decoded（2026-11-30 定稿）：裸 hex 是功能性缺陷而非可选
+	// 风格，过渡期结束后以解码后形态为默认。显式 view=raw 保留原始字节出口。
+	if resolveReadMultiView(c.Query("view")) == readMultiViewDecoded {
 		specs := make([]multiDecodeSpec, 0, len(req.Instructions))
 		for i, ix := range req.Instructions {
 			spec := multiDecodeSpec{MethodName: ix.MethodName}
@@ -206,6 +206,9 @@ func (h *ContractHandler) ReadContractMulti(c *gin.Context) {
 		return
 	}
 
+	// 显式 view=raw：保留原始 postcard hex 出口（需要自行解码/存档的调用方）。
+	// 保持原有返回形态（裸 hex 字符串），不额外包一层——这是过渡期就存在的
+	// 契约，显式请求 raw 的调用方按原样消费。
 	c.JSON(http.StatusOK, types.SuccessResponse(hexEncodeRaw(result.HTTPResponseBody), "ok"))
 }
 

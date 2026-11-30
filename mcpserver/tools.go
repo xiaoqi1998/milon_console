@@ -170,7 +170,7 @@ type readContractMultiItemArgs struct {
 // contractReadMultiArgs 镜像 readContractMultiRequest（handler/contract.go:103，POST /api/read/multi）。
 type contractReadMultiArgs struct {
 	Instructions []readContractMultiItemArgs `json:"instructions" jsonschema:"只读指令列表（多条打包，单条用 contract_read）"`
-	View         string                      `json:"view,omitempty" jsonschema:"可选：raw（缺省，回裸 postcard hex）/ decoded（按 IDL 逐条解码，AI 可直接用）"`
+	View         string                      `json:"view,omitempty" jsonschema:"可选：decoded（缺省，按 IDL 逐条解码，AI 可直接用）/ raw（回裸 postcard hex，需自行解码时用）"`
 }
 
 // paymentMode 的字段描述分两级（2026-10 去重）：完整版（各模式字段组合）只在
@@ -1185,7 +1185,7 @@ func RegisterTools(srv *mcp.Server, exec *Executor) {
 
 	// 合约只读（view）
 	registerTool[contractReadArgs](srv, exec, "contract_read", "只读合约调用（按 IDL 方法名查询链上状态）", RESTMapping{Method: "POST", PathTemplate: "/api/read"})
-	registerTool[contractReadMultiArgs](srv, exec, "contract_read_multi", "批量只读合约调用（多指令打包单次查询）；view=decoded 可逐条解码成可直接用的值", RESTMapping{Method: "POST", PathTemplate: "/api/read/multi", QueryParams: []string{"view"}})
+	registerTool[contractReadMultiArgs](srv, exec, "contract_read_multi", "批量只读合约调用（多指令打包单次查询）；缺省 view=decoded 逐条解码成可直接用的值，view=raw 回裸 hex", RESTMapping{Method: "POST", PathTemplate: "/api/read/multi", QueryParams: []string{"view"}})
 
 	// 合约模拟（dry-run，不消耗 gas）
 	registerTool[contractSimulateArgs](srv, exec, "contract_simulate", "模拟执行合约写调用（dry-run，模拟签名，无需私钥）", RESTMapping{Method: "POST", PathTemplate: "/api/simulate"})

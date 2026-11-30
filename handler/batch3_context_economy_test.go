@@ -174,3 +174,32 @@ func encodeU64ForTest(v uint64) []byte {
 		return out
 	}
 }
+
+// TestReadMultiDefaultIsDecoded：默认视图已翻转为 decoded（2026-11-30 定稿）。
+//
+// 过渡期（默认 raw）已结束：批量读返回裸 postcard hex 是评测认定的功能性缺陷
+// （AI 拿到手用不了），故翻转为 decoded。显式 view=raw 仍保留，供需要原始
+// 字节的调用方使用。
+func TestReadMultiDefaultIsDecoded(t *testing.T) {
+	h, _ := newDeriveHandler(t)
+	_ = h
+
+	cases := []struct {
+		name  string
+		query string // 原样传入 view 参数值（空串 = 未传）
+		want  string
+	}{
+		{"不传 view", "", "decoded"},
+		{"显式 decoded", "decoded", "decoded"},
+		{"显式 raw", "raw", "raw"},
+		{"非法值回落默认", "whatever", "decoded"},
+		{"大小写宽容", "RAW", "raw"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := resolveReadMultiView(c.query); got != c.want {
+				t.Errorf("resolveReadMultiView(%q) = %q, want %q", c.query, got, c.want)
+			}
+		})
+	}
+}

@@ -37,7 +37,7 @@
 | 批次划分 | 按风险递增分四批 |
 | `tx_track.payer` | 新增 `payerIndex` 同值字段，保留 `payer` 兼容 |
 | `contract_multi` 同构 bug | **纳入批一**（与 `contract_write` 同源，一起修） |
-| `contract_read_multi` 默认值 | **过渡期默认 `raw`**，文档引导 `decoded`，观察后再决定翻转 |
+| `contract_read_multi` 默认值 | **默认 `decoded`**（2026-11-30 用户拍板翻转，跳过观察期）；`view=raw` 保留原始字节出口 |
 | 批四（长流程原子性） | **本期搁置**，待批一~三交付后单独立项 |
 
 ## 三、批一：主路径一次调通（可靠性 + 易用性核心）
@@ -168,10 +168,13 @@ contract_write(safe 缺省 true)
    - 预期：单方法查询 18KB → ~1KB
 
 2. **`contract_read_multi` 解码返回**
-   - 新增 `view=decoded|raw`，**默认 `raw`（过渡期，2026-11-30 定稿）**
-   - 过渡理由：默认改 `decoded` 属破坏性变更，会让现有依赖裸 hex 的调用方失效。
-     先默认 `raw` 保持兼容，`guide` 与 schema 引导使用 `view=decoded`；
-     待观察一轮后再决定是否翻转默认值。
+   - 新增 `view=decoded|raw`，**默认已翻转为 `decoded`（2026-11-30 用户决定）**
+   - 翻转理由：裸 postcard hex 是评测认定的**功能性缺陷**而非可选风格（同一语义
+     `contract_read` 回 `1000000`、`contract_read_multi` 回 `0x0200039af...`，
+     AI 拿到手无法使用）。原计划的"观察一轮再翻转"由用户直接拍板跳过。
+   - 兼容出口：显式 `view=raw` 保留原始字节（返回形态不变，仍是裸 hex 字符串，
+     不额外包一层）；非法 view 值回落默认 `decoded` 而非报错——view 是呈现选项，
+     拼错不该让整次查询失败。
    - **实现路径（自查修正）**：`BatchView` 已返回 `ViewResult.BodyBatchViewItems []*api.BatchViewItem`
      （`gosdk-develop/rpcClientV1.go:36-41`），每项 `Data []byte` 就是按请求顺序切好的单条载荷
      （`gosdk-develop/api/batchView.go:18`）。**无需自行解析 postcard 切分**，逐条调

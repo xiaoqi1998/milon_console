@@ -177,7 +177,7 @@ account_generate（或已有私钥）→ faucet_claim 领水 → transfer_mil(to
 
 ## 2. 合约只读（查状态）
 idl_apps 看清单 → idl_methods(appName, method=单方法) 拿参数名 → contract_read；
-多条查询一次打包 contract_read_multi（省往返；加 view=decoded 直接拿解码后的值）
+多条查询一次打包 contract_read_multi（省往返；缺省已逐条解码成可直接用的值）
 
 ## 3. 安全写合约（推荐默认，就是 contract_write 的缺省行为）
 idl_methods(app, method=单方法) 拿参数 → contract_write：safe 缺省开（先 simulate，
@@ -257,7 +257,7 @@ account_config_list 脱敏核对 → contract_write 等写工具只传地址免�
 	"performance": `# 提速技巧 (doc_version ` + guideDocVersion + `)
 
 ## 少跑往返
-- 批量读：contract_read_multi（IDL 方法级打包，加 view=decoded 直接拿解码后的值）或 view_multi（预构建 wire 打包），别循环单发
+- 批量读：contract_read_multi（IDL 方法级打包，缺省逐条解码；要原始字节传 view=raw）或 view_multi（预构建 wire 打包），别循环单发
 - 聚合读：account_summary 一次顶四查（余额/冻结/冷却/DID）
 - 元数据：先 idl_apps（轻清单）再 idl_methods(app, method=单方法)；单方法默认只回该方法，需 types/errors/constants 时加 include=，别拉 idl_metadata 全量
 

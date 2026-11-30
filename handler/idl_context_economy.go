@@ -62,6 +62,28 @@ func applyIncludeFilter(meta *idlAppMeta, include string) {
 	}
 }
 
+// readMultiViewDecoded / readMultiViewRaw 是 contract_read_multi 的两种视图。
+const (
+	readMultiViewDecoded = "decoded"
+	readMultiViewRaw     = "raw"
+)
+
+// resolveReadMultiView 决定批量读的返回形态（2026-11-30 定稿：默认 decoded）。
+//
+// 为什么翻转默认值：raw 返回裸 postcard hex，AI 拿到手无法直接用——这是
+// 第三方评测认定的**功能性缺陷**而非优化项（同一语义 contract_read 回
+// 1000000、contract_read_multi 回 0x0200039af...）。过渡期已结束，默认
+// 改为 decoded；显式传 view=raw 仍保留，供需要原始字节的调用方使用。
+//
+// 非法值回落默认（不报错）：view 是呈现选项而非业务参数，拼错不该让整次
+// 查询失败——回落到默认值并正常返回更有用。
+func resolveReadMultiView(v string) string {
+	if strings.EqualFold(strings.TrimSpace(v), readMultiViewRaw) {
+		return readMultiViewRaw
+	}
+	return readMultiViewDecoded
+}
+
 // multiDecodeSpec 描述一条待解码的批量视图项。
 type multiDecodeSpec struct {
 	MethodName string

@@ -1167,30 +1167,53 @@ args 中的字节类参数支持三种 JSON 形态（服务端自动编码为 po
 | `instructions[].appName` | string | 是 | 应用名称 |
 | `instructions[].methodName` | string | 是 | 方法名称 |
 | `instructions[].args` | object | 否 | 方法参数键值对 |
+| `view` | string | 否 | query 参数。`decoded`（缺省）逐条按 IDL 解码成可直接用的值；`raw` 返回裸 postcard hex。非法值回落 `decoded` |
 
 **请求示例**
 
 ```bash
-curl -X POST http://localhost:8080/api/read/multi \
+curl -X POST "http://localhost:8080/api/read/multi" \
   -H "Content-Type: application/json" \
   -d '{
     "instructions": [
       {
         "appName": "token",
-        "methodName": "balance_of",
-        "args": {"owner": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"}
+        "methodName": "BalanceOf",
+        "args": {"account": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "token": "..."}
       },
       {
         "appName": "token",
-        "methodName": "total_supply"
+        "methodName": "TotalSupply",
+        "args": {"token": "..."}
       }
     ]
   }'
 ```
 
-**响应示例**
+**响应示例（缺省 `view=decoded`）**
 
-`data` 为 `0x` 前缀的 hex 字符串，内容是 postcard 编码的原始返回值（可用 IDL 工具离线解码）。
+`items` 与 `instructions` 按顺序一一对应。每项为 `{value}`（解码成功）、`{failure}`（链上该项失败，原样透出链端消息）或 `{error}`（IDL 与链上版本漂移导致解码失败）。`raw` 字段始终附带原始 hex，便于排查。
+
+```json
+{
+  "success": true,
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "view": "decoded",
+    "items": [
+      {"value": 1000000},
+      {"value": 50000000}
+    ],
+    "raw": "0x0100000002000000a0860100..."
+  },
+  "timestamp": "2026-07-23T10:00:00+08:00"
+}
+```
+
+**响应示例（显式 `view=raw`）**
+
+`data` 为 `0x` 前缀的 hex 字符串，内容是 postcard 编码的原始返回值（可用 IDL 工具离线解码）。此形态与翻转默认值之前保持一致，供需要原始字节的调用方使用。
 
 ```json
 {
@@ -2060,7 +2083,7 @@ curl -X POST http://localhost:8080/api/util/verify \
 | `issuerPublicKey` | string | 条件必填 | issuer 公钥（hex/base58，897 字节）。issuer 为 FN-DSA-512 密钥时必填（SDK 无法从签名密钥反推公钥），可用 `/api/account/generate?keyType=fndsa512` 与私钥成对生成；Ed25519 时无需传 |
 | `subjectPrivateKey` | string | 条件必填 | subject 私钥（hex），与 `subjectAddress` 二选一 |
 | `subjectAddress` | string | 条件必填 | subject 地址（base58，20 字节），与 `subjectPrivateKey` 二选一 |
-| `chainId` | number | 否 | 链 ID，缺省 `900000001` |
+| `chainId` | number | 否 | 链 ID，缺省 `10010` |
 | `issuerKeyId` | number | 否 | issuer 密钥索引，缺省 `0` |
 | `credentialSchema` | string | 否 | 凭证 schema，缺省 `KycLevelCredential` |
 | `credentialJson` | string | 否 | 凭证规范化 JSON 字符串（对其做 sha256 得到 `credential_hash`），缺省为内置 KYC 测试凭证 |
