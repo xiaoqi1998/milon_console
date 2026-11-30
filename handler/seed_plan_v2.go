@@ -393,56 +393,46 @@ func BuildSeedPlanV2(cfg SeedConfig) (SeedPlan, error) {
 }
 
 // SeedPlanSummary 计划 → 计数摘要(预览页顶部横条)。
+// 警告也全部从计划自身推导(不读 plan.Config,该字段已废弃)。
 func SeedPlanSummary(p SeedPlan) SeedSummary {
-	c := p.Config
 	s := SeedSummary{Accounts: len(p.Users) + 1, Multisig: len(p.Multisig),
 		Tokens: len(p.Tokens), TokensCompliance: len(p.Compliance), SftSets: len(p.Sfts),
 		Vestings: len(p.Vestings)}
+	needMultiHolder := false
 	for _, sft := range p.Sfts {
 		s.SftSlots += len(sft.Scenarios)
 		for _, sc := range sft.Scenarios {
 			s.SftTokens += len(sc.Dists)
+			if sc.Key == "transferable" || sc.Key == "reject_transfer" {
+				needMultiHolder = true
+			}
+			// merge 需要 ≥2 枚 tokenId 才谈得上合并
+			if sc.Key == "merge" && len(sc.Dists) < 2 {
+				s.Warnings = append(s.Warnings, "merge 场景需每槽 ≥2 枚代币,该 slot 将只分发不合并")
+			}
 		}
 	}
 	s.TxEstimate = SeedEstimateTxs(p)
-	if c != nil && c.SFT.Count > 0 && c.SFT.Scenarios != nil {
-		for _, sc := range c.SFT.Scenarios {
-			if sc == "merge" && c.SFT.TokensPerSlot < 2 {
-				s.Warnings = append(s.Warnings, "merge 场景需 sft.tokensPerSlot≥2,该 slot 将只分发不合并")
-			}
-		}
-		// 转移类后置需要"持有人以外"的收款人:账号不足时按可用人数减笔或跳过
-		if c.SFT.PostOps && c.Accounts.Count < 3 {
-			for _, sc := range c.SFT.Scenarios {
-				if sc == "transferable" || sc == "reject_transfer" {
-					s.Warnings = append(s.Warnings, "账号数<3:转移类后置按可用人数减笔(1 个账号时跳过),无法演示多持有人")
-					break
-				}
-			}
-		}
+	// 转移类后置需要"持有人以外"的收款人:账号不足时按可用人数减笔或跳过
+	if needMultiHolder && len(p.Users) < 3 {
+		s.Warnings = append(s.Warnings, "账号数<3:转移类后置按可用人数减笔(1 个账号时跳过),无法演示多持有人")
 	}
 	return s
 }
 
 // SeedEstimateTxs 预估链上交易数(上界口径:领水/补差按每人一笔)。
+// 全部从计划自身推导,不依赖 plan.Config——2026-11-30 起计划不再回带内部规格,
+// 估算若读 Config 会恒得 0(预览数字与实跑脱钩)。
 func SeedEstimateTxs(p SeedPlan) int {
 	n := 0
-	c := p.Config
-	if c == nil {
-		return 0
-	}
-	// accounts:领水 + DID + 余额档补差
+	// accounts:admin 领水 + 每个用户/签发方领水
 	n++ // admin 领水
-	if c.Accounts.Faucet {
-		n += c.Accounts.Count
-	}
+	n += len(p.Users)
 	n += len(p.Issuers)
-	if c.Accounts.DID {
-		n += 1 + c.Accounts.Count + len(p.Issuers)
-	}
-	if len(c.Accounts.BalanceTiers) > 0 {
-		n += c.Accounts.Count // 补差上界
-	}
+	// 余额档补差:用户各一笔(上界)
+	n += len(p.Users)
+	// DID:admin + 用户 + 签发方
+	n += 1 + len(p.Users) + len(p.Issuers)
 	// multisig
 	for _, ms := range p.Multisig {
 		if ms.Faucet {
@@ -455,8 +445,10 @@ func SeedEstimateTxs(p SeedPlan) int {
 	}
 	// tokens
 	n += len(p.Tokens) * 2 // create + mint
-	if c.Tokens.FreezeDemo {
-		n++
+	for _, tk := range p.Tokens {
+		if tk.FreezeDemoUser != "" {
+			n++ // 冻结演示
+		}
 	}
 	// sft:create + 每 slot 1 + 每分发 1 + 后置
 	for _, sft := range p.Sfts {
@@ -466,12 +458,10 @@ func SeedEstimateTxs(p SeedPlan) int {
 		}
 	}
 	// vc + compliance + txs
-	if c.Accounts.VcCert {
-		if len(p.VcIssuers) > 0 {
-			n += len(p.VcIssuers[0].Certifies)
-		}
-		n += len(p.VcLifecycle)
+	for _, vi := range p.VcIssuers {
+		n += len(vi.Certifies)
 	}
+	n += len(p.VcLifecycle)
 	n += len(p.Compliance) * 6 // credential/create/mode/requirements/mint/accept
 	// vesting:每计划 CreateVesting 1;claim 开启每人领 1
 	// (补建代币已并入 p.Tokens,其 create+mint 计入上方 tokens 段)

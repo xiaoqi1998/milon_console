@@ -1,43 +1,19 @@
-// ==================== 测试数据构造器 v2(模板 + 全局旋钮)====================
+// ==================== 测试数据构造器 v2(动作清单 = 唯一真相源)====================
 // 依赖 app.js 的全局:apiFetch / $ / el / showToast
-// 数据流:DOM → buildSeedCfg() → POST /api/tool/seed/plan(防抖 500ms)→ 计划预览
+// 数据流:动作面板 → seedPlanPayload() → POST /api/tool/seed/plan(防抖 500ms)→ 计划预览
 //        → POST /api/tool/seed → GET /api/tool/seed/status/:id 轮询 → 地址表
-// 配置结构与 handler.SeedConfig JSON tag 逐字段对齐(seedPhrase/accounts/multisig/tokens/sft)。
+// 2026-11-30 契约:服务端只认 actions(规模/开关全在动作参数里),不再有 config 表单。
 // node 直抽可加载:无顶层 await、无顶层 fetch;初始化由 DOMContentLoaded 守卫 + 元素存在检查。
 
-var SEED_CFG_KEY = 'seedV2Cfg';
 var SEED_DEFAULT_PHRASE = 'milon-devnet-seed-v1';
 var seedState = { jobId: null, pollTimer: null };
 var seedPreviewTimer = null;
 var seedTemplateCache = null;
 
-// chips 容器 → 字段映射(data-key 为配置原值,.on 为选中态)
-var SEED_CHIPS = {
-  seedCurvesChips: { list: ['fndsa512'], field: 'curves' }, // 只产出抗量子 fndsa512(2026-11-26 起经典曲线在校验层被拒)
-  seedTiersChips: { list: ['one', 'hundred', 'thousand', 'ten_k'], field: 'balanceTiers' }, // one=1 MIL:2026-11-25 水龙头单次 1 MIL 后唯一零充值档
-  seedDecimalsChips: { list: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'], field: 'decimals' },
-  seedScenariosChips: { list: ['transferable', 'frozen', 'merge', 'burn', 'reject_transfer'], field: 'scenarios' },
-};
-
-var SEED_CHIP_LABELS = {
-  one: '1 MIL', hundred: '百 MIL', thousand: '千 MIL', ten_k: '万 MIL',
-  transferable: '可转移', frozen: '冻结', merge: '合并', burn: '销毁', reject_transfer: '无证拒收',
-};
-
+// 保留模块中文名(报告/日志分组用)
 var SEED_MODULE_LABELS = {
   accounts: '账户', multisig: '多签', tokens: '代币', vesting: '分配计划', sft: 'SFT',
   vc: 'VC', compliance: '合规', txs: '交易流',
-};
-
-// 初始默认 = 服务端 standard 模板内容(handler.SeedConfigDefaults)
-var SEED_DEFAULT_CFG = {
-  seedPhrase: SEED_DEFAULT_PHRASE,
-  accounts: { count: 8, curves: ['fndsa512'], faucet: true, balanceTiers: ['one'], did: true, vcCert: true },
-  multisig: { count: 1, signers: 5, threshold: 3, faucet: true, did: true },
-  tokens: { count: 3, decimals: [0, 6, 9], complianceCount: 1, freezeDemo: true },
-  sft: { count: 2, slotsPerSft: 2, tokensPerSlot: 3, scenarios: ['transferable', 'frozen', 'merge', 'burn', 'reject_transfer'], postOps: true },
-  // 分配计划默认关闭(= 服务端 SeedConfigDefaults);同代币第二笔恒 539,每计划绑一个代币
-  vesting: { plans: 0, recipients: 2, names: [], random: false, total: 1000000, initial: 100000, cliffSeconds: 60, periodSeconds: 60, periods: 10, startDelaySeconds: 120, claim: false },
 };
 
 // ---------- DOM 读取 ----------
@@ -56,185 +32,6 @@ function seedInt(id, fallback) {
 function seedBool(id) {
   var node = seedEl(id);
   return !!(node && node.checked);
-}
-
-// chip 元素来源:浏览器走容器 querySelectorAll;node 直抽环境回退 __chips[id] 注入
-function seedChipNodes(id) {
-  var box = document.getElementById(id);
-  if (box && box.querySelectorAll) {
-    return box.querySelectorAll('.chip');
-  }
-  if (typeof __chips === 'object' && __chips && __chips[id]) {
-    return __chips[id];
-  }
-  return [];
-}
-
-function seedChipsVals(id) {
-  return Array.prototype.filter.call(seedChipNodes(id), function (n) {
-    return n.classList && n.classList.contains('on');
-  }).map(function (n) { return n.dataset.key; });
-}
-
-// DOM → SeedConfig(字段名与 handler.SeedConfig JSON tag 一致)
-function buildSeedCfg() {
-  var phrase = seedEl('seedPhrase') ? String(seedEl('seedPhrase').value || '').trim() : '';
-  return {
-    seedPhrase: phrase || SEED_DEFAULT_PHRASE,
-    accounts: {
-      count: seedInt('seedAcctCount', 8),
-      curves: seedChipsVals('seedCurvesChips'),
-      faucet: seedBool('seedAcctFaucet'),
-      balanceTiers: seedChipsVals('seedTiersChips'),
-      did: seedBool('seedAcctDid'),
-      vcCert: seedBool('seedAcctVc'),
-    },
-    multisig: {
-      count: seedInt('seedMsCount', 0),
-      signers: seedInt('seedMsSigners', 5),
-      threshold: seedInt('seedMsThreshold', 3),
-      faucet: seedBool('seedMsFaucet'),
-      did: seedBool('seedMsDid'),
-    },
-    tokens: {
-      count: seedInt('seedTokCount', 3),
-      decimals: seedChipsVals('seedDecimalsChips').map(Number),
-      complianceCount: seedInt('seedCompCount', 0),
-      freezeDemo: seedBool('seedFreezeDemo'),
-    },
-    sft: {
-      count: seedInt('seedSftCount', 2),
-      slotsPerSft: seedInt('seedSftSlots', 2),
-      tokensPerSlot: seedInt('seedSftTokens', 3),
-      scenarios: seedChipsVals('seedScenariosChips'),
-      postOps: seedBool('seedPostOps'),
-    },
-    vesting: seedBuildVestCfg(),
-  };
-}
-
-// 分配计划 DOM → SeedVestingCfg(names 逗号分隔文本 → 数组,空项剔除)
-function seedBuildVestCfg() {
-  var namesRaw = seedEl('seedVestNames') ? String(seedEl('seedVestNames').value || '') : '';
-  var names = namesRaw.split(/[,，\s]+/).filter(function (s) { return s.length > 0; });
-  return {
-    plans: seedInt('seedVestPlans', 0),
-    recipients: seedInt('seedVestRecipients', 2),
-    names: names,
-    random: seedBool('seedVestRandom'),
-    total: seedNum('seedVestTotal', 1000000),
-    initial: seedNum('seedVestInitial', 100000),
-    cliffSeconds: seedNum('seedVestCliff', 60),
-    periodSeconds: seedNum('seedVestPeriodS', 60),
-    periods: seedNum('seedVestPeriods', 10),
-    startDelaySeconds: seedNum('seedVestStartDelay', 120),
-    claim: seedBool('seedVestClaim'),
-  };
-}
-
-// 大金额输入解析(整数;非法回退默认)
-function seedNum(id, fallback) {
-  var node = seedEl(id);
-  var v = node ? parseInt(node.value, 10) : NaN;
-  return isNaN(v) ? fallback : v;
-}
-
-// 随机构造勾选 → 金额/周期参数框禁用(服务端走安全范围随机)
-function seedVestRandomToggle() {
-  var on = seedBool('seedVestRandom');
-  ['seedVestTotal', 'seedVestInitial', 'seedVestCliff', 'seedVestPeriodS', 'seedVestPeriods', 'seedVestStartDelay']
-    .forEach(function (id) {
-      var node = seedEl(id);
-      if (node) node.disabled = on;
-    });
-}
-
-// ---------- DOM 写入(模板/回填) ----------
-
-function seedSetChips(id, values) {
-  var box = seedEl(id);
-  if (!box) return;
-  var set = {};
-  (values || []).forEach(function (v) { set[String(v)] = true; });
-  Array.prototype.forEach.call(box.querySelectorAll('.chip'), function (chip) {
-    chip.classList.toggle('on', !!set[chip.dataset.key]);
-  });
-}
-
-// SeedConfig 对象 → 填充全部旋钮
-function seedFillForm(cfg) {
-  if (!cfg) return;
-  var a = cfg.accounts || {}, m = cfg.multisig || {}, t = cfg.tokens || {}, s = cfg.sft || {};
-  var v = cfg.vesting || {};
-  if (seedEl('seedPhrase')) seedEl('seedPhrase').value = cfg.seedPhrase || '';
-  if (seedEl('seedAcctCount')) seedEl('seedAcctCount').value = a.count != null ? a.count : 8;
-  // 旧缓存里可能存着 secp256k1/ed25519——播种器已只出抗量子,加载时归一到 fndsa512
-  var curveVals = (a.curves || []).filter(function (c) {
-    return SEED_CHIPS.seedCurvesChips.list.indexOf(c) >= 0;
-  });
-  if (!curveVals.length) curveVals = ['fndsa512'];
-  seedSetChips('seedCurvesChips', curveVals);
-  if (seedEl('seedAcctFaucet')) seedEl('seedAcctFaucet').checked = !!a.faucet;
-  seedSetChips('seedTiersChips', a.balanceTiers);
-  if (seedEl('seedAcctDid')) seedEl('seedAcctDid').checked = !!a.did;
-  if (seedEl('seedAcctVc')) seedEl('seedAcctVc').checked = !!a.vcCert;
-  if (seedEl('seedMsCount')) seedEl('seedMsCount').value = m.count != null ? m.count : 0;
-  if (seedEl('seedMsSigners')) seedEl('seedMsSigners').value = m.signers != null ? m.signers : 5;
-  if (seedEl('seedMsThreshold')) seedEl('seedMsThreshold').value = m.threshold != null ? m.threshold : 3;
-  if (seedEl('seedMsFaucet')) seedEl('seedMsFaucet').checked = !!m.faucet;
-  if (seedEl('seedMsDid')) seedEl('seedMsDid').checked = !!m.did;
-  if (seedEl('seedTokCount')) seedEl('seedTokCount').value = t.count != null ? t.count : 3;
-  seedSetChips('seedDecimalsChips', seedDecimalsToArr(t.decimals));
-  if (seedEl('seedCompCount')) seedEl('seedCompCount').value = t.complianceCount != null ? t.complianceCount : 0;
-  if (seedEl('seedFreezeDemo')) seedEl('seedFreezeDemo').checked = !!t.freezeDemo;
-  if (seedEl('seedSftCount')) seedEl('seedSftCount').value = s.count != null ? s.count : 2;
-  if (seedEl('seedSftSlots')) seedEl('seedSftSlots').value = s.slotsPerSft != null ? s.slotsPerSft : 2;
-  if (seedEl('seedSftTokens')) seedEl('seedSftTokens').value = s.tokensPerSlot != null ? s.tokensPerSlot : 3;
-  seedSetChips('seedScenariosChips', s.scenarios);
-  if (seedEl('seedPostOps')) seedEl('seedPostOps').checked = !!s.postOps;
-  if (seedEl('seedVestPlans')) seedEl('seedVestPlans').value = v.plans != null ? v.plans : 0;
-  if (seedEl('seedVestRecipients')) seedEl('seedVestRecipients').value = v.recipients != null ? v.recipients : 2;
-  if (seedEl('seedVestNames')) seedEl('seedVestNames').value = Array.isArray(v.names) ? v.names.join(',') : '';
-  if (seedEl('seedVestRandom')) seedEl('seedVestRandom').checked = !!v.random;
-  if (seedEl('seedVestTotal')) seedEl('seedVestTotal').value = v.total != null ? v.total : 1000000;
-  if (seedEl('seedVestInitial')) seedEl('seedVestInitial').value = v.initial != null ? v.initial : 100000;
-  if (seedEl('seedVestCliff')) seedEl('seedVestCliff').value = v.cliffSeconds != null ? v.cliffSeconds : 60;
-  if (seedEl('seedVestPeriodS')) seedEl('seedVestPeriodS').value = v.periodSeconds != null ? v.periodSeconds : 60;
-  if (seedEl('seedVestPeriods')) seedEl('seedVestPeriods').value = v.periods != null ? v.periods : 10;
-  if (seedEl('seedVestStartDelay')) seedEl('seedVestStartDelay').value = v.startDelaySeconds != null ? v.startDelaySeconds : 120;
-  if (seedEl('seedVestClaim')) seedEl('seedVestClaim').checked = !!v.claim;
-  seedVestRandomToggle();
-}
-
-// Go []uint8 经 encoding/json 序列化为 base64 字符串(如 [0,6] → "AAY="):
-// 服务端下发的模板/回显 config 须还原为数字数组再填 chips
-function seedDecimalsToArr(v) {
-  if (Array.isArray(v)) return v;
-  if (typeof v === 'string' && v.length) {
-    try {
-      var bin = atob(v);
-      var out = [];
-      for (var i = 0; i < bin.length; i++) out.push(bin.charCodeAt(i));
-      return out;
-    } catch (e) { return []; }
-  }
-  return [];
-}
-
-function seedRenderChips() {
-  Object.keys(SEED_CHIPS).forEach(function (id) {
-    var box = seedEl(id);
-    if (!box) return;
-    box.innerHTML = '';
-    SEED_CHIPS[id].list.forEach(function (key) {
-      var chip = el('button', { class: 'chip', type: 'button', 'data-key': key, text: SEED_CHIP_LABELS[key] || key });
-      chip.addEventListener('click', function () {
-        chip.classList.toggle('on');
-        refreshSeedPreview();
-      });
-      box.appendChild(chip);
-    });
-  });
 }
 
 // ---------- 模板条 ----------
@@ -262,14 +59,19 @@ function seedLoadTemplates() {
     .catch(function (e) { showToast('模板拉取失败: ' + e, 'error'); return null; });
 }
 
-// GET templates → 填充 DOM → 立即刷新预览
+// 预设 = 动作清单:灌进动作面板(未声明的动作一律关闭)
 function applySeedTemplate(key) {
   var use = function (list) {
     var tpl = null;
     (list || []).forEach(function (t) { if (t.key === key) tpl = t; });
-    if (!tpl) { showToast('未找到模板: ' + key, 'error'); return; }
-    seedFillForm(tpl.config);
-    showToast('已应用模板「' + tpl.name + '」', 'success');
+    if (!tpl) { showToast('未找到预设: ' + key, 'error'); return; }
+    if (typeof seedApplyPreset === 'function') {
+      seedApplyPreset(tpl.actions || []);
+    } else {
+      showToast('动作面板尚未就绪,稍后重试', 'warning');
+      return;
+    }
+    showToast('已应用预设「' + tpl.name + '」', 'success');
     refreshSeedPreview();
   };
   if (seedTemplateCache) { use(seedTemplateCache); return; }
@@ -302,9 +104,6 @@ function seedRenderSummary(s) {
   var line = '账号 ' + s.accounts + ' · 多签 ' + s.multisig + ' · 代币 ' + s.tokens + '(合规 ' + s.tokensCompliance + ')' +
     ' · SFT ' + s.sftSets + ' 套 / ' + s.sftSlots + ' slot / ' + s.sftTokens + ' 枚 · 预估交易 ≈ ' + s.txEstimate;
   var warns = s.warnings || [];
-  if (seedActionsMode()) {
-    line += '\nℹ 动作模式:上述账号/代币/SFT 数是「模板规模」(由旋钮决定),实际执行以动作清单为准';
-  }
   if (warns.length) line += '\n⚠ ' + warns.join('\n⚠ ');
   sumBox.textContent = line;
 }
@@ -349,12 +148,11 @@ function seedRenderPlanTree(plan) {
 
 function seedPreviewNow() {
   seedPreviewTimer = null;
-  var cfg = buildSeedCfg();
-  try { localStorage.setItem(SEED_CFG_KEY, JSON.stringify(cfg)); } catch (e) { /* 隐私模式/配额满不阻塞 */ }
+  if (typeof seedSaveActState === 'function') seedSaveActState();
   apiFetch('/api/tool/seed/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(seedPlanPayload(cfg)),
+    body: JSON.stringify(seedPlanPayload()),
   }).then(function (r) { return r.json(); })
     .then(function (body) {
       if (!body.success) {
@@ -374,15 +172,21 @@ function seedPreviewNow() {
     .catch(function (e) { seedShowErrors('预览请求失败: ' + e, null); });
 }
 
-// 预览/启动共用请求体:动作模式下附带全量动作态与执行策略
-function seedPlanPayload(cfg) {
-  var payload = { config: cfg };
-  var acts = seedCollectActions();
-  if (acts) {
-    payload.actions = acts;
-    payload.runOptions = seedCollectRunOptions();
-  }
+// 预览/启动共用请求体:动作清单 + 执行策略(不再有 config)
+function seedPlanPayload() {
+  var payload = {
+    seedPhrase: seedSeedPhrase(),
+    actions: seedCollectActions(),
+    runOptions: seedCollectRunOptions(),
+  };
   return payload;
+}
+
+// seed 短语(决定派生命名空间)
+function seedSeedPhrase() {
+  var node = seedEl('seedPhrase');
+  var v = node ? String(node.value || '').trim() : '';
+  return v || SEED_DEFAULT_PHRASE;
 }
 
 // 服务端回传的「实际会执行」的动作清单(已补前置/已排序),与本地勾选对比后提示差异
@@ -536,11 +340,10 @@ function seedCopyTable() {
 // 阈值 100:实测内置模板预估 极简 19 / 标准 87 / 全量 136——须让全量触发确认
 function startSeedJob() {
   if (seedState.jobId) { showToast('已有任务在跑: ' + seedState.jobId, 'warning'); return; }
-  var cfg = buildSeedCfg();
   apiFetch('/api/tool/seed/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(seedPlanPayload(cfg)),
+    body: JSON.stringify(seedPlanPayload()),
   }).then(function (r) { return r.json(); })
     .then(function (body) {
       if (!body.success) {
@@ -549,19 +352,13 @@ function startSeedJob() {
         return null;
       }
       var summary = (body.data && body.data.summary) || {};
-      // 动作模式下以「实跑动作数」为准:summary.txEstimate 是按模板规模算的,只作参考,
-      // 拿它当阈值会误拦(只勾 3 个动作却提示 87 笔)。
-      var actMode = !!seedActionsMode();
+      // 以「实跑动作数」为准(计划规模已由动作派生,txEstimate 与之一致)
       var actCount = ((body.data && body.data.actions) || []).length;
-      var est = actMode ? actCount : (summary.txEstimate || 0);
-      var threshold = actMode ? 20 : 100;
-      if (est > threshold &&
-          !window.confirm(actMode
-            ? '将执行 ' + est + ' 项动作(含自动补前置),确认开始播种?'
-            : '预计 ' + est + ' 笔链上交易,写入数据量大且耗时较长。确认开始播种?')) {
+      if (actCount > 20 &&
+          !window.confirm('将执行 ' + actCount + ' 项动作(含自动补前置),确认开始播种?')) {
         return null;
       }
-      var payload = seedPlanPayload(cfg);
+      var payload = seedPlanPayload();
       if (seedBool('seedReset')) payload.reset = true;
       if (payload.runOptions) payload.runOptions.reset = payload.runOptions.reset || seedBool('seedReset');
       return apiFetch('/api/tool/seed', {
@@ -573,7 +370,7 @@ function startSeedJob() {
           if (res.code === 202 && res.body.success) {
             seedBeginJob(res.body.data.jobId);
             // 账号固定保护:记住本次成功启动的短语(总览回填 + 短语漂移警告的基准)
-            if (typeof seedRememberPhrase === 'function') seedRememberPhrase(cfg.seedPhrase);
+            if (typeof seedRememberPhrase === 'function') seedRememberPhrase(seedSeedPhrase());
             if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
             showToast('播种任务已启动', 'success');
           } else {
@@ -600,10 +397,8 @@ var seedActState = {};    // id → { enabled:bool, params:object }
 
 function seedActBox() { return seedEl('seedActionList'); }
 
-function seedActionsMode() {
-  var n = seedEl('seedUseActions');
-  return !!(n && n.checked);
-}
+// 动作清单是唯一执行模型(2026-11-30),不再有"是否用动作清单"开关
+function seedActionsMode() { return true; }
 
 // 参数输入框 id(动作 id 含 '.'，换成 '_' 才能当 DOM id)
 function seedParamId(actionId, key) {
@@ -798,7 +593,7 @@ function seedUpdateActStat() {
 
 // 本地动作态 → 请求体 actions(全量下发,enabled=false 的由服务端过滤)
 function seedCollectActions() {
-  if (!seedCatalog || !seedActionsMode()) return null;
+  if (!seedCatalog) return null;
   var out = [];
   ((seedCatalog.actions) || []).forEach(function (spec) {
     var st = seedActState[spec.id];
@@ -810,6 +605,23 @@ function seedCollectActions() {
     out.push(item);
   });
   return out;
+}
+
+// 预设(动作清单)→ 本地动作态:未声明的动作一律关闭,参数取预设值
+function seedApplyPreset(actions) {
+  if (!seedCatalog) { showToast('动作目录尚未加载', 'warning'); return; }
+  var byId = {};
+  (actions || []).forEach(function (a) { byId[a.id] = a; });
+  ((seedCatalog.actions) || []).forEach(function (spec) {
+    var hit = byId[spec.id];
+    var st = seedActState[spec.id] || { params: {} };
+    st.enabled = !!(hit && hit.enabled);
+    // 参数以目录默认值为底,预设显式给的值覆盖
+    st.params = Object.assign({}, spec.defaults || {}, (hit && hit.params) || {});
+    seedActState[spec.id] = st;
+  });
+  seedRenderActionList();
+  seedSaveActState();
 }
 
 function seedCollectRunOptions() {
@@ -838,13 +650,17 @@ function seedResetActionsToDefaults() {
   showToast('已恢复标准预设', 'success');
 }
 
+// 恢复默认 = 服务端下发的 defaults(即 standard 预设的动作清单)
 function seedInitActStateFromDefaults() {
   var defs = {};
   ((seedCatalog && seedCatalog.defaults) || []).forEach(function (d) { defs[d.id] = d; });
   seedActState = {};
   ((seedCatalog && seedCatalog.actions) || []).forEach(function (spec) {
     var d = defs[spec.id] || {};
-    seedActState[spec.id] = { enabled: !!d.enabled, params: Object.assign({}, d.params || {}) };
+    // 参数底 = 目录默认值;预设显式给了的覆盖
+    var params = Object.assign({}, spec.defaults || {});
+    if (d.params) params = Object.assign(params, d.params);
+    seedActState[spec.id] = { enabled: !!d.enabled, params: params };
   });
 }
 
@@ -852,9 +668,6 @@ function seedInitActionPanel() {
   if (seedEl('seedActionsAll')) seedEl('seedActionsAll').addEventListener('click', function () { seedSetAllActions(true); });
   if (seedEl('seedActionsNone')) seedEl('seedActionsNone').addEventListener('click', function () { seedSetAllActions(false); });
   if (seedEl('seedActionsPreset')) seedEl('seedActionsPreset').addEventListener('click', seedResetActionsToDefaults);
-  if (seedEl('seedUseActions')) seedEl('seedUseActions').addEventListener('change', function () {
-    refreshSeedPreview();
-  });
   ['seedOnError', 'seedRetries', 'seedThrottle', 'seedDryRun'].forEach(function (id) {
     var n = seedEl(id);
     if (n) n.addEventListener('change', refreshSeedPreview);
@@ -863,28 +676,13 @@ function seedInitActionPanel() {
 }
 
 // ---------- localStorage 保存/回填 ----------
-
-function seedRestoreLast() {
-  var raw = null;
-  try { raw = localStorage.getItem(SEED_CFG_KEY); } catch (e) { return false; }
-  if (!raw) return false;
-  try {
-    var cfg = JSON.parse(raw);
-    if (cfg && cfg.accounts && cfg.tokens && cfg.sft) {
-      seedFillForm(cfg);
-      return true;
-    }
-  } catch (e) { /* 坏 JSON 走默认 */ }
-  return false;
-}
+// 动作态由 seedSaveActState / seedInitActState 管理(键 SEED_ACT_KEY),这里不再有 config 缓存。
 
 // ---------- 初始化(DOMContentLoaded 守卫,node eval 下无锚点则不绑定) ----------
 
 function initSeedView() {
-  seedRenderChips();
-  if (!seedRestoreLast()) seedFillForm(SEED_DEFAULT_CFG);
   seedInitActionPanel();
-  // 账号固定保护:优先回填上次成功播种的短语(同短语 = 同账号,避免 localStorage 旧旋钮把短语带偏)
+  // 账号固定保护:优先回填上次成功播种的短语(同短语 = 同账号)
   if (typeof seedPreferredPhrase === 'function') {
     var lastPhrase = seedPreferredPhrase();
     if (lastPhrase && seedEl('seedPhrase') && seedEl('seedPhrase').value !== lastPhrase) {
@@ -892,24 +690,11 @@ function initSeedView() {
     }
   }
   seedLoadTemplates();
-  // 数字/短语输入 → 防抖预览
-  ['seedAcctCount', 'seedMsCount', 'seedMsSigners', 'seedMsThreshold',
-    'seedTokCount', 'seedCompCount', 'seedSftCount', 'seedSftSlots', 'seedSftTokens', 'seedPhrase',
-    'seedVestPlans', 'seedVestRecipients', 'seedVestTotal', 'seedVestInitial',
-    'seedVestCliff', 'seedVestPeriodS', 'seedVestPeriods', 'seedVestStartDelay'
-  ].forEach(function (id) {
+  // 短语 / 执行策略 → 防抖预览(规模参数在动作面板里,由 seedInitActState 绑事件)
+  ['seedPhrase', 'seedOnError', 'seedRetries', 'seedThrottle', 'seedDryRun', 'seedReset'].forEach(function (id) {
     var node = seedEl(id);
-    if (node) node.addEventListener('input', refreshSeedPreview);
+    if (node) node.addEventListener(id === 'seedPhrase' ? 'input' : 'change', refreshSeedPreview);
   });
-  // 开关 → 防抖预览
-  ['seedAcctFaucet', 'seedAcctDid', 'seedAcctVc', 'seedMsFaucet', 'seedMsDid', 'seedFreezeDemo', 'seedPostOps', 'seedReset',
-    'seedVestRandom', 'seedVestClaim']
-    .forEach(function (id) {
-      var node = seedEl(id);
-      if (node) node.addEventListener('change', refreshSeedPreview);
-    });
-  // 随机构造勾选 → 参数框禁用切换
-  if (seedEl('seedVestRandom')) seedEl('seedVestRandom').addEventListener('change', seedVestRandomToggle);
   if (seedEl('seedStartBtn')) seedEl('seedStartBtn').addEventListener('click', startSeedJob);
   if (seedEl('seedAddrCopy')) seedEl('seedAddrCopy').addEventListener('click', seedCopyTable);
   refreshSeedPreview();

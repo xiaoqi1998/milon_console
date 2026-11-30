@@ -22,7 +22,7 @@ func tokenProvider(t *testing.T) *provider.Provider {
 		_, _ = w.Write([]byte(`{}`))
 	}))
 	t.Cleanup(fake.Close)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	mc, _, err := nm.ClientFor("devNet")
 	if err != nil {
 		t.Fatal(err)

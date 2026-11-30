@@ -12,6 +12,7 @@ import (
 
 	"github.com/btcsuite/btcutil/base58"
 	"github.com/gin-gonic/gin"
+	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/crypto"
 )
 
@@ -21,8 +22,12 @@ const (
 	attestationDomain = "milon.identity.vc-attestation.v1"
 	// identityAppID DiscloseVcAttestation 的 app id
 	identityAppID = 4
-	// defaultChainID devNet 默认链 ID
-	defaultChainID = 900_000_001
+	// defaultChainID 缺省链 ID（VC 签名摘要的组成部分）。
+	//
+	// 必须与链的实际 chain id 一致：链端按自己的 chain id 重算摘要校验，
+	// 不一致时签发的凭证链端不认。取 SDK 内置的开发集群 chain id，换链时
+	// 随 SDK 一起更新，避免这里再次滞留旧值。
+	defaultChainID = int(milon.DevNetChainId)
 )
 
 // VcAttestationHandler 生成 DiscloseVcAttestation 凭证参数（milon-vc-disclosure 包装格式）。
@@ -39,7 +44,7 @@ func NewVcAttestationHandler() *VcAttestationHandler {
 type generateVcAttestationRequest struct {
 	IssuerPrivateKey  string `json:"issuerPrivateKey"`  // issuer 私钥（hex/base58：32 字节经典 Ed25519 密钥或 1281 字节 FN-DSA-512 密钥，必填）
 	IssuerPublicKey   string `json:"issuerPublicKey"`   // issuer 公钥（hex/base58，897 字节）；issuer 为 FN-DSA-512 密钥时必填（SDK 无法从签名密钥反推公钥）
-	ChainID           *int64 `json:"chainId"`           // 链 ID，缺省 900000001
+	ChainID           *int64 `json:"chainId"`           // 链 ID，缺省 10010（与开发集群一致）
 	SubjectPrivateKey string `json:"subjectPrivateKey"` // subject 私钥（hex）—— 与 subjectAddress 二选一；同时传时以 subjectAddress 为准
 	SubjectAddress    string `json:"subjectAddress"`    // subject 地址（bs58，20 字节）—— 与 subjectPrivateKey 二选一；两者同时传时以此地址为准
 	IssuerKeyID       *int   `json:"issuerKeyId"`       // issuer 密钥索引，缺省 0

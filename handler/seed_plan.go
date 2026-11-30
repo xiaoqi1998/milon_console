@@ -264,28 +264,6 @@ func pow10u64(n uint64) uint64 {
 	return v
 }
 
-// BuildSeedPlan 旧接口兼容包装:scale → 预设配置 → v2 构建。
-// full → full 模板;small → minimal 模板(规格 §3 兼容映射)。
-func BuildSeedPlan(scale, seedPhrase string) (SeedPlan, error) {
-	preset := scale
-	if preset == "small" {
-		preset = "minimal"
-	}
-	cfg, err := SeedConfigForPreset(preset)
-	if err != nil {
-		return SeedPlan{}, err
-	}
-	if seedPhrase != "" {
-		cfg.SeedPhrase = seedPhrase
-	}
-	p, err := BuildSeedPlanV2(cfg)
-	if err != nil {
-		return SeedPlan{}, err
-	}
-	p.Scale = scale
-	return p, nil
-}
-
 func seedTestNames(n int) []string {
 	out := make([]string, n)
 	for i := 0; i < n; i++ {

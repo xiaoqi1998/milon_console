@@ -1,6 +1,7 @@
 package test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/milon-labs/milon-go-sdk/api"
@@ -110,4 +111,55 @@ func TestChainHead_GenesisHashField(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, original, deserialized)
 	})
+}
+
+// TestChainHead_UnexpectedTrailingBytes 锁定「尾部字节数既非 0 也非 32」
+// 时的行为。
+//
+// chain_head 的 wire 格式没有版本标记，唯一线索是尾部字节数。SDK 只在尾部
+// 恰好是一个完整 hash 时消费它；其它形状原样留给 postcard 的严格/宽松
+// 模式处理：
+//   - 宽松模式（allowTrailing=true）仍应解出前 4 个字段——这是 postcard
+//     库的既有契约，不能因新增可选字段而破坏；
+//   - 严格模式（allowTrailing=false）报错，错误信息来自严格解码器。
+//
+// 「节点可能用了更新的 wire 格式」这句诊断由 RPC 层（decodePostcardBody）
+// 补充，此处只锁定解码行为。
+func TestChainHead_UnexpectedTrailingBytes(t *testing.T) {
+	blockHash := make([]byte, 32)
+	for i := range blockHash {
+		blockHash[i] = byte(i + 1)
+	}
+
+	for _, trailing := range []int{1, 8, 16, 31, 33, 48, 64} {
+		t.Run(fmt.Sprintf("trailing %d bytes", trailing), func(t *testing.T) {
+			extra := make([]byte, trailing)
+			for i := range extra {
+				extra[i] = byte(0xAB)
+			}
+			data := encodeChainHeadRaw(10010, 7326, 1796017968000, blockHash, extra)
+
+			// 宽松模式：解出前 4 个字段，尾部忽略。
+			ch, err := postcard.DeserializePostcard(data, func(d *postcard.Deserializer) (api.ChainHead, error) {
+				var out api.ChainHead
+				if err := out.UnmarshalPostcard(d); err != nil {
+					return out, err
+				}
+				return out, nil
+			}, true)
+			assert.NoError(t, err)
+			assert.Equal(t, uint64(10010), ch.ChainId)
+			assert.Equal(t, uint64(7326), ch.BlockHeight)
+
+			// 严格模式：尾部未消费 → 报错。
+			_, err = postcard.DeserializePostcard(data, func(d *postcard.Deserializer) (api.ChainHead, error) {
+				var out api.ChainHead
+				if err := out.UnmarshalPostcard(d); err != nil {
+					return out, err
+				}
+				return out, nil
+			}, false)
+			assert.Error(t, err)
+		})
+	}
 }

@@ -17,7 +17,10 @@ import (
 func main() {
 	cfg := config.LoadConfig()
 
-	nm := client.NewNetworkManager(cfg.DefaultNetwork, cfg.RpcUrl, cfg.DevNodeUrls...)
+	// MILON_CHAIN_ID 覆盖全部内置网络的链 ID（0 = 不覆盖，跟随 SDK 内置值）。
+	// 链 ID 混进每笔交易/指令/授权哈希，必须与实际对话的链一致。
+	nm := client.NewNetworkManager(cfg.DefaultNetwork, cfg.RpcUrl, cfg.DevNodeUrls,
+		client.WithChainId(cfg.ChainId))
 
 	r := gin.New()
 	r.Use(gin.Recovery())

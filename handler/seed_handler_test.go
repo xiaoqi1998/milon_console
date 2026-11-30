@@ -77,53 +77,67 @@ func TestSeedPlanPreviewEndpoint(t *testing.T) {
 	}
 }
 
-func TestSeedResolveConfig_Priority(t *testing.T) {
-	// config > preset+overrides > scale 映射 > 默认
-	req := seedStartRequest{Scale: "small"}
-	cfg, err := seedResolveConfig(req)
+// TestSeedResolveActionList_Priority 预设键与显式 actions 的优先级
+// (2026-11-30:config/overrides/scale 已移除,只剩 preset 与 actions)。
+func TestSeedResolveActionList_Priority(t *testing.T) {
+	// preset 映射到动作预设
+	list, err := seedResolveActionList(seedStartRequest{Preset: "minimal"})
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("preset=minimal 应可用: %v", err)
 	}
-	if cfg.Accounts.Count != 3 {
-		t.Fatalf("scale=small 应映射 minimal(3 账号), got %d", cfg.Accounts.Count)
+	resolved, errs := seedNormalizeActions(list, seedDefaultRunOptions())
+	if len(errs) > 0 {
+		t.Fatalf("归一失败: %v", errs)
 	}
-	req = seedStartRequest{Preset: "full"}
-	cfg, err = seedResolveConfig(req)
-	if err != nil || cfg.Accounts.Count != 12 {
-		t.Fatalf("preset=full 应 12 账号: %v %d", err, cfg.Accounts.Count)
+	spec := seedPlanSpecFromActions(resolved)
+	if spec.Accounts.Count != 3 {
+		t.Fatalf("minimal 应 3 账号, got %d", spec.Accounts.Count)
 	}
-	req = seedStartRequest{Preset: "minimal",
-		Overrides: json.RawMessage(`{"accounts":{"count":7},"seedPhrase":"custom-phrase"}`)}
-	cfg, err = seedResolveConfig(req)
-	if err != nil || cfg.Accounts.Count != 7 || cfg.SeedPhrase != "custom-phrase" {
-		t.Fatalf("overrides 应生效: %v %+v", err, cfg.Accounts)
+
+	// 显式 actions 优先于 preset
+	list, err = seedResolveActionList(seedStartRequest{
+		Preset: "full",
+		Actions: []SeedActionConfig{
+			{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 5}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("显式 actions 应可用: %v", err)
 	}
-	if cfg.Tokens.Count != 1 {
-		t.Fatalf("未覆盖字段应保留 minimal 值, got %d", cfg.Tokens.Count)
+	if len(list) != 1 || list[0].ID != "acct.faucet" {
+		t.Fatalf("显式 actions 应覆盖 preset, got %+v", list)
 	}
-	full, _ := SeedConfigForPreset("full")
-	req = seedStartRequest{Config: &full}
-	cfg, err = seedResolveConfig(req)
-	if err != nil || cfg.Accounts.Count != 12 {
-		t.Fatalf("config 直传应优先: %v", err)
+
+	// 两者都没有 → 报错(不再静默落 standard)
+	if _, err := seedResolveActionList(seedStartRequest{}); err == nil {
+		t.Fatal("空请求应报错,不得静默跑整套数据")
 	}
-	req = seedStartRequest{}
-	cfg, err = seedResolveConfig(req)
-	if err != nil || cfg.Accounts.Count != 8 {
-		t.Fatalf("空请求应取默认 standard: %v %d", err, cfg.Accounts.Count)
-	}
-	req = seedStartRequest{Preset: "nope"}
-	if _, err = seedResolveConfig(req); err == nil {
+
+	// 未知 preset → 报错
+	if _, err := seedResolveActionList(seedStartRequest{Preset: "nope"}); err == nil {
 		t.Fatal("未知 preset 应报错")
-	}
-	req = seedStartRequest{Scale: "typo"}
-	if _, err = seedResolveConfig(req); err == nil {
-		t.Fatal("非法 scale 应报错,不得静默落默认(对齐 v1 scale 校验)")
 	}
 }
 
-func TestSeedPlanEndpoint_ValidationErrors(t *testing.T) {
-	// 直接构造 handler 调用(gin test recorder),非法 config → 400 且错误含字段路径
+// TestSeedLegacyFieldsRejected 已移除字段必须显式报错,不静默忽略。
+func TestSeedLegacyFieldsRejected(t *testing.T) {
+	cases := []seedStartRequest{
+		{LegacyConfig: json.RawMessage(`{"accounts":{"count":5}}`)},
+		{LegacyOverrides: json.RawMessage(`{"accounts":{"count":5}}`)},
+		{LegacyScale: "full"},
+		{LegacyModules: []string{"tokens"}},
+	}
+	for i, req := range cases {
+		if err := seedLegacyFieldError(req); err == nil {
+			t.Errorf("case %d 应报错", i)
+		}
+	}
+	if err := seedLegacyFieldError(seedStartRequest{Preset: "minimal"}); err != nil {
+		t.Errorf("新口径不应报错: %v", err)
+	}
+}
+
+func TestSeedPlanEndpoint_RejectsLegacyConfig(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
@@ -135,8 +149,8 @@ func TestSeedPlanEndpoint_ValidationErrors(t *testing.T) {
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("应 400, got %d: %s", w.Code, w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), "accounts.count") {
-		t.Fatalf("错误须含字段路径: %s", w.Body.String())
+	if !strings.Contains(w.Body.String(), "actions") {
+		t.Fatalf("错误须指引改用 actions: %s", w.Body.String())
 	}
 }
 

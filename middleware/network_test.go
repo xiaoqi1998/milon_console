@@ -25,7 +25,7 @@ func newNetworkRouter(t *testing.T) *gin.Engine {
 
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	r.Use(func(c *gin.Context) { c.Set("nm", nm); c.Next() })
 	r.Use(ResolveNetwork(nm))
 	r.GET("/probe", func(c *gin.Context) {

@@ -615,12 +615,9 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
         <div class="vc-card" id="seedActionBox">
           <div class="vc-card-header">
             <h3>动作编排(有序目录)</h3>
-            <span class="vc-card-desc">34 个原子动作按链上依赖排序:逐个可开关、参数可改;勾后置会自动补前置。开启后下方旋钮只决定「规模」(账号/代币数量、精度),动作清单决定「做哪些事」</span>
+            <span class="vc-card-desc">全部原子动作按链上依赖排序:逐个可开关、参数可改;勾后置会自动补前置。规模(账号数、代币数与精度、槽位数、分配计划)也在动作参数里——动作清单是唯一真相源</span>
           </div>
           <div style="display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap">
-            <label style="display:flex;gap:6px;align-items:center;font-weight:600">
-              <input type="checkbox" id="seedUseActions"> 用动作清单执行
-            </label>
             <button class="btn btn-secondary btn-sm" id="seedActionsAll" type="button">全开</button>
             <button class="btn btn-secondary btn-sm" id="seedActionsNone" type="button">全关</button>
             <button class="btn btn-secondary btn-sm" id="seedActionsPreset" type="button">恢复标准预设</button>
@@ -628,7 +625,7 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
           </div>
           <div id="seedActionList" style="max-height:560px;overflow:auto;border:1px solid var(--border,#2a3140);border-radius:8px;padding:4px 8px"></div>
           <div class="vc-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border,#2a3140)">
-            <label>执行策略(开启动作清单时生效)</label>
+            <label>执行策略</label>
             <div class="vc-pair" style="flex-wrap:wrap;gap:10px;align-items:center">
               <label style="display:flex;gap:6px;align-items:center">失败时
                 <select id="seedOnError">
@@ -652,10 +649,10 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
           <div class="vc-card">
             <div class="vc-card-header">
               <h3>模板与启动</h3>
-              <span class="vc-card-desc">模板由服务端下发;改任一旋钮 500ms 后自动刷新计划预览</span>
+              <span class="vc-card-desc">预设 = 一整套动作清单;应用后覆盖动作面板,500ms 后自动刷新计划预览</span>
             </div>
             <div class="vc-row">
-              <label>内置模板(应用后覆盖下方全部旋钮)</label>
+              <label>内置预设(应用后覆盖动作面板的开关与参数)</label>
               <div class="vc-pair" id="seedTemplateBtns" style="flex-wrap:wrap;gap:6px"></div>
             </div>
             <div class="vc-row">
@@ -671,154 +668,21 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
               <button class="btn btn-primary" id="seedStartBtn">开始播种</button>
             </div>
           </div>
-
           <div class="vc-card">
             <div class="vc-card-header">
-              <h3>账户</h3>
-              <span class="vc-card-desc">普通账号:领水 / 余额档 / DID / VC 证书</span>
+              <h3>规模与开关</h3>
+              <span class="vc-card-desc">全部由上方「动作编排」决定:账户数在 acct.faucet.count,代币数与精度在 tok.create,tokenId 矩阵在 sft.slot,分配计划在 vest.create。改动作参数即改计划,没有第二套旋钮</span>
             </div>
             <div class="vc-row">
-              <label>数量(1..200)</label>
-              <input type="number" id="seedAcctCount" min="1" max="200" value="8" />
-            </div>
-            <div class="vc-row">
-              <label>密钥曲线(固定抗量子)</label>
-              <div class="seed-chips" id="seedCurvesChips"></div>
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedAcctFaucet" checked> 领水(faucet)</label>
-            </div>
-            <div class="vc-row">
-              <label>余额档位(多选,开启领水时生效)</label>
-              <div class="seed-chips" id="seedTiersChips"></div>
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedAcctDid" checked> 建 DID</label>
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedAcctVc" checked> 发放 VC 证书(勾选自动带 DID)</label>
-            </div>
-          </div>
-
-          <div class="vc-card">
-            <div class="vc-card-header">
-              <h3>多签</h3>
-              <span class="vc-card-desc">签名者从普通账号轮取;数量 0 = 不建多签</span>
-            </div>
-            <div class="vc-row">
-              <label>数量(0..20)</label>
-              <input type="number" id="seedMsCount" min="0" max="20" value="1" />
-            </div>
-            <div class="vc-row">
-              <label>签名者数(2..20)</label>
-              <input type="number" id="seedMsSigners" min="2" max="20" value="5" />
-            </div>
-            <div class="vc-row">
-              <label>阈值(1..签名者数)</label>
-              <input type="number" id="seedMsThreshold" min="1" max="20" value="3" />
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedMsFaucet" checked> 多签账户领水(建 DID 需开启)</label>
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedMsDid" checked> 多签建 DID</label>
-            </div>
-          </div>
-
-          <div class="vc-card">
-            <div class="vc-card-header">
-              <h3>代币</h3>
-              <span class="vc-card-desc">多精度铸造 + 可选合规/冻结演示</span>
-            </div>
-            <div class="vc-row">
-              <label>数量(1..20)</label>
-              <input type="number" id="seedTokCount" min="1" max="20" value="3" />
-            </div>
-            <div class="vc-row">
-              <label>精度(多选,符号轮转分配)</label>
-              <div class="seed-chips" id="seedDecimalsChips"></div>
-            </div>
-            <div class="vc-row">
-              <label>合规代币数(0..数量;需 VC 证书 + ≥3 账号)</label>
-              <input type="number" id="seedCompCount" min="0" value="1" />
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedFreezeDemo" checked> 冻结演示(冻结 → 转账失败 → 解冻)</label>
-            </div>
-          </div>
-
-          <div class="vc-card">
-            <div class="vc-card-header">
-              <h3>SFT</h3>
-              <span class="vc-card-desc">集合 + 场景 slot;数量 0 = 不建 SFT</span>
-            </div>
-            <div class="vc-row">
-              <label>集合数(0..10)</label>
-              <input type="number" id="seedSftCount" min="0" max="10" value="2" />
-            </div>
-            <div class="vc-row">
-              <label>每集合 slot 数(1..20)</label>
-              <input type="number" id="seedSftSlots" min="1" max="20" value="2" />
-            </div>
-            <div class="vc-row">
-              <label>每 slot 铸造数(1..100)</label>
-              <input type="number" id="seedSftTokens" min="1" max="100" value="3" />
-            </div>
-            <div class="vc-row">
-              <label>场景(多选)</label>
-              <div class="seed-chips" id="seedScenariosChips"></div>
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedPostOps" checked> 场景后置操作(转移/冻结/合并/销毁/拒收实测)</label>
-            </div>
-          </div>
-
-          <div class="vc-card">
-            <div class="vc-card-header">
-              <h3>分配计划</h3>
-              <span class="vc-card-desc">代币 Vesting 分期释放;每计划绑一个代币(同代币第二笔恒 539),复用非合规代币不足自动补建 VT01..;计划数 0 = 不建</span>
-            </div>
-            <div class="vc-row">
-              <label>计划数(0..20)</label>
-              <input type="number" id="seedVestPlans" min="0" max="20" value="0" />
-            </div>
-            <div class="vc-row">
-              <label>每计划分配人数(1..20)</label>
-              <input type="number" id="seedVestRecipients" min="1" max="20" value="2" />
-            </div>
-            <div class="vc-row">
-              <label>分配人名单(可选,逗号分隔账号名;留空从播种用户轮转)</label>
-              <input type="text" id="seedVestNames" placeholder="如 test01,test03" />
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedVestRandom"> 随机构造(挑人 + 金额/周期走安全范围,同 seed 短语结果可复现)</label>
-            </div>
-            <div class="vc-row">
-              <label>每人总额</label>
-              <input type="number" id="seedVestTotal" min="1" value="1000000" />
-            </div>
-            <div class="vc-row">
-              <label>首释量(0..总额)</label>
-              <input type="number" id="seedVestInitial" min="0" value="100000" />
-            </div>
-            <div class="vc-row">
-              <label>Cliff 秒(首释等待)</label>
-              <input type="number" id="seedVestCliff" min="0" value="60" />
-            </div>
-            <div class="vc-row">
-              <label>每期秒数</label>
-              <input type="number" id="seedVestPeriodS" min="1" value="60" />
-            </div>
-            <div class="vc-row">
-              <label>期数</label>
-              <input type="number" id="seedVestPeriods" min="1" value="10" />
-            </div>
-            <div class="vc-row">
-              <label>起始延迟秒(start=执行时 now+延迟,不可为 0)</label>
-              <input type="number" id="seedVestStartDelay" min="1" value="120" />
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="seedVestClaim"> 建成后领取一次(领款人自付 gas,cliff 未到报 541 自动跳过)</label>
+              <label>常见旋钮在哪</label>
+              <div class="vc-card-desc" style="line-height:1.7">
+                · 账户数 / 余额档位 → <b>acct.faucet</b>(count)<b>、acct.balance_tiers</b>(tiers)<br>
+                · 多签组数 / 签名者 / 门槛 → <b>ms.create</b><br>
+                · 代币数 / 精度 → <b>tok.create</b>(count, decimals)<br>
+                · 槽位数 / 每槽代币数 / 场景 → <b>sft.slot</b><br>
+                · 分配计划数 / 领取人 / 金额周期 → <b>vest.create</b><br>
+                · 合规代币数 → <b>cmp.create_token</b>(count)
+              </div>
             </div>
           </div>
 

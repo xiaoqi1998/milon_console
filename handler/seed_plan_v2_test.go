@@ -105,7 +105,7 @@ func TestBuildSeedPlanV2_KnobIsolation(t *testing.T) {
 }
 
 func TestBuildSeedPlanV2_MinimalNoIssuer(t *testing.T) {
-	cfg, _ := SeedConfigForPreset("minimal")
+	cfg, _ := seedLegacyPresetConfig("minimal")
 	p, err := BuildSeedPlanV2(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -115,24 +115,32 @@ func TestBuildSeedPlanV2_MinimalNoIssuer(t *testing.T) {
 	}
 }
 
-func TestBuildSeedPlanLegacyWrapper(t *testing.T) {
-	p, err := BuildSeedPlan("full", SeedDefaultPhrase)
+// TestBuildSeedPlanFromPreset_NoInternalConfig 计划不再回带内部规格,
+// 也不再有 scale 包装:preset → 动作 → 计划是唯一路径。
+func TestBuildSeedPlanFromPreset_NoInternalConfig(t *testing.T) {
+	list, err := SeedActionsForPreset("full")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Scale != "full" || p.Config == nil {
-		t.Fatalf("旧包装应产出 full 预设计划: %+v", p.Scale)
+	ap, errs := seedResolveActions(list, seedDefaultRunOptions())
+	if len(errs) > 0 {
+		t.Fatalf("归一失败: %v", errs)
 	}
-	full, _ := SeedConfigForPreset("full")
-	p2, _ := BuildSeedPlanV2(full)
-	if p.ConfigHash != p2.ConfigHash {
-		t.Fatal("旧 scale=full 与新 preset=full 须同一配置同一哈希")
-	}
-	if _, err := BuildSeedPlan("small", SeedDefaultPhrase); err != nil {
+	p, err := BuildSeedPlanFromActions(SeedDefaultPhrase, ap.Actions)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := BuildSeedPlan("medium", SeedDefaultPhrase); err == nil {
-		t.Fatal("未知 scale 应报错")
+	if p.Config != nil {
+		t.Error("计划不得回带内部规格(旧 config 字段已废弃)")
+	}
+	if p.ConfigHash != ap.ConfigHash {
+		t.Errorf("计划哈希 %s ≠ 动作清单哈希 %s", p.ConfigHash, ap.ConfigHash)
+	}
+	// 同预设同短语 → 同哈希(断点续跑前提)
+	ap2, _ := seedResolveActions(list, seedDefaultRunOptions())
+	p2, _ := BuildSeedPlanFromActions(SeedDefaultPhrase, ap2.Actions)
+	if p.ConfigHash != p2.ConfigHash {
+		t.Fatal("同预设须同哈希")
 	}
 }
 
@@ -238,9 +246,9 @@ func TestBuildSeedPlanV2_TransferTargetsAvoidSelf(t *testing.T) {
 // 不出现任何经典曲线;派生账户须带公钥与地址(fndsa512 公钥不可反推)。
 func TestBuildSeedPlanV2_AllAccountsPostQuantum(t *testing.T) {
 	for _, preset := range []string{"minimal", "standard", "full"} {
-		cfg, err := SeedConfigForPreset(preset)
-		if err != nil {
-			t.Fatalf("%s: %v", preset, err)
+		cfg, ok := seedLegacyPresetConfig(preset)
+		if !ok {
+			t.Fatalf("%s: 预设固件缺失", preset)
 		}
 		p, err := BuildSeedPlanV2(cfg)
 		if err != nil {

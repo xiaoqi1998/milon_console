@@ -48,29 +48,47 @@ func NewSeedJobHandler(nm *client.NetworkManager) *SeedJobHandler {
 	}
 }
 
+// seedStartRequest 播种启动/预览请求体(2026-11-30 契约:只认动作清单)。
+// config / overrides / scale 已移除——旧字段会显式报 400,避免静默忽略。
 type seedStartRequest struct {
-	Preset     string            `json:"preset"`    // minimal|standard|full
-	Overrides  json.RawMessage   `json:"overrides"` // 对 preset 的深合并覆盖
-	Config     *SeedConfig       `json:"config"`    // 完整配置直传(最高优先)
-	Scale      string            `json:"scale"`     // 兼容:full→full,small→minimal
-	Modules    []string          `json:"modules"`   // 兼容:按模块过滤动作
+	Preset     string            `json:"preset"`    // minimal|standard|full(动作预设键)
 	SeedPhrase string            `json:"seedPhrase"`
 	Reset      bool              `json:"reset"`
 
-	// 动作清单(2026-11-27):只覆盖个别动作的 enabled/params/targets,
-	// 未出现的动作沿用旧 config 转译结果。
+	// 动作清单:唯一真相源。决定造什么数据(plan 参数)+ 怎么执行(run 参数)。
 	Actions []SeedActionConfig `json:"actions,omitempty"`
 	Run     *SeedRunOptions    `json:"runOptions,omitempty"`
+
+	// 已废弃字段:仅用于识别并报错,不参与任何计算。
+	LegacyConfig    json.RawMessage `json:"config,omitempty"`
+	LegacyOverrides json.RawMessage `json:"overrides,omitempty"`
+	LegacyScale     string          `json:"scale,omitempty"`
+	LegacyModules   []string        `json:"modules,omitempty"`
 }
 
-// seedBuildRunOptions 请求 → 执行旋钮(兼容旧 modules/reset 字段)。
+// seedLegacyFieldError 检测已移除字段并给出替代写法。
+func seedLegacyFieldError(req seedStartRequest) error {
+	if len(req.LegacyConfig) > 0 {
+		return fmt.Errorf("config 入参已移除(2026-11-30):请改用 actions 表达规模与开关," +
+			"如 {\"actions\":[{\"id\":\"acct.faucet\",\"enabled\":true,\"params\":{\"count\":8}}]}");
+	}
+	if len(req.LegacyOverrides) > 0 {
+		return fmt.Errorf("overrides 入参已移除(2026-11-30):请把覆盖值直接写进对应动作的 params")
+	}
+	if req.LegacyScale != "" {
+		return fmt.Errorf("scale 入参已移除(2026-11-30):请改用 preset(minimal/standard/full)或直接传 actions")
+	}
+	if len(req.LegacyModules) > 0 {
+		return fmt.Errorf("modules 入参已移除(2026-11-30):请用 actions 的 enabled 开关选择要跑的动作")
+	}
+	return nil
+}
+
+// seedBuildRunOptions 请求 → 执行旋钮(兼容旧 reset 字段)。
 func seedBuildRunOptions(req seedStartRequest) SeedRunOptions {
 	opts := seedDefaultRunOptions()
 	if req.Run != nil {
 		opts = *req.Run
-	}
-	if len(opts.Modules) == 0 {
-		opts.Modules = req.Modules
 	}
 	if req.Reset {
 		opts.Reset = true
@@ -78,57 +96,26 @@ func seedBuildRunOptions(req seedStartRequest) SeedRunOptions {
 	return opts
 }
 
-// seedResolveConfig 请求 → 生效 SeedConfig。
-// 优先级:Config > Preset+Overrides > Scale 映射 > 默认 standard。
-func seedResolveConfig(req seedStartRequest) (SeedConfig, error) {
-	if req.Config != nil {
-		cfg := *req.Config
-		if cfg.SeedPhrase == "" {
-			cfg.SeedPhrase = req.SeedPhrase
-		}
-		if cfg.SeedPhrase == "" {
-			cfg.SeedPhrase = SeedDefaultPhrase
-		}
-		return cfg, nil
-	}
-	var base SeedConfig
-	switch {
-	case req.Preset != "":
-		b, err := SeedConfigForPreset(req.Preset)
-		if err != nil {
-			return SeedConfig{}, err
-		}
-		base = b
-	case req.Scale == "full" || req.Scale == "small":
-		preset := req.Scale
-		if preset == "small" {
-			preset = "minimal"
-		}
-		b, err := SeedConfigForPreset(preset)
-		if err != nil {
-			return SeedConfig{}, err
-		}
-		base = b
-	case req.Scale != "" && req.Scale != "full" && req.Scale != "small":
-		// 对齐 v1:非法 scale 报 400,不静默落默认
-		return SeedConfig{}, fmt.Errorf("未知 scale %q(可选 full/small)", req.Scale)
-	default:
-		base = SeedConfigDefaults()
-	}
-	if len(req.Overrides) > 0 {
-		merged, err := seedMergeConfig(base, req.Overrides)
-		if err != nil {
-			return SeedConfig{}, err
-		}
-		base = merged
-	}
+// seedResolveSeedPhrase 生效 seed 短语:请求 > 默认。
+func seedResolveSeedPhrase(req seedStartRequest) string {
 	if req.SeedPhrase != "" {
-		base.SeedPhrase = req.SeedPhrase
+		return req.SeedPhrase
 	}
-	if base.SeedPhrase == "" {
-		base.SeedPhrase = SeedDefaultPhrase
+	return SeedDefaultPhrase
+}
+
+// seedResolveActionList 请求 → 待归一动作清单。
+// 显式 actions 优先;否则按 preset 取动作预设;两者都没有则报错
+// (不再静默落 standard 模板——那会让「空请求」跑出整套数据)。
+func seedResolveActionList(req seedStartRequest) ([]SeedActionConfig, error) {
+	if len(req.Actions) > 0 {
+		return req.Actions, nil
 	}
-	return base, nil
+	if req.Preset != "" {
+		return SeedActionsForPreset(req.Preset)
+	}
+	return nil, fmt.Errorf("须指定 actions 或 preset(minimal/standard/full);" +
+		"config/overrides/scale 已移除")
 }
 
 type seedJob struct {
@@ -242,31 +229,32 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
-	cfg, err := seedResolveConfig(req)
+	// 已移除字段显式报错(不静默忽略)
+	if err := seedLegacyFieldError(req); err != nil {
+		logParamError(c, "Seed", err)
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		return
+	}
+	list, err := seedResolveActionList(req)
 	if err != nil {
 		logParamError(c, "Seed", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	// 动作清单归一(旧 config 转译 + 用户覆盖 + 自动补前置 + 参数校验)
+	// 动作清单归一(自动补前置 + 参数校验 + 排序)
 	opts := seedBuildRunOptions(req)
-	ap, adjustedCfg, actErrs := seedResolveActions(cfg, req.Actions, opts)
-	if len(actErrs) > 0 {
-		logParamError(c, "Seed", fmt.Errorf("%v", actErrs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", actErrs))
-		return
-	}
-	if errs := ValidateSeedConfig(adjustedCfg); len(errs) > 0 {
+	ap, errs := seedResolveActions(list, opts)
+	if len(errs) > 0 {
 		logParamError(c, "Seed", fmt.Errorf("%v", errs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "配置校验失败", errs))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
-	plan, err := BuildSeedPlanV2(adjustedCfg)
+	seedPhrase := seedResolveSeedPhrase(req)
+	plan, err := BuildSeedPlanFromActions(seedPhrase, ap.Actions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	cfg = adjustedCfg
 
 	mc := middleware.ClientFrom(c)
 	if mc == nil {
@@ -289,7 +277,7 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	jobID := fmt.Sprintf("%d", time.Now().UnixNano())
 	modules := seedModulesOf(ap)
 	job := &seedJob{
-		ID: jobID, Scale: req.Scale, Modules: modules, SeedPhrase: cfg.SeedPhrase,
+		ID: jobID, Modules: modules, SeedPhrase: seedPhrase,
 		Status: "running", StartedAt: time.Now().UnixMilli(),
 		Preset: req.Preset, ConfigHash: ap.ConfigHash, plan: &plan,
 		actionPlan: &ap,
@@ -343,7 +331,7 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 
 	c.JSON(http.StatusAccepted, types.SuccessResponse(gin.H{
 		"jobId": jobID, "status": "running", "preset": req.Preset,
-		"scale": req.Scale, "modules": modules,
+		"modules": modules,
 		"actions": seedActionsSummary(ap.Actions), "configHash": ap.ConfigHash,
 	}, "seed started"))
 }
@@ -439,12 +427,12 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 	c.JSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
 }
 
-// SeedTemplatesList 列出内置模板。
+// SeedTemplatesList 列出内置动作预设。
 func (h *SeedJobHandler) SeedTemplatesList(c *gin.Context) {
-	c.JSON(http.StatusOK, types.SuccessResponse(SeedTemplates(), "ok"))
+	c.JSON(http.StatusOK, types.SuccessResponse(seedActionPresets(), "ok"))
 }
 
-// SeedPlanV2 计划预览(不上链)。body: SeedConfig | {preset, overrides} | {scale}(兼容)。
+// SeedPlanV2 计划预览(不上链)。body: {preset} | {actions} | 两者混合。
 func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 	var req seedStartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -452,40 +440,33 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
-	cfg, err := seedResolveConfig(req)
+	if err := seedLegacyFieldError(req); err != nil {
+		logParamError(c, "SeedPlanV2", err)
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		return
+	}
+	list, err := seedResolveActionList(req)
 	if err != nil {
 		logParamError(c, "SeedPlanV2", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	if errs := ValidateSeedConfig(cfg); len(errs) > 0 {
-		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", errs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
-			"配置校验失败", errs))
-		return
-	}
 	// 动作清单归一(与 /tool/seed 同一套口径),预览同时下发生效动作,前端据此回显勾选态
-	ap, adjusted, actErrs := seedResolveActions(cfg, req.Actions, seedBuildRunOptions(req))
+	ap, actErrs := seedResolveActions(list, seedBuildRunOptions(req))
 	if len(actErrs) > 0 {
 		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", actErrs))
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 			"动作清单校验失败", actErrs))
 		return
 	}
-	if errs := ValidateSeedConfig(adjusted); len(errs) > 0 {
-		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", errs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
-			"配置校验失败(动作参数回写后)", errs))
-		return
-	}
-	plan, err := BuildSeedPlanV2(adjusted)
+	plan, err := BuildSeedPlanFromActions(seedResolveSeedPhrase(req), ap.Actions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"plan": plan, "summary": SeedPlanSummary(plan),
-		"config": adjusted, "configHash": ap.ConfigHash,
+		"configHash": ap.ConfigHash,
 		"actions": seedActionsSummary(ap.Actions),
 		"runOptions": ap.RunOpts,
 	}, "ok"))
@@ -495,13 +476,14 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 // 前端只需按 order 渲染有序列表 + 开关 + 通用参数表单,不为任何动作写专属 UI;
 // 以后新增动作 = 后端目录注册一条,页面自动长出该项。
 func (h *SeedJobHandler) SeedActionsList(c *gin.Context) {
+	standard, _ := SeedActionsForPreset("standard")
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"actions": SeedActionCatalog(),
 		// 旧 config(standard 模板)转译出的默认清单:前端「一键恢复默认」用
-		"defaults":   seedActionsFromConfig(SeedConfigDefaults()),
-		"presets":    SeedTemplates(),
-		"runOptions": seedDefaultRunOptions(),
-		"modules":    SeedModuleOrder,
+		"defaults":    standard,
+		"presets":     seedActionPresets(),
+		"runOptions":  seedDefaultRunOptions(),
+		"modules":     SeedModuleOrder,
 		"targetKinds": []string{
 			seedTargetAdmin, seedTargetIssuers, seedTargetUsers, seedTargetMultisig,
 			seedTargetTokens, seedTargetSfts, seedTargetVestings, seedTargetCompliance,
@@ -510,18 +492,34 @@ func (h *SeedJobHandler) SeedActionsList(c *gin.Context) {
 	}, "ok"))
 }
 
-// SeedPlanPreview 返回计划预览(不上链)。
+// SeedPlanPreview 返回计划预览(不上链)。旧 GET 接口,scale=full|small 映射到动作预设。
 func (h *SeedJobHandler) SeedPlanPreview(c *gin.Context) {
 	scale := c.DefaultQuery("scale", "full")
 	if scale != "full" && scale != "small" {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "scale must be full or small", nil))
 		return
 	}
-	plan, err := BuildSeedPlan(scale, c.DefaultQuery("seedPhrase", SeedDefaultPhrase))
+	preset := scale
+	if preset == "small" {
+		preset = "minimal"
+	}
+	list, err := SeedActionsForPreset(preset)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
+	ap, errs := seedResolveActions(list, seedDefaultRunOptions())
+	if len(errs) > 0 {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
+		return
+	}
+	phrase := c.DefaultQuery("seedPhrase", SeedDefaultPhrase)
+	plan, err := BuildSeedPlanFromActions(phrase, ap.Actions)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		return
+	}
+	plan.Scale = scale
 	c.JSON(http.StatusOK, types.SuccessResponse(plan, "ok"))
 }
 

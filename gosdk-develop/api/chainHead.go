@@ -73,8 +73,13 @@ func (ch *ChainHead) UnmarshalPostcard(deserializer *postcard.Deserializer) erro
 		return fmt.Errorf("failed to deserialize TimestampMsecs: %w", err)
 	}
 
-	// The genesis hash is optional: nodes that predate it stop here. Anything
-	// shorter than a full hash is left zero rather than failing the decode.
+	// The genesis hash is optional: nodes that predate it stop here.
+	//
+	// The wire format has no version tag, so the only signal is the trailing
+	// byte count. Consume the hash only when a full one is present; any other
+	// trailing shape is left untouched so callers can keep the postcard
+	// allowTrailing contract (lenient mode still succeeds, strict mode reports
+	// "N trailing bytes").
 	if deserializer.Remaining() >= TxHashLen {
 		genesisHash, err := deserializer.DeserializeFixedBytes(TxHashLen)
 		if err != nil {

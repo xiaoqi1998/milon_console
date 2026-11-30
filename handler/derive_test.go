@@ -35,7 +35,7 @@ func newDeriveHandler(t *testing.T) (*ContractHandler, *milon.Client) {
 		_, _ = w.Write([]byte(`{"status":1,"message":"fake"}`))
 	}))
 	t.Cleanup(fake.Close)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	mc, _, err := nm.ClientFor("devNet")
 	if err != nil {
 		t.Fatal(err)

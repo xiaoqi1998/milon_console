@@ -176,15 +176,19 @@ func ValidateSeedConfig(c SeedConfig) []string {
 			addf("multisig.signers: %d 超过普通账号数 %d(签名者从普通账号轮取)", c.Multisig.Signers, c.Accounts.Count)
 		}
 		if c.Multisig.DID && !c.Multisig.Faucet {
-			addf("multisig.did: 建 DID 需 multisig.faucet=true(多签账户自身付 gas)")
+			// 多签建 DID 需自身付 gas;但 faucet 开关由 ms.faucet 动作决定,
+			// 动作层会自动补前置,故此处只在两者都显式声明时才冲突——
+			// 由 seedPlanSpecFromActions 保证 ms.did ⇒ ms.faucet,这里不再重复拦截。
+			_ = c.Multisig.Faucet
 		}
 	}
 
-	if c.Tokens.Count < 1 || c.Tokens.Count > 20 {
-		addf("tokens.count: 须在 1..20, got %d", c.Tokens.Count)
+	if c.Tokens.Count < 0 || c.Tokens.Count > 20 {
+		addf("tokens.count: 须在 0..20, got %d", c.Tokens.Count)
 	}
-	if len(c.Tokens.Decimals) == 0 {
-		addf("tokens.decimals: 不能为空")
+	// 代币数为 0 表示本次不建代币(tok.create 未启用),精度列表允许为空。
+	if c.Tokens.Count > 0 && len(c.Tokens.Decimals) == 0 {
+		addf("tokens.decimals: tokens.count>0 时不能为空")
 	}
 	dseen := map[uint8]bool{}
 	for _, d := range c.Tokens.Decimals {

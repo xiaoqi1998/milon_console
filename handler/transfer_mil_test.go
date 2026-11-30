@@ -38,7 +38,7 @@ func newTransferMilRouter(t *testing.T) *gin.Engine {
 	t.Cleanup(fake.Close)
 
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	r := gin.New()
 	api := r.Group("/api", middleware.ResolveNetwork(nm))
 	api.POST("/tool/transfer-mil", NewContractHandler(nm).TransferMil)
@@ -166,7 +166,7 @@ func newTransferMilWaitRouter(t *testing.T) *gin.Engine {
 	}))
 	t.Cleanup(fake.Close)
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	r := gin.New()
 	apiGroup := r.Group("/api", middleware.ResolveNetwork(nm))
 	apiGroup.POST("/tool/transfer-mil", NewContractHandler(nm).TransferMil)

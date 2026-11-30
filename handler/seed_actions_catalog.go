@@ -140,7 +140,9 @@ func seedActionCatalog() []SeedActionSpec {
 		// ---------- accounts ----------
 		act(10, "acct.faucet", "accounts", "领水(gas)", nil,
 			seedAllPeople,
-			pUint("minBalance", "充足阈值", 2).plan().unit("MIL").
+			pInt("count", "账户总数", 8).plan().bounds(1, 200).
+				desc("普通账号数量(admin/issuer 另计);账户曲线恒为抗量子 fndsa512"),
+			pUint("minBalance", "充足阈值", 2).unit("MIL").
 				desc("余额 ≥ 该值即跳过领水;2026-11-25 起水龙头单次仅 1 MIL"),
 			pBool("skipCooldown", "冷却中跳过", true).desc("链端 24h 冷却,命中即跳过不算失败"),
 			pBool("adminMustSucceed", "admin 必须领到", true).
@@ -148,10 +150,8 @@ func seedActionCatalog() []SeedActionSpec {
 		).perTarget().critical().tolerable(1059, 1064),
 
 		act(11, "acct.did", "accounts", "创建 DID", []string{"acct.faucet"}, seedAllPeople,
-			pStr("aliasPrefix", "别名前缀", "seed-").plan(),
-			pEnum("avatarMode", "头像", "picsum", "picsum", "none").plan(),
 			pBool("aliasOptional", "别名被占则跳过", true).desc("别名是装饰性数据,占用不影响 DID 本体"),
-			pEnum("subjectType", "主体类型", "", "", "Personal", "Organization").plan().
+			pEnum("subjectType", "主体类型", "", "", "Personal", "Organization").
 				desc("留空 = 用计划里的角色推导值"),
 		).perTarget().tolerable(1059, 1064),
 
@@ -165,22 +165,20 @@ func seedActionCatalog() []SeedActionSpec {
 		).tolerable(513).desc("整块执行:先算 admin 可用额度,再按策略分配给各户"),
 
 		// ---------- multisig ----------
-		act(20, "ms.pq_owner", "multisig", "多签账户 PQ 密钥准备", nil, []string{seedTargetMultisig},
-			pEnum("curve", "曲线", "fndsa512", "fndsa512").plan().
-				desc("链端 2026-11-12 起多签授权全 PQ 化,经典曲线会被拒(273/69)"),
-		).perTarget(),
+		act(20, "ms.pq_owner", "multisig", "多签账户 PQ 密钥准备", nil, []string{seedTargetMultisig}).
+			desc("链端 2026-11-12 起多签授权全 PQ 化,曲线固定 fndsa512").perTarget(),
 
 		act(21, "ms.faucet", "multisig", "多签账户领水", []string{"ms.pq_owner"}, []string{seedTargetMultisig},
 			pUint("minBalance", "充足阈值", 2).unit("MIL"),
 		).perTarget().tolerable(285),
 
 		act(22, "ms.did", "multisig", "多签账户 DID", []string{"ms.pq_owner"}, []string{seedTargetMultisig},
-			pStr("aliasPrefix", "别名前缀", "seed-").plan(),
 			pBool("aliasOptional", "别名被占则跳过", true),
 		).perTarget().tolerable(285).
 			desc("必须在 ms.create 之前:注册后账户转多签签名模式,链端拒绝单公钥签名(285)"),
 
 		act(23, "ms.create", "multisig", "注册多签", []string{"ms.did"}, []string{seedTargetMultisig},
+			pInt("count", "多签组数", 1).plan().bounds(0, 20).desc("0 = 不建多签组"),
 			pInt("signers", "签名者数", 5).plan().bounds(2, 20),
 			pInt("threshold", "门槛", 3).plan().bounds(1, 20),
 			pEnum("weights", "权重", "equal", "equal", "custom"),
@@ -191,21 +189,20 @@ func seedActionCatalog() []SeedActionSpec {
 		act(30, "tok.create", "tokens", "创建代币", []string{"acct.faucet"}, []string{seedTargetTokens},
 			pInt("count", "代币数", 3).plan().bounds(1, 20),
 			pIntList("decimals", "精度", 0, 6, 9).plan().desc("按序轮转;链端上限 9(519)"),
-			pStr("symbolPrefix", "符号前缀", "ST").plan(),
-			pEnum("iconMode", "图标/URI", "picsum", "picsum", "none").plan(),
+
 		).perTarget().tolerable(516),
 
 		act(31, "tok.mint", "tokens", "铸造分发", []string{"tok.create"}, []string{seedTargetTokens},
-			pEnum("mode", "分配方式", "matrix", "matrix", "equal", "total").plan().
+			pEnum("mode", "分配方式", "matrix", "matrix", "equal", "total").
 				desc("matrix=按精度递增矩阵(旧行为);equal=每人等额;total=按总量均分"),
-			pUint("amountPerHolder", "每人额度", 0).plan().unit("最小单位").desc("mode=equal 时生效"),
-			pUint("totalSupply", "总量", 0).plan().unit("最小单位").desc("mode=total 时生效"),
+			pUint("amountPerHolder", "每人额度", 0).unit("最小单位").desc("mode=equal 时生效"),
+			pUint("totalSupply", "总量", 0).unit("最小单位").desc("mode=total 时生效"),
 			pInt("retryMax", "重试次数", 3).bounds(0, 10),
 			pInt("retryWaitSec", "重试间隔", 5).unit("s").bounds(0, 60),
 		).perTarget(),
 
 		act(32, "tok.freeze_demo", "tokens", "冻结演示", []string{"tok.mint"}, []string{seedTargetTokens},
-			pStr("holder", "被冻结人", "").plan().desc("留空 = 用计划里的 freezeDemoUser"),
+			pStr("holder", "被冻结人", "").desc("留空 = 用计划里的 freezeDemoUser"),
 			pInt("ratioPercent", "冻结比例", 33).bounds(1, 100).desc("默认持有量的 1/3(旧行为)"),
 			pUint("minBalance", "最小持有量", 3).desc("持有量不足该值跳过(避免冻结 0)"),
 		).perTarget(),
@@ -213,8 +210,7 @@ func seedActionCatalog() []SeedActionSpec {
 		// ---------- sft ----------
 		act(40, "sft.create", "sft", "创建 SFT 集合", []string{"acct.faucet"}, []string{seedTargetSfts},
 			pInt("count", "集合数", 2).plan().bounds(0, 10),
-			pInt("royaltyBps", "版税(bps)", 0).plan().bounds(0, 10000),
-			pEnum("coverMode", "封面/元数据", "picsum", "picsum", "none").plan(),
+
 		).perTarget().tolerable(516),
 
 		act(41, "sft.slot", "sft", "建槽位并分发", []string{"sft.create"}, []string{seedTargetSfts},
@@ -266,8 +262,6 @@ func seedActionCatalog() []SeedActionSpec {
 			pUint("periods", "期数", 10).plan(),
 			pUint("startDelaySeconds", "起始延迟", 120).plan().unit("s").
 				desc("start = 执行时 now + 延迟;不能在过去(链端 537)"),
-			pBool("reuseTokens", "复用 tokens 模块代币", true).plan().
-				desc("关闭则每计划独立建 VT01.. 代币(链端 vesting_id 只由 token 派生,同 token 第二笔恒 539)"),
 		).perTarget().tolerable(539),
 
 		act(52, "vest.claim", "vesting", "领取释放", []string{"vest.create"}, []string{seedTargetVestings},
@@ -277,13 +271,9 @@ func seedActionCatalog() []SeedActionSpec {
 
 		// ---------- vc ----------
 		act(60, "vc.issue", "vc", "签发凭证(含建 schema 七步)", []string{"acct.did"}, []string{seedTargetUsers},
-			pStr("schemaPrefix", "schema 前缀", "seed-vc").plan(),
-			pInt("schemaCount", "schema 数", 3).plan().bounds(1, 20),
-			pEnum("certifies", "签发对象", "plan", "plan", "all", "count", "named").plan().
-				desc("plan=用计划名单(旧行为);all=全体普通账号;count=前 N 个;named=点名"),
-			pInt("certifiesCount", "签发人数", 0).plan().desc("certifies=count 时生效"),
-			pStrList("certifiesNames", "点名名单").plan(),
-			pStr("issuer", "签发方", "").plan().desc("留空 = 用计划里的 issuer"),
+			pStr("schemaPrefix", "schema 前缀", "seed-vc"),
+			pInt("schemaCount", "schema 数", 3).bounds(1, 20),
+
 		).perTarget(),
 
 		act(61, "vc.freeze", "vc", "冻结凭证", []string{"vc.issue"}, []string{seedTargetCreds},
@@ -305,8 +295,8 @@ func seedActionCatalog() []SeedActionSpec {
 
 		act(71, "cmp.create_token", "compliance", "创建合规代币", []string{"cmp.credential_id"},
 			[]string{seedTargetCompliance},
-			pUint("decimals", "精度", 6).plan().bounds(0, 9),
-			pEnum("iconMode", "图标/URI", "picsum", "picsum", "none").plan(),
+			pInt("count", "合规代币数", 1).plan().bounds(0, 20).desc("0 = 不建合规代币"),
+			pUint("decimals", "精度", 6).bounds(0, 9),
 		).perTarget().tolerable(516),
 
 		act(72, "cmp.set_mode", "compliance", "设置合规模式", []string{"cmp.create_token"},
@@ -321,12 +311,12 @@ func seedActionCatalog() []SeedActionSpec {
 
 		act(74, "cmp.mint_to_minter", "compliance", "铸给 minter", []string{"cmp.add_requirement"},
 			[]string{seedTargetCompliance},
-			pUint("amountHuman", "数量(人类可读)", 1000).plan().desc("执行期乘 10^decimals"),
+			pUint("amountHuman", "数量(人类可读)", 1000).desc("执行期乘 10^decimals"),
 		).perTarget(),
 
 		act(75, "cmp.accept_transfer", "compliance", "持证用户转账(应成功)", []string{"cmp.mint_to_minter"},
 			[]string{seedTargetCompliance},
-			pUint("amountHuman", "数量(人类可读)", 100).plan(),
+			pUint("amountHuman", "数量(人类可读)", 100),
 			pStr("receiver", "持证收款人", "").desc("留空 = 用计划里的 certifiedReceiver"),
 		).perTarget(),
 
@@ -342,7 +332,6 @@ func seedActionCatalog() []SeedActionSpec {
 
 		// ---------- txs ----------
 		act(80, "tx.mil_transfer", "txs", "MIL 互转", []string{"acct.faucet"}, []string{seedTargetTxs},
-			pStrList("pairs", "转账对", ).desc("格式 from:to:amountMIL,留空 = 用计划里的 milTransfers"),
 			pUint("amountMIL", "默认金额", 1).unit("MIL").desc("pairs 未带金额时使用"),
 		).perTarget().tolerable(513),
 

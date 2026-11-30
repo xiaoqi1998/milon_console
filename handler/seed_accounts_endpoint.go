@@ -24,7 +24,7 @@ type seedAccountRow struct {
 	PublicKey   string `json:"publicKey,omitempty"`
 }
 
-// SeedAccounts 请求体与 SeedPlanV2 同构(config 直传 / preset+overrides / scale 兼容)。
+// SeedAccounts 请求体与 SeedPlanV2 同构(preset 或 actions)。
 func (h *SeedJobHandler) SeedAccounts(c *gin.Context) {
 	var req seedStartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
@@ -32,18 +32,24 @@ func (h *SeedJobHandler) SeedAccounts(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
-	cfg, err := seedResolveConfig(req)
+	if err := seedLegacyFieldError(req); err != nil {
+		logParamError(c, "SeedAccounts", err)
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		return
+	}
+	list, err := seedResolveActionList(req)
 	if err != nil {
 		logParamError(c, "SeedAccounts", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	if errs := ValidateSeedConfig(cfg); len(errs) > 0 {
+	ap, errs := seedResolveActions(list, seedBuildRunOptions(req))
+	if len(errs) > 0 {
 		logParamError(c, "SeedAccounts", fmt.Errorf("%v", errs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "配置校验失败", errs))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
-	plan, err := BuildSeedPlanV2(cfg)
+	plan, err := BuildSeedPlanFromActions(seedResolveSeedPhrase(req), ap.Actions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return

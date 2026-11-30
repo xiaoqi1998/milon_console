@@ -1,0 +1,170 @@
+// handler/seed_param_consumers_test.go
+package handler
+
+import "testing"
+
+// ==================== 参数消费点契约 ====================
+// 目录里的每个参数都必须有且只有一个消费点,并显式登记在 seedParamConsumers:
+//   plan:xxx  → 由 seedPlanSpecFromActions 写进规格,再被 BuildSeedPlanV2 消费
+//   run:xxx   → 由对应动作 handler 在执行期直接读
+// 没登记 = 前端渲染了输入框但填了不生效(假控件),必须删掉或补实现。
+//
+// 2026-11-30 新增本测试的动机:目录里曾有 10 个参数声明了却无人读取,
+// 用户填了值既不生效也不报错,属于最坏的一类不一致。
+
+// seedParamConsumers 参数 → 消费点说明。新增参数必须同时在此登记。
+var seedParamConsumers = map[string]string{
+	// ---------- accounts ----------
+	"acct.faucet.count":              "plan:spec.Accounts.Count",
+	"acct.faucet.minBalance":         "run:actFaucet",
+	"acct.faucet.skipCooldown":       "run:actFaucet",
+	"acct.faucet.adminMustSucceed":   "run:actFaucet",
+	"acct.did.aliasOptional":         "run:actDid",
+	"acct.did.subjectType":           "run:actDid",
+	"acct.balance_tiers.tiers":       "plan:spec.Accounts.BalanceTiers",
+	"acct.balance_tiers.strategy":    "run:actBalanceTiers",
+	"acct.balance_tiers.adminReserve": "run:actBalanceTiers",
+	"acct.balance_tiers.onShortfall": "run:actBalanceTiers",
+
+	// ---------- multisig ----------
+	"ms.faucet.minBalance":  "run:actMsFaucet",
+	"ms.did.aliasOptional":  "run:actMsDid",
+	"ms.create.count":       "plan:spec.Multisig.Count",
+	"ms.create.signers":     "plan:spec.Multisig.Signers",
+	"ms.create.threshold":   "plan:spec.Multisig.Threshold",
+	"ms.create.weights":     "run:actMsCreate",
+	"ms.create.weightsCustom": "run:actMsCreate",
+
+	// ---------- tokens ----------
+	"tok.create.count":    "plan:spec.Tokens.Count",
+	"tok.create.decimals": "plan:spec.Tokens.Decimals",
+	"tok.mint.mode":       "run:actTokMint",
+	"tok.mint.amountPerHolder": "run:actTokMint",
+	"tok.mint.totalSupply":     "run:actTokMint",
+	"tok.mint.retryMax":        "run:actTokMint",
+	"tok.mint.retryWaitSec":    "run:actTokMint",
+	"tok.freeze_demo.holder":       "run:actTokFreezeDemo",
+	"tok.freeze_demo.ratioPercent": "run:actTokFreezeDemo",
+	"tok.freeze_demo.minBalance":   "run:actTokFreezeDemo",
+
+	// ---------- sft ----------
+	"sft.create.count": "plan:spec.SFT.Count",
+	"sft.slot.slotsPerSft":   "plan:spec.SFT.SlotsPerSft",
+	"sft.slot.tokensPerSlot": "plan:spec.SFT.TokensPerSlot",
+	"sft.slot.scenarios":     "plan:spec.SFT.Scenarios",
+	"sft.post_burn.tokenIndex": "run:actSftPostBurn",
+	"sft.post_burn.amount":     "run:actSftPostBurn",
+	"sft.post_transfer.tokenIndex": "run:actSftPostTransfer",
+	"sft.post_transfer.to":         "run:actSftPostTransfer",
+	"sft.post_transfer.amount":     "run:actSftPostTransfer",
+	"sft.post_reject_transfer.requireBlocked": "run:actSftPostReject",
+	"sft.post_freeze.tokenIndex": "run:actSftPostFreeze",
+	"sft.post_merge.fromIndex":   "run:actSftPostMerge",
+	"sft.post_merge.toIndex":     "run:actSftPostMerge",
+
+	// ---------- vesting ----------
+	"vest.mint_escrow.topUpAdmin": "run:actVestMintEscrow",
+	"vest.create.plans":             "plan:spec.Vesting.Plans",
+	"vest.create.recipients":        "plan:spec.Vesting.Recipients",
+	"vest.create.random":            "plan:spec.Vesting.Random",
+	"vest.create.names":             "plan:spec.Vesting.Names",
+	"vest.create.total":             "plan:spec.Vesting.Total",
+	"vest.create.initial":           "plan:spec.Vesting.Initial",
+	"vest.create.cliffSeconds":      "plan:spec.Vesting.CliffSeconds",
+	"vest.create.periodSeconds":     "plan:spec.Vesting.PeriodSeconds",
+	"vest.create.periods":           "plan:spec.Vesting.Periods",
+	"vest.create.startDelaySeconds": "plan:spec.Vesting.StartDelaySeconds",
+	"vest.claim.who":                "run:actVestClaim",
+	"vest.claim.tolerateNoClaimable": "run:actVestClaim",
+
+	// ---------- vc ----------
+	"vc.issue.schemaPrefix":  "run:actVcIssue",
+	"vc.issue.schemaCount":   "run:actVcIssue",
+	"vc.freeze.user":         "run:actVcLifecycle",
+	"vc.freeze.schema":       "run:actVcLifecycle",
+	"vc.revoke.user":         "run:actVcLifecycle",
+	"vc.revoke.schema":       "run:actVcLifecycle",
+
+	// ---------- compliance ----------
+	"cmp.credential_id.issuer": "run:actCmpCredentialId",
+	"cmp.credential_id.schema": "run:actCmpCredentialId",
+	"cmp.create_token.count":   "plan:spec.Tokens.ComplianceCount",
+	"cmp.create_token.decimals": "run:actCmpCreateToken",
+	"cmp.set_mode.mode":         "run:actCmpSetMode",
+	"cmp.add_requirement.credentialIds": "run:actCmpAddRequirement",
+	"cmp.mint_to_minter.amountHuman":    "run:actCmpMintToMinter",
+	"cmp.accept_transfer.amountHuman":   "run:actCmpAcceptTransfer",
+	"cmp.accept_transfer.receiver":      "run:actCmpAcceptTransfer",
+	"cmp.reject_uncertified.amount":     "run:actCmpRejectUncertified",
+	"cmp.reject_uncertified.autoSwapVictim": "run:actCmpRejectUncertified",
+	"cmp.reject_uncertified.expectCodes":    "run:actCmpRejectUncertified",
+
+	// ---------- txs ----------
+	"tx.mil_transfer.amountMIL":  "run:actTxMilTransfer",
+	"tx.batch_transfer.from":      "run:actTxBatchTransfer",
+	"tx.batch_transfer.toCount":   "run:actTxBatchTransfer",
+	"tx.batch_transfer.amountMIL": "run:actTxBatchTransfer",
+	"tx.expect_fail.by":         "run:actTxExpectFail",
+	"tx.expect_fail.amountMIL":  "run:actTxExpectFail",
+	"tx.expect_fail.expectCode": "run:actTxExpectFail",
+}
+
+// TestSeedCatalogEveryParamHasConsumer 目录里每个参数都必须登记消费点。
+func TestSeedCatalogEveryParamHasConsumer(t *testing.T) {
+	for _, a := range SeedActionCatalog() {
+		for _, p := range a.Params {
+			key := a.ID + "." + p.Key
+			if _, ok := seedParamConsumers[key]; !ok {
+				t.Errorf("%s 未登记消费点——前端会渲染控件但填了不生效;要么补实现,要么删参数", key)
+			}
+		}
+	}
+}
+
+// TestSeedParamConsumersNoStale 登记表不得残留目录里已不存在的参数。
+func TestSeedParamConsumersNoStale(t *testing.T) {
+	idx := seedActionIndex()
+	for key := range seedParamConsumers {
+		id, pk := seedSplitParamKey(key)
+		spec, ok := idx[id]
+		if !ok {
+			t.Errorf("登记表含未知动作 %q(来自 %s)", id, key)
+			continue
+		}
+		if _, ok := seedActionParam(spec, pk); !ok {
+			t.Errorf("登记表含已删除参数 %s", key)
+		}
+	}
+}
+
+// TestSeedParamScopeMatchesConsumer scope 声明必须与消费点一致:
+// plan 参数必须由规格派生,run 参数不得出现在规格派生里。
+func TestSeedParamScopeMatchesConsumer(t *testing.T) {
+	for _, a := range SeedActionCatalog() {
+		for _, p := range a.Params {
+			key := a.ID + "." + p.Key
+			consumer, ok := seedParamConsumers[key]
+			if !ok {
+				continue // 由上面的测试报
+			}
+			isPlan := len(consumer) > 5 && consumer[:5] == "plan:"
+			if p.Scope == seedScopePlan && !isPlan {
+				t.Errorf("%s scope=plan 但消费点是 %q(须为 plan:spec.*)", key, consumer)
+			}
+			if p.Scope == seedScopeRun && isPlan {
+				t.Errorf("%s scope=run 但消费点是 %q(须为 run:*)", key, consumer)
+			}
+		}
+	}
+}
+
+// seedSplitParamKey "动作id.参数键" → (动作id, 参数键)。
+// 动作 id 里有点(acct.faucet),故按最后一个点切分。
+func seedSplitParamKey(key string) (string, string) {
+	for i := len(key) - 1; i >= 0; i-- {
+		if key[i] == '.' {
+			return key[:i], key[i+1:]
+		}
+	}
+	return key, ""
+}

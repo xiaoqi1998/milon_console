@@ -44,7 +44,7 @@ func TestOpsEndpointsBypassAccountsMiddleware(t *testing.T) {
 	t.Cleanup(fake.Close)
 
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	r := gin.New()
 	systemHandler := NewSystemHandler(nm)
 

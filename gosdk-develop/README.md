@@ -52,7 +52,7 @@ import (
 )
 
 func main() {
-	// 1. Configure the network (LocalNet / DevNet / custom)
+	// 1. Configure the network (DevNet / DevNodes / custom)
 	client, err := milon.NewClient(milon.DevNet)
 	if err != nil {
 		panic(err)
@@ -86,7 +86,7 @@ func main() {
 
 ```text
 ├── client.go                  NewClient / MustNewClient, Client (embeds RpcClientImpl), RequestOption / WaitOption
-├── network.go                 Network configuration (LocalNet / DevNet / custom Network)
+├── network.go                 Network configuration (DevNet / DevNodes / custom Network)
 ├── rpcClientV1.go             RPC implementation: JSON / postcard transport, IDL loading, per-method result structs, ViewValue (package-level generic view)
 ├── blockStream.go             gRPC block stream: NewBlockStream low-level API + Client.StreamBlocks
 ├── framedHistory.go           Postcard decoding of the block-stream transaction frame FramedHistory
@@ -774,22 +774,26 @@ Therefore, after changing any `provider/IDL/*.json` you must rerun the command a
 ## Network Configuration
 
 ```go
-// Local development network
-client, err := milon.NewClient(milon.LocalNet)
-//   RpcUrl:   http://127.0.0.1:6280/v1/rpc
-//   GrpcAddr: 127.0.0.1:50051
-//   ChainId:  900_000_001
-
-// Development test network
-client, err = milon.NewClient(milon.DevNet)
+// Development cluster through the public proxy
+client, err := milon.NewClient(milon.DevNet)
 //   RpcUrl:   https://dev-api.milonlabs.com/v1/rpc
 //   GrpcAddr: dev-api-grpc.milonlabs.com:443
 //   ChainId:  100_10
 
+// The same cluster, reached directly on one of its nodes (no proxy).
+// All nodes serve the same chain, so they are interchangeable endpoints.
+for _, node := range milon.DevNodes {
+    // node.Name:     dev-node1 .. dev-node4
+    // node.RpcUrl:   http://dev-node1.milonlabs.com:6280/v1/rpc
+    // node.GrpcAddr: dev-node1.milonlabs.com:50051
+    // node.ChainId:  100_10
+    _ = node
+}
+
 // Custom network
 client, err = milon.NewClient(milon.Network{
 	Name:     "myNet",
-	ChainId:  900_000_001,         // required: participates in transaction / instruction / authorization hashing
+	ChainId:  100_10,              // required: participates in transaction / instruction / authorization hashing
 	RpcUrl:   "http://127.0.0.1:6280/v1/rpc",
 	GrpcAddr: "127.0.0.1:50051",   // used by the block stream; StreamBlocks errors when empty
 })

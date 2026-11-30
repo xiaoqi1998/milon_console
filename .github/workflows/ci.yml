@@ -41,6 +41,25 @@ jobs:
         env:
           CGO_ENABLED: '1'
 
+      # gosdk-develop 是独立 Go module（go.mod 有自己的 module 行），根目录的
+      # `go test ./...` 不会覆盖它——SDK 的测试必须单独跑，否则 chain_head
+      # 解码这类协议相关的用例永远不进 CI。
+      #
+      # 只跑离线包：example/ 下的用例打真链（需 devNet 可达且消耗 gas），
+      # 在 CI 里不适用。
+      - name: go test (SDK module)
+        working-directory: gosdk-develop
+        run: go test ./api/... ./postcard/... ./lib/... ./crypto/... -count=1
+        env:
+          CGO_ENABLED: '1'
+
+      # -race：SDK 的 gen.BindAll 会重绑定包级 gen.*.pd 指针，读侧无锁保护。
+      # 多网络共存后运行期建 client 会触发它，竞态只在 -race 下可见。
+      - name: go test -race
+        run: go test ./... -count=1 -race
+        env:
+          CGO_ENABLED: '1'
+
       - name: Frontend source-extraction tests
         run: |
           for f in tools/static_tests/*.js; do

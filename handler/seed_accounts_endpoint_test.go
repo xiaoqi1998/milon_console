@@ -28,7 +28,7 @@ func seedAccountsRequest(t *testing.T, h *SeedJobHandler, body string) (*httptes
 
 func TestSeedAccountsEndpoint_Derived(t *testing.T) {
 	h := NewSeedJobHandler(nil)
-	w, raw := seedAccountsRequest(t, h, `{"scale":"full"}`)
+	w, raw := seedAccountsRequest(t, h, `{"preset":"full"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
 	}
@@ -108,18 +108,22 @@ func TestSeedAccountsEndpoint_Derived(t *testing.T) {
 // 地址必须与 SeedBuildAccounts(计划执行期用的同一派生)逐字段一致。
 func TestSeedAccountsEndpoint_MatchesRunner(t *testing.T) {
 	h := NewSeedJobHandler(nil)
-	w, raw := seedAccountsRequest(t, h, `{"scale":"full"}`)
+	w, raw := seedAccountsRequest(t, h, `{"preset":"full"}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d", w.Code)
 	}
 	data, _ := raw["data"].(map[string]any)
 	accts, _ := data["accounts"].([]any)
 
-	cfg, err := seedResolveConfig(seedStartRequest{Scale: "full"})
+	list, err := SeedActionsForPreset("full")
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := BuildSeedPlanV2(cfg)
+	ap, errs := seedResolveActions(list, seedDefaultRunOptions())
+	if len(errs) > 0 {
+		t.Fatalf("归一失败: %v", errs)
+	}
+	plan, err := BuildSeedPlanFromActions(SeedDefaultPhrase, ap.Actions)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -173,8 +177,8 @@ func TestSeedAccountsEndpoint_Deterministic(t *testing.T) {
 	}
 }
 
-// 非法配置 → 400 + 错误列表。
-func TestSeedAccountsEndpoint_InvalidConfig(t *testing.T) {
+// 已移除的 config 入参 → 400 + 错误列表(2026-11-30 契约变更)。
+func TestSeedAccountsEndpoint_RejectsLegacyConfig(t *testing.T) {
 	h := NewSeedJobHandler(nil)
 	w, raw := seedAccountsRequest(t, h, `{"config":{"seedPhrase":"p","accounts":{"count":0}}}`)
 	if w.Code != http.StatusBadRequest {
@@ -182,6 +186,15 @@ func TestSeedAccountsEndpoint_InvalidConfig(t *testing.T) {
 	}
 	if success, _ := raw["success"].(bool); success {
 		t.Fatal("success 应为 false")
+	}
+}
+
+// 非法动作参数 → 400。
+func TestSeedAccountsEndpoint_InvalidActionParams(t *testing.T) {
+	h := NewSeedJobHandler(nil)
+	w, _ := seedAccountsRequest(t, h, `{"actions":[{"id":"acct.faucet","enabled":true,"params":{"count":0}}]}`)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, body=%s", w.Code, w.Body.String())
 	}
 }
 

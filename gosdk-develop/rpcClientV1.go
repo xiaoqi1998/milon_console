@@ -14,6 +14,7 @@ import (
 	"github.com/milon-labs/milon-go-sdk/types"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 )
@@ -309,9 +310,22 @@ func decodePostcardBody[T any](body []byte, name string, resolver postcard.TypeR
 		return nil, fmt.Errorf("%T does not implement postcard.Unmarshaler", &value)
 	}, false, resolver)
 	if err != nil {
-		return nil, fmt.Errorf("failed to deserialize %s: %w", name, err)
+		return nil, fmt.Errorf("failed to deserialize %s: %w%s", name, err, trailingHint(name, err))
 	}
 	return decoded, nil
+}
+
+// trailingHint adds a diagnostic hint when a response could not be fully
+// decoded because the node's wire format gained fields the SDK does not know.
+//
+// Without it the error is a bare "N trailing bytes", which reads like corrupt
+// data; the actual cause is usually a protocol upgrade on the node side.
+func trailingHint(name string, err error) string {
+	msg := err.Error()
+	if !strings.Contains(msg, "trailing bytes") {
+		return ""
+	}
+	return fmt.Sprintf(" (the node's %s response may use a newer wire format than this SDK knows; the SDK needs updating)", name)
 }
 
 // newDeserializer returns a postcard deserializer over body with the client's

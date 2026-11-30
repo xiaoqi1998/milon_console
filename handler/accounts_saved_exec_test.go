@@ -33,7 +33,7 @@ func newSavedInstrExecRouter(t *testing.T) (*gin.Engine, *SavedInstructionHandle
 	}))
 	t.Cleanup(fake.Close)
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	h, err := NewSavedInstructionHandler(nm, t.TempDir())
 	if err != nil {
 		t.Fatalf("init handler: %v", err)

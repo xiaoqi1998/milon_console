@@ -294,10 +294,12 @@ func TestSeedBackoffGrowsAndCaps(t *testing.T) {
 
 // ==================== 动作清单归一 ====================
 
-// TestSeedActionsFromConfigDefaults 旧 standard 配置转译必须覆盖全部模块的关键动作。
-func TestSeedActionsFromConfigDefaults(t *testing.T) {
-	cfg := SeedConfigDefaults()
-	list := seedActionsFromConfig(cfg)
+// TestSeedStandardPresetCoversModules standard 预设必须覆盖全部模块的关键动作。
+func TestSeedStandardPresetCoversModules(t *testing.T) {
+	list, err := SeedActionsForPreset("standard")
+	if err != nil {
+		t.Fatalf("取预设失败: %v", err)
+	}
 	on := map[string]bool{}
 	for _, a := range list {
 		if a.Enabled {
@@ -309,48 +311,53 @@ func TestSeedActionsFromConfigDefaults(t *testing.T) {
 		"sft.create", "sft.slot", "sft.post_burn", "vc.issue", "tx.mil_transfer",
 	} {
 		if !on[id] {
-			t.Errorf("默认配置下动作 %s 应为启用", id)
+			t.Errorf("standard 预设下动作 %s 应为启用", id)
 		}
 	}
-	// 默认关闭项:vesting(plans=0)与合规代币(complianceCount>0 时反而应开)
 	if on["vest.create"] {
-		t.Error("默认 vesting.plans=0,vest.create 不应启用")
+		t.Error("standard 预设不含 vesting,vest.create 不应启用")
 	}
 }
 
-// TestSeedVestingConfigTurnsOnActions 开启 vesting 后,分配计划相关动作应随之启用。
-func TestSeedVestingConfigTurnsOnActions(t *testing.T) {
-	cfg := SeedConfigDefaults()
-	cfg.Vesting.Plans = 3
-	cfg.Vesting.Claim = true
-	list := seedActionsFromConfig(cfg)
-	on := map[string]bool{}
-	for _, a := range list {
-		if a.Enabled {
-			on[a.ID] = true
-		}
+// TestSeedVestingActionsAutoPull 勾 vest.create 应自动补出前置链。
+func TestSeedVestingActionsAutoPull(t *testing.T) {
+	resolved, errs := seedNormalizeActions([]SeedActionConfig{
+		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 4}},
+		{ID: "tok.create", Enabled: true, Params: map[string]any{"count": 2, "decimals": []any{6}}},
+		{ID: "vest.create", Enabled: true, Params: map[string]any{"plans": 3}},
+	}, seedDefaultRunOptions())
+	if len(errs) > 0 {
+		t.Fatalf("归一失败: %v", errs)
 	}
-	for _, id := range []string{"vest.mint_escrow", "vest.create", "vest.claim"} {
+	on := map[string]bool{}
+	for _, a := range resolved {
+		on[a.Spec.ID] = true
+	}
+	for _, id := range []string{"vest.mint_escrow", "vest.create"} {
 		if !on[id] {
-			t.Errorf("vesting.plans=3 时 %s 应启用", id)
+			t.Errorf("勾 vest.create 时 %s 应被自动补出", id)
 		}
 	}
 }
 
-// TestSeedSftPostOpsSplit SFT 旧 postOps 一个 bool 必须拆成五个独立动作(同开同关)。
-func TestSeedSftPostOpsSplit(t *testing.T) {
-	cfg := SeedConfigDefaults()
-	cfg.SFT.PostOps = false
+// TestSeedPostActionsIndependent 五个 sft.post_* 是独立动作:不勾就不启用。
+func TestSeedPostActionsIndependent(t *testing.T) {
+	resolved, errs := seedNormalizeActions([]SeedActionConfig{
+		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 3}},
+		{ID: "sft.create", Enabled: true, Params: map[string]any{"count": 1}},
+		{ID: "sft.slot", Enabled: true},
+	}, seedDefaultRunOptions())
+	if len(errs) > 0 {
+		t.Fatalf("归一失败: %v", errs)
+	}
 	on := map[string]bool{}
-	for _, a := range seedActionsFromConfig(cfg) {
-		if a.Enabled {
-			on[a.ID] = true
-		}
+	for _, a := range resolved {
+		on[a.Spec.ID] = true
 	}
 	for _, id := range []string{"sft.post_burn", "sft.post_transfer",
 		"sft.post_reject_transfer", "sft.post_freeze", "sft.post_merge"} {
 		if on[id] {
-			t.Errorf("sft.postOps=false 时 %s 不应启用", id)
+			t.Errorf("未勾 %s,不应启用", id)
 		}
 	}
 }
@@ -369,12 +376,9 @@ func TestSeedAutoPullRequires(t *testing.T) {
 	cfg.Accounts.BalanceTiers = nil
 
 	// 只勾 vest.create;其前置链 vest.mint_escrow → tok.create → acct.faucet 均应被补出
-	list := []SeedActionConfig{}
-	for _, a := range seedActionsFromConfig(cfg) {
-		a.Enabled = false
-		list = append(list, a)
+	list := []SeedActionConfig{
+		{ID: "vest.create", Enabled: true, Params: map[string]any{"plans": 2}},
 	}
-	list = seedMergeActions(list, []SeedActionConfig{{ID: "vest.create", Enabled: true}})
 
 	resolved, errs := seedNormalizeActions(list, seedDefaultRunOptions())
 	if len(errs) > 0 {
@@ -461,11 +465,11 @@ func TestSeedNormalizeTargetsRejected(t *testing.T) {
 	}
 }
 
-// TestSeedResolveActionsPlanParamsWriteBack plan 级参数必须回写到 SeedConfig,
+// TestSeedResolveActionsPlanParamsReachSpec plan 级参数必须进入派生规格,
 // 否则用户改的数量/精度根本进不了计划(计划仍按旧默认造数据)。
-func TestSeedResolveActionsPlanParamsWriteBack(t *testing.T) {
-	cfg := SeedConfigDefaults()
-	ap, adjusted, errs := seedResolveActions(cfg, []SeedActionConfig{
+// 2026-11-30 起不再"回写配置",而是由 seedPlanSpecFromActions 单向派生。
+func TestSeedResolveActionsPlanParamsReachSpec(t *testing.T) {
+	ap, errs := seedResolveActions([]SeedActionConfig{
 		{ID: "tok.create", Enabled: true, Params: map[string]any{
 			"count": 5, "decimals": []any{2, 8},
 		}},
@@ -473,23 +477,20 @@ func TestSeedResolveActionsPlanParamsWriteBack(t *testing.T) {
 	if len(errs) > 0 {
 		t.Fatalf("解析失败: %v", errs)
 	}
-	if adjusted.Tokens.Count != 5 {
-		t.Errorf("tokens.count 未回写: %d", adjusted.Tokens.Count)
+	spec := seedPlanSpecFromActions(ap.Actions)
+	if spec.Tokens.Count != 5 {
+		t.Errorf("tokens.count 未进规格: %d", spec.Tokens.Count)
 	}
-	if len(adjusted.Tokens.Decimals) != 2 || adjusted.Tokens.Decimals[0] != 2 || adjusted.Tokens.Decimals[1] != 8 {
-		t.Errorf("tokens.decimals 未回写: %v", adjusted.Tokens.Decimals)
-	}
-	// 回写改变了配置 → configHash 必须随之变化(否则断点续跑会串命名空间)
-	if ap.ConfigHash == SeedConfigHash(cfg) {
-		t.Error("配置已改动,configHash 应变化")
+	if len(spec.Tokens.Decimals) != 2 || spec.Tokens.Decimals[0] != 2 || spec.Tokens.Decimals[1] != 8 {
+		t.Errorf("tokens.decimals 未进规格: %v", spec.Tokens.Decimals)
 	}
 }
 
 // TestSeedResolveActionsSameConfigSameHash 同配置必须同哈希(断点续跑的前提)。
 func TestSeedResolveActionsSameConfigSameHash(t *testing.T) {
-	cfg := SeedConfigDefaults()
-	a1, _, errs1 := seedResolveActions(cfg, nil, seedDefaultRunOptions())
-	a2, _, errs2 := seedResolveActions(cfg, nil, seedDefaultRunOptions())
+	list, _ := SeedActionsForPreset("standard")
+	a1, errs1 := seedResolveActions(list, seedDefaultRunOptions())
+	a2, errs2 := seedResolveActions(list, seedDefaultRunOptions())
 	if len(errs1) > 0 || len(errs2) > 0 {
 		t.Fatalf("解析失败: %v %v", errs1, errs2)
 	}
@@ -635,10 +636,9 @@ func TestSeedAssetsSkipFailedSteps(t *testing.T) {
 // TestSeedExplicitActionsAreSourceOfTruth 显式传动作清单时,base 里未声明的动作必须关闭:
 // 否则「只勾 tok.mint」会因 base 默认全开而顺手跑完整个模板。
 func TestSeedExplicitActionsAreSourceOfTruth(t *testing.T) {
-	cfg := SeedConfigDefaults() // 默认全套开启
-	list := seedActionsFromConfig(cfg)
-	merged := seedMergeActions(list, []SeedActionConfig{{ID: "tok.mint", Enabled: true}})
-	resolved, errs := seedNormalizeActions(merged, seedDefaultRunOptions())
+	resolved, errs := seedNormalizeActions([]SeedActionConfig{
+		{ID: "tok.mint", Enabled: true},
+	}, seedDefaultRunOptions())
 	if len(errs) > 0 {
 		t.Fatalf("归一失败: %v", errs)
 	}

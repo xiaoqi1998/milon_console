@@ -181,7 +181,7 @@ func TestDeriveOrLookupPublicKeyFndsa512NoOnchain(t *testing.T) {
 		_, _ = w.Write([]byte(`{"status":1,"message":"fake","body":""}`))
 	}))
 	t.Cleanup(fake.Close)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	mc, _, err := nm.ClientFor("devNet")
 	if err != nil {
 		t.Fatal(err)

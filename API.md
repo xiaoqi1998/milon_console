@@ -19,7 +19,8 @@ Milon API Server 将 Milon Go SDK 封装为一组 RESTful HTTP 接口，提供�
 | `ENABLE_UTIL_SIGN` | `false` | 是否启用 `/api/util/sign` 签名接口 |
 | `DEFAULT_NETWORK` | `devNet` | 默认网络 |
 | `MILON_RPC_URL` | (空) | 自定义 RPC 地址 |
-| `MILON_CHAIN_ID` | `0` | 自定义链 ID |
+| `MILON_DEV_NODES` | (空) | 覆盖直连节点列表（逗号分隔）；第 i 项成为 `dev-node(i+1)` |
+| `MILON_CHAIN_ID` | `0` | 覆盖全部内置网络的链 ID（`0` = 不覆盖，跟随 SDK 内置的 10010） |
 | `MILON_ACCOUNTS` | (空) | 自托管兜底的操作账户（raw JSON 数组原文，非 base64）；请求头 `X-Milon-Accounts` 优先，详见「操作账户与地址即引用」 |
 
 ---
@@ -2768,15 +2769,19 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 
 ## 十四、测试数据播种器（seed v2）
 
-一键在 devNet 重建全套测试数据：账户（领水/DID/VC 证书/余额档）、多签、普通+合规代币、SFT 多场景、VC 生命周期、交易演示。全部参数由 `SeedConfig` 描述，模板展开与执行围绕它进行（唯一真相源：`handler/seed_config.go`）。确定性：同 seed 短语 + 同配置 → 每次重建的地址/代币/SFT/证书矩阵完全一致；进度按 `configHash` 命名空间写入 `data/seed_state.json`，中断后重跑同配置自动跳过已完成阶段。
+一键在 devNet 重建全套测试数据：账户（领水/DID/VC 证书/余额档）、多签、普通+合规代币、SFT 多场景、VC 生命周期、交易演示。
+
+**唯一真相源是动作清单 `actions`（2026-11-30 契约）**：规模（账户数、代币数与精度、槽位数、分配计划数）和开关全部在动作参数里，计划由 `seedPlanSpecFromActions` 单向派生，不存在第二套配置。确定性：同 seed 短语 + 同动作清单 → 每次重建的地址/代币/SFT/证书矩阵完全一致；进度按动作清单哈希命名空间写入 `data/seed_state.json`，中断后重跑同清单自动跳过已完成阶段。
+
+> **破坏性变更（2026-11-30）**：`config` / `overrides` / `scale` / `modules` 入参已移除，传入会返回 400 并提示改用 `actions` 或 `preset`。旧的 `SeedConfig` 表单（控制台旋钮）已下线，改由动作面板统一配置。
 
 #### 70. 播种端点总览
 
 | 端点 | 方法 | 说明 |
 | --- | --- | --- |
-| `/api/tool/seed/templates` | `GET` | 内置模板列表（minimal/standard/full） |
+| `/api/tool/seed/templates` | `GET` | 内置动作预设（minimal/standard/full），每项是一整套 `actions` |
 | `/api/tool/seed/actions` | `GET` | 动作目录：34 个有序原子动作（开关/前置/参数 schema/幂等码），前端据此自动渲染表单 |
-| `/api/tool/seed/plan` | `POST` | 计划预览，不上链；body 支持 `config` 直传 / `preset`+`overrides` 深合并 / `scale`（兼容）/ `actions`+`runOptions`（动作清单） |
+| `/api/tool/seed/plan` | `POST` | 计划预览，不上链；body 为 `{seedPhrase?, preset?, actions?, runOptions?}`（`actions` 优先于 `preset`） |
 | `/api/tool/seed/accounts` | `POST` | 派生账户总表（不上链）：名称/角色/曲线/地址/公钥，**不含私钥**——总览页私钥列由前端本地 sha256(短语:角色:名字) 得出 |
 | `/api/tool/seed/dataset` | `GET` | 断点状态文件只读视图：按 configHash 命名空间汇总各模块阶段产物（代币/SFT 地址等） |
 | `/api/tool/seed` | `POST` | 启动播种任务（异步，202 返回 `jobId`；**同刻仅一个**，重复返回 409） |
@@ -2784,9 +2789,9 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 
 #### 71. GET /api/tool/seed/templates
 
-响应 `data`：三模板数组，元素 `{key, name, description, config: SeedConfig}`。前端只是拉取填充；API 直调方同样可用。
+响应 `data`：三预设数组，元素 `{key, name, description, actions: [{id, enabled, params?}]}`。前端点击即把整套动作灌进动作面板；API 直调方也可直接取用。
 
-三模板矩阵（内容取自 `handler/seed_templates.go`）：
+三预设矩阵（内容取自 `handler/seed_preset_actions.go`，等价性由 `seed_preset_actions_test.go` 对照旧模板快照钉死）：
 
 | 旋钮 | minimal 极简 | standard 标准（=默认配置） | full 全量 |
 | --- | --- | --- | --- |
@@ -2919,23 +2924,19 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 
 #### 72. POST /api/tool/seed 与 POST /api/tool/seed/plan
 
-两端点共用同一请求体，配置解析优先级：**`config` 直传 > `preset`+`overrides` 深合并 > `scale` 映射 > 默认 standard**。`overrides` 为对 base 配置的 JSON 深合并（未提及字段保留 base 值；显式 `0`/`false`/`null` 即覆盖为零值）。
+两端点共用同一请求体，解析优先级：**显式 `actions` > `preset` 动作预设**。两者都没有则返回 400（不再静默落 standard 模板——空请求跑出整套数据是旧实现的坑）。
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `preset` | string | 否 | 模板键 `minimal` / `standard` / `full` |
-| `overrides` | object | 否 | 对模板/默认配置的深合并覆盖 |
-| `config` | SeedConfig | 否 | 完整配置直传（最高优先级，忽略 preset/overrides） |
-| `scale` | string | 否 | 兼容旧参数：`full`→full 模板、`small`→minimal 模板 |
+| `preset` | string | 否 | 动作预设键 `minimal` / `standard` / `full`（仅在未传 `actions` 时生效） |
 | `seedPhrase` | string | 否 | 种子短语，缺省 `milon-devnet-seed-v1` |
-| `modules` | string[] | 否 | 要执行的模块（缺省全序 accounts/multisig/tokens/vesting/sft/vc/compliance/txs；选 compliance 自动补 vc，选 vesting 自动补 tokens——复用其代币） |
 | `reset` | bool | 否 | true 时清空 seed_state 后再跑（仅 POST /api/tool/seed 生效） |
-| `actions` | `[{id,enabled,params?,targets?,critical?}]` | 否 | 动作清单，只覆盖个别动作；未出现的沿用旧 config 转译结果（详见 §71b） |
+| `actions` | `[{id,enabled,params?,targets?,critical?}]` | 否 | **动作清单（唯一真相源）**；未声明的动作一律不执行（详见 §71b） |
 | `runOptions` | object | 否 | 执行旋钮：`onError`/`transientRetries`/`backoffBaseMs`/`backoffMaxMs`/`throttleMs`/`dryRun`/`reset`（详见 §71b） |
 
-校验失败返回 400，`data` 为带字段路径的错误数组（如 `accounts.count: 须在 1..200, got 0`）；`/plan` 预览与 `/seed` 启动共享同一校验。校验通过时 `/plan` 返回 `{plan, summary}`：`plan` 为确定性播种计划（scale=custom/configHash/seedPhrase/admin/users/issuers/multisig/tokens/sfts/vcIssuers/vcLifecycle/compliance/vestings/txs；`vestings` 每项 `{key, symbol, reuseToken?, startDelaySeconds, recipients[{name,total,initial,initialPeriodSeconds,periodSeconds,periods}], claim?}`——每计划绑定独立代币，非合规代币池不足时补建 `VT01..` 并入 `plan.tokens`（admin 铸额=Σ托管）），`summary` 为 `{accounts, multisig, tokens, tokensCompliance, sftSets, sftSlots, sftTokens, vestings, txEstimate, warnings?}`。
+校验失败返回 400，`data` 为带字段路径的错误数组（如 `actions[acct.faucet].params.count: 须 ≤ 200, got 0`）；`/plan` 预览与 `/seed` 启动共享同一校验。校验通过时 `/plan` 返回 `{plan, summary}`：`plan` 为确定性播种计划（scale=custom/configHash/seedPhrase/admin/users/issuers/multisig/tokens/sfts/vcIssuers/vcLifecycle/compliance/vestings/txs；`vestings` 每项 `{key, symbol, reuseToken?, startDelaySeconds, recipients[{name,total,initial,initialPeriodSeconds,periodSeconds,periods}], claim?}`——每计划绑定独立代币，非合规代币池不足时补建 `VT01..` 并入 `plan.tokens`（admin 铸额=Σ托管）），`summary` 为 `{accounts, multisig, tokens, tokensCompliance, sftSets, sftSlots, sftTokens, vestings, txEstimate, warnings?}`。
 
-`POST /api/tool/seed` 校验通过后立即返回 202 `{jobId, status:"running", preset, scale, modules, actions, configHash}`（`actions` 为已解析动作清单摘要，含自动补的前置与合并后参数）；已有任务在运行时返回 409（message 附运行中任务的 id 与状态）。执行器任何 panic 转为任务失败，不拖垮进程。
+`POST /api/tool/seed` 校验通过后立即返回 202 `{jobId, status:"running", preset, modules, actions, configHash}`（`actions` 为已解析动作清单摘要，含自动补的前置与合并后参数）；已有任务在运行时返回 409（message 附运行中任务的 id 与状态）。执行器任何 panic 转为任务失败，不拖垮进程。
 
 #### 73. GET /api/tool/seed/status/:id
 
@@ -2959,7 +2960,7 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 
 #### 74. POST /api/tool/seed/accounts
 
-派生账户总表（控制台「当前数据集总览」的数据源，不上链）。请求体与 §72 同构：`config` 直传 / `preset`+`overrides` 深合并 / `scale` 兼容，配置校验同款（非法 → 400 带字段路径错误数组）。
+派生账户总表（控制台「当前数据集总览」的数据源，不上链）。请求体与 §72 同构：`{seedPhrase?, preset?, actions?}`，动作归一与校验同款（非法 → 400 带字段路径错误数组）。
 
 响应 `data`：`{seedPhrase, configHash, accounts: [{name, role, curve, subjectType?, alias?, address, publicKey}]}`。顺序确定：admin → users → issuers → multisig → tokens（含合规）→ sfts。地址/公钥走 SDK 派生，与执行器 `SeedBuildAccounts` 同一函数（逐字段一致，同请求确定性重复）；**响应不含私钥**——私钥 = `sha256(短语:角色:名字)`，由前端本地派生显示，服务端「永不返回私钥」不变量保持（`/status` 地址表、`accounts-config` 同款）。
 
@@ -2982,7 +2983,9 @@ curl -X POST http://localhost:8080/api/tool/seed/accounts -H 'Content-Type: appl
 curl http://localhost:8080/api/tool/seed/dataset
 ```
 
-#### SeedConfig 字段表（与 `handler/seed_config.go` JSON tag 逐字对齐）
+#### 计划内部规格字段表（**不再是对外入参**，仅供阅读计划构建逻辑）
+
+> 2026-11-30 起这些字段由动作参数派生（`handler/seed_plan_spec.go`），HTTP 层已不接受 `config`。下表保留用于理解计划规模从哪来，以及各字段的合法范围（动作参数的 `bounds()` 与之一致）。
 
 | 路径 | 类型 | 缺省（standard） | 约束（校验错误带字段路径） |
 | --- | --- | --- | --- |
@@ -3086,10 +3089,11 @@ curl 'http://localhost:8080/api/tool/vc-by-account?address=3uo5PfaRw8oMD8sZP6CC9
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `config` | SeedConfig | 否 | 派生命名空间（总览当前旋钮）；缺省默认配置（standard） |
-| `seedPhrase` | string | 否 | config 缺省时的短语兜底 |
-| `issuerName` | string | 是 | 签发方账户名，须为 role=issuer（vcCert=false 的配置无签发方） |
-| `subjectName` | string | 是 | 目标账户名（须在派生命名空间内，检查 accounts.count/seedPhrase） |
+| `preset` | string | 否 | 动作预设键（`minimal`/`standard`/`full`）；缺省回落 `standard` |
+| `actions` | array | 否 | 动作清单，决定派生命名空间（需含 `vc.issue` 才有签发方） |
+| `seedPhrase` | string | 否 | 种子短语，缺省 `milon-devnet-seed-v1` |
+| `issuerName` | string | 是 | 签发方账户名，须为 role=issuer（未启用 `vc.issue` 时无签发方） |
+| `subjectName` | string | 是 | 目标账户名（须在派生命名空间内，检查 `acct.faucet.count`/`seedPhrase`） |
 | `schemaPrefix` | string | 是 | 如 `SeedKyc` → 签发 SeedKyc1..count |
 | `count` | int | 否 | 1..10，缺省 1 |
 

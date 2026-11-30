@@ -23,34 +23,47 @@ const (
 )
 
 type vcIssueRequest struct {
-	Config       *SeedConfig `json:"config"`     // 派生命名空间(总览当前旋钮);缺省用默认配置
-	SeedPhrase   string      `json:"seedPhrase"` // config 缺省时的短语兜底
-	IssuerName   string      `json:"issuerName"` // 签发方账户名(须为 role=issuer,如 kycorg)
-	SubjectName  string      `json:"subjectName"`
-	SchemaPrefix string      `json:"schemaPrefix"` // 如 SeedKyc → 签发 SeedKyc1..count
-	Count        int         `json:"count"`
+	Preset       string             `json:"preset"`     // minimal|standard|full(动作预设键)
+	Actions      []SeedActionConfig `json:"actions"`    // 动作清单(决定派生命名空间)
+	SeedPhrase   string             `json:"seedPhrase"` // 缺省用默认短语
+	IssuerName   string             `json:"issuerName"` // 签发方账户名(须为 role=issuer,如 kycorg)
+	SubjectName  string             `json:"subjectName"`
+	SchemaPrefix string             `json:"schemaPrefix"` // 如 SeedKyc → 签发 SeedKyc1..count
+	Count        int                `json:"count"`
 }
 
-// resolveVcIssueAccounts config+账户名 → 派生账户对(纯派生,离线可测)。
-func resolveVcIssueAccounts(cfg SeedConfig, issuerName, subjectName string) (*SeedPlanAccount, *SeedPlanAccount, error) {
-	plan, err := BuildSeedPlanV2(cfg)
+// seedPlanForRequest 请求 → 计划(与 /tool/seed 同一套动作归一)。
+// 未指定 actions/preset 时回落 standard 预设(vc-issue 需要签发方)。
+func seedPlanForRequest(req seedStartRequest) (SeedPlan, error) {
+	list, err := seedResolveActionList(req)
 	if err != nil {
-		return nil, nil, fmt.Errorf("计划构建失败: %w", err)
+		if list, err = SeedActionsForPreset("standard"); err != nil {
+			return SeedPlan{}, err
+		}
 	}
+	ap, errs := seedResolveActions(list, seedBuildRunOptions(req))
+	if len(errs) > 0 {
+		return SeedPlan{}, fmt.Errorf("动作清单校验失败: %s", strings.Join(errs, "; "))
+	}
+	return BuildSeedPlanFromActions(seedResolveSeedPhrase(req), ap.Actions)
+}
+
+// resolveVcIssueAccounts 计划+账户名 → 派生账户对(纯派生,离线可测)。
+func resolveVcIssueAccounts(plan SeedPlan, issuerName, subjectName string) (*SeedPlanAccount, *SeedPlanAccount, error) {
 	accts, err := SeedBuildAccounts(plan)
 	if err != nil {
 		return nil, nil, fmt.Errorf("账户派生失败: %w", err)
 	}
 	issuer, ok := accts[issuerName]
 	if !ok {
-		return nil, nil, fmt.Errorf("签发方 %q 不在当前派生命名空间(vcCert=false 时无签发方;可先在播种器开 vcCert)", issuerName)
+		return nil, nil, fmt.Errorf("签发方 %q 不在当前派生命名空间(需启用 vc.issue 动作以派生签发方)", issuerName)
 	}
 	if issuer.Role != "issuer" {
 		return nil, nil, fmt.Errorf("%s 角色为 %s,只有签发方(issuer)能签发证书", issuerName, issuer.Role)
 	}
 	subject, ok := accts[subjectName]
 	if !ok {
-		return nil, nil, fmt.Errorf("目标账户 %q 不在当前派生命名空间(检查 accounts.count/seedPhrase)", subjectName)
+		return nil, nil, fmt.Errorf("目标账户 %q 不在当前派生命名空间(检查 acct.faucet.count/seedPhrase)", subjectName)
 	}
 	return issuer, subject, nil
 }
@@ -137,15 +150,14 @@ func (h *SeedJobHandler) VcIssue(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
-	cfg := SeedConfigDefaults()
-	if req.Config != nil {
-		cfg = *req.Config
-	}
-	if cfg.SeedPhrase == "" {
-		cfg.SeedPhrase = req.SeedPhrase
-	}
-	if cfg.SeedPhrase == "" {
-		cfg.SeedPhrase = SeedDefaultPhrase
+	// 派生计划(动作清单或预设;缺省回落 standard,vc-issue 需要签发方)
+	plan, err := seedPlanForRequest(seedStartRequest{
+		Preset: req.Preset, Actions: req.Actions, SeedPhrase: req.SeedPhrase,
+	})
+	if err != nil {
+		logParamError(c, "VcIssue", err)
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		return
 	}
 	if strings.TrimSpace(req.SchemaPrefix) == "" {
 		logParamError(c, "VcIssue", fmt.Errorf("schemaPrefix 为空"))
@@ -167,7 +179,7 @@ func (h *SeedJobHandler) VcIssue(c *gin.Context) {
 			fmt.Sprintf("count 须在 %d..%d, got %d", vcIssueCountMin, vcIssueCountMax, count), nil))
 		return
 	}
-	issuer, subject, err := resolveVcIssueAccounts(cfg, req.IssuerName, req.SubjectName)
+	issuer, subject, err := resolveVcIssueAccounts(plan, req.IssuerName, req.SubjectName)
 	if err != nil {
 		logParamError(c, "VcIssue", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))

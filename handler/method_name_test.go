@@ -25,7 +25,7 @@ func newMethodRouter(t *testing.T) *gin.Engine {
 	}))
 	t.Cleanup(fake.Close)
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	r := gin.New()
 	api := r.Group("/api", middleware.ResolveNetwork(nm))
 	ch := NewContractHandler(nm)

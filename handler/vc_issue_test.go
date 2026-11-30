@@ -28,20 +28,27 @@ func vcIssueDo(t *testing.T, h *SeedJobHandler, body string) (*httptest.Response
 }
 
 func validVcIssueBody() string {
-	return `{"config":{"seedPhrase":"milon-devnet-seed-v1","accounts":{"count":3,"curves":["fndsa512"],"faucet":true,"balanceTiers":["hundred"],"did":true,"vcCert":true},"multisig":{"count":0,"signers":5,"threshold":3,"faucet":false,"did":false},"tokens":{"count":1,"decimals":[6],"complianceCount":0,"freezeDemo":false},"sft":{"count":0,"slotsPerSft":1,"tokensPerSlot":3,"scenarios":["transferable"],"postOps":false}},"issuerName":"kycorg","subjectName":"test01","schemaPrefix":"SeedKyc","count":1}`
+	return `{"seedPhrase":"milon-devnet-seed-v1","actions":[
+		{"id":"acct.faucet","enabled":true,"params":{"count":3}},
+		{"id":"acct.did","enabled":true},
+		{"id":"vc.issue","enabled":true}
+	],"issuerName":"kycorg","subjectName":"test01","schemaPrefix":"SeedKyc","count":1}`
 }
 
-// resolveVcIssueAccounts(纯函数,离线):config+名字 → 派生账户对。
+// resolveVcIssueAccounts(纯函数,离线):计划+名字 → 派生账户对。
 func TestVcIssueResolve(t *testing.T) {
-	var cfgSeed struct {
-		Config json.RawMessage `json:"config"`
+	plan, err := seedPlanForRequest(seedStartRequest{
+		Actions: []SeedActionConfig{
+			{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 3}},
+			{ID: "acct.did", Enabled: true},
+			{ID: "vc.issue", Enabled: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("构建计划失败: %v", err)
 	}
-	_ = json.Unmarshal([]byte(validVcIssueBody()), &cfgSeed)
-	var cfg SeedConfig
-	if err := json.Unmarshal(cfgSeed.Config, &cfg); err != nil {
-		t.Fatal(err)
-	}
-	issuer, subject, err := resolveVcIssueAccounts(cfg, "kycorg", "test01")
+	seedPhrase := plan.SeedPhrase
+	issuer, subject, err := resolveVcIssueAccounts(plan, "kycorg", "test01")
 	if err != nil {
 		t.Fatalf("合法输入应解析成功: %v", err)
 	}
@@ -55,7 +62,7 @@ func TestVcIssueResolve(t *testing.T) {
 	if issuer.Curve != "fndsa512" {
 		t.Fatalf("issuer 曲线应为 fndsa512, got %s", issuer.Curve)
 	}
-	fpair, err := SeedDeriveFndsaKeyPair(cfg.SeedPhrase, "issuer", "kycorg")
+	fpair, err := SeedDeriveFndsaKeyPair(seedPhrase, "issuer", "kycorg")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +72,7 @@ func TestVcIssueResolve(t *testing.T) {
 	if subject.Curve != "fndsa512" {
 		t.Fatalf("subject 曲线应为 fndsa512, got %s", subject.Curve)
 	}
-	fsub, err := SeedDeriveFndsaKeyPair(cfg.SeedPhrase, "user", "test01")
+	fsub, err := SeedDeriveFndsaKeyPair(seedPhrase, "user", "test01")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,16 +80,23 @@ func TestVcIssueResolve(t *testing.T) {
 		t.Fatal("subject fndsa512 派生口径漂移")
 	}
 	// 未知账户
-	if _, _, err := resolveVcIssueAccounts(cfg, "kycorg", "nope"); err == nil {
+	if _, _, err := resolveVcIssueAccounts(plan, "kycorg", "nope"); err == nil {
 		t.Fatal("未知 subject 应报错")
 	}
-	if _, _, err := resolveVcIssueAccounts(cfg, "admin", "test01"); err == nil {
+	if _, _, err := resolveVcIssueAccounts(plan, "admin", "test01"); err == nil {
 		t.Fatal("非 issuer 角色不能签发(admin 不是签发方)")
 	}
-	// vcCert=false 的配置没有签发方
-	cfg.Accounts.VcCert = false
-	if _, _, err := resolveVcIssueAccounts(cfg, "kycorg", "test01"); err == nil {
-		t.Fatal("无签发方配置应报错")
+	// 不含 vc.issue 动作的计划没有签发方
+	noIssuerPlan, err := seedPlanForRequest(seedStartRequest{
+		Actions: []SeedActionConfig{
+			{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 3}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("构建计划失败: %v", err)
+	}
+	if _, _, err := resolveVcIssueAccounts(noIssuerPlan, "kycorg", "test01"); err == nil {
+		t.Fatal("无签发方计划应报错")
 	}
 }
 
@@ -92,9 +106,9 @@ func TestVcIssueEndpoint_Validation(t *testing.T) {
 		name, body string
 	}{
 		{"坏 JSON", `{not-json`},
-		{"缺 schemaPrefix", `{"config":{"seedPhrase":"p","accounts":{"count":3,"curves":["fndsa512"],"faucet":true,"balanceTiers":["hundred"]}},"issuerName":"kycorg","subjectName":"test01"}`},
-		{"count 越界", `{"config":{"seedPhrase":"p","accounts":{"count":3,"curves":["fndsa512"],"faucet":true,"balanceTiers":["hundred"]}},"issuerName":"kycorg","subjectName":"test01","schemaPrefix":"SeedKyc","count":99}`},
-		{"未知 subject", `{"config":{"seedPhrase":"p","accounts":{"count":3,"curves":["fndsa512"],"faucet":true,"balanceTiers":["hundred"]}},"issuerName":"kycorg","subjectName":"nope","schemaPrefix":"SeedKyc","count":1}`},
+		{"缺 schemaPrefix", `{"seedPhrase":"p","actions":[{"id":"acct.faucet","enabled":true,"params":{"count":3}},{"id":"vc.issue","enabled":true}],"issuerName":"kycorg","subjectName":"test01"}`},
+		{"count 越界", `{"seedPhrase":"p","actions":[{"id":"acct.faucet","enabled":true,"params":{"count":3}},{"id":"vc.issue","enabled":true}],"issuerName":"kycorg","subjectName":"test01","schemaPrefix":"SeedKyc","count":99}`},
+		{"未知 subject", `{"seedPhrase":"p","actions":[{"id":"acct.faucet","enabled":true,"params":{"count":3}},{"id":"vc.issue","enabled":true}],"issuerName":"kycorg","subjectName":"nope","schemaPrefix":"SeedKyc","count":1}`},
 	}
 	for _, c := range cases {
 		w, raw := vcIssueDo(t, h, c.body)

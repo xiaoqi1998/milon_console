@@ -18,7 +18,7 @@ import (
 func newDidMutateRouter(t *testing.T) (*gin.Engine, *gin.RouterGroup, *DidHandler) {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", "http://127.0.0.1:1")
+	nm := client.NewNetworkManager("devNet", "http://127.0.0.1:1", nil)
 	r := gin.New()
 	api := r.Group("/api", middleware.ResolveNetwork(nm))
 	return r, api, NewDidHandler(nm)

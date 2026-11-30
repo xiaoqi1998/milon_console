@@ -28,7 +28,7 @@ func newSavedInstrRouter(t *testing.T) (*gin.Engine, string) {
 	}))
 	t.Cleanup(fake.Close)
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 	dataDir := t.TempDir()
 	h, err := NewSavedInstructionHandler(nm, dataDir)
 	if err != nil {
@@ -167,7 +167,7 @@ func TestSavedInstructionLoadScrubsLegacyKeys(t *testing.T) {
 	}))
 	t.Cleanup(fake.Close)
 	gin.SetMode(gin.TestMode)
-	nm := client.NewNetworkManager("devNet", fake.URL)
+	nm := client.NewNetworkManager("devNet", fake.URL, nil)
 
 	dataDir := t.TempDir()
 	legacy := `[{"id":"legacy1","name":"old","appName":"token","methodName":"Transfer","kind":"entry",` +
