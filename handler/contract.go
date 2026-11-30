@@ -182,8 +182,11 @@ func (h *ContractHandler) ReadContractMulti(c *gin.Context) {
 			specs = append(specs, spec)
 		}
 		items := make([]multiDecodedItem, 0, len(specs))
+		// GetAllPd 每次调用都复制整个 map——必须提到循环外，否则 N 条指令
+		// 就是 N 次全量复制。
+		pds := mc.GetAllPd()
 		for i, spec := range specs {
-			pd := mc.GetAllPd()[req.Instructions[i].AppName]
+			pd := pds[req.Instructions[i].AppName]
 			if pd == nil {
 				items = append(items, multiDecodedItem{Error: "IDL app not loaded"})
 				continue

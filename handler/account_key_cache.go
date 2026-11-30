@@ -36,6 +36,14 @@ var (
 	accountKeyCache = map[string]accountKeyEntry{} // key = hex(sha256(私钥原文))
 )
 
+// accountKeyCacheMax 是缓存条数上限。
+//
+// fndsa512 公钥约 1794 字节，单条记录约 2KB。上限 4096 条约占 8MB，
+// 对长期运行的服务是可接受的上界。超限时整体清空（不是 LRU）——理由：
+// 这是"便利缓存"而非正确性依赖，清空只会让后续请求退回"请显式传
+// publicKey"的可自纠错误，不会产生错误结果。简单实现优先于精细淘汰。
+const accountKeyCacheMax = 4096
+
 // accountKeyDigest 计算私钥缓存键：sha256(私钥字符串)。
 //
 // 用字符串原文而非解析后的字节：调用方传 hex/base58 都能命中，避免
@@ -52,6 +60,11 @@ func registerAccountKey(privateKey, publicKey, address, keyType string) {
 	}
 	d := accountKeyDigest(privateKey)
 	accountKeyMu.Lock()
+	// 超限整体清空：便利缓存，清空只退化为「请显式传 publicKey」，
+	// 不产生错误结果（见 accountKeyCacheMax 注释）。
+	if len(accountKeyCache) >= accountKeyCacheMax {
+		accountKeyCache = map[string]accountKeyEntry{}
+	}
 	accountKeyCache[d] = accountKeyEntry{
 		PublicKey: publicKey,
 		Address:   address,

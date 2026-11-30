@@ -144,3 +144,17 @@ func TestDeriveOrLookupCacheMissStillActionable(t *testing.T) {
 		t.Errorf("错误应指引传 publicKey: %v", err)
 	}
 }
+
+// TestAccountKeyCacheBounded：超上限时清空，不让缓存无限增长。
+func TestAccountKeyCacheBounded(t *testing.T) {
+	resetAccountKeyCache()
+	for i := 0; i < accountKeyCacheMax+10; i++ {
+		registerAccountKey(
+			strings.Repeat("k", 8)+string(rune('a'+i%26))+string(rune('a'+i/26)),
+			"pk", "addr", "fndsa512")
+	}
+	n := len(snapshotAccountKeyCache())
+	if n > accountKeyCacheMax {
+		t.Fatalf("缓存条数 %d 超上限 %d", n, accountKeyCacheMax)
+	}
+}
