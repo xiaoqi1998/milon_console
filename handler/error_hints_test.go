@@ -14,9 +14,12 @@ func TestChainErrorHints(t *testing.T) {
 		name, in, wantSub string
 	}{
 		{
+			// 提示改为指向 account_summary 的真实字段名 faucetCooldownRemaining
+			// （单位毫秒）——旧文案里的 faucetCooldownRemainSecs 字段并不存在，
+			// agent 照着读会拿到 undefined 然后开始瞎猜。
 			"水龙头冷却",
 			"API returned error status 6: {Message:faucet cooldown Code:FaucetCooldownActive}",
-			"24h 冷却",
+			"faucetCooldownRemaining",
 		},
 		{
 			"余额不足",
