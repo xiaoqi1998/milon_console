@@ -33,8 +33,13 @@ func NewFaucetHandler(nm *client.NetworkManager) *FaucetHandler {
 // （keyType 声明曲线，缺省 secp256k1）；privateKey 放开 required——address 命中
 // 已配置操作账户时免私钥领水（ClaimFaucet 内显式校验并回填）。
 type claimFaucetRequest struct {
-	PrivateKey    string          `json:"privateKey,omitempty"`
-	Address       string          `json:"address" binding:"required"`
+	PrivateKey string `json:"privateKey,omitempty"`
+	Address    string `json:"address" binding:"required"`
+	// PublicKey 直接传公钥（2026-11-30 批一易用性）：account_generate 返回的
+	// 就是 publicKey，用户自然会直接传它，而非手工包装成 signatureMode JSON。
+	// fndsa512 无法从私钥派生公钥，而领水是账户首笔交易（必然未上链，链上
+	// 回查必失败），所以这条路径是 fndsa512 领水的唯一顺畅用法。
+	PublicKey     string          `json:"publicKey,omitempty"`
 	SignatureMode json.RawMessage `json:"signatureMode"`
 	KeyType       string          `json:"keyType,omitempty"`
 }
@@ -76,15 +81,28 @@ func (h *FaucetHandler) ClaimFaucet(c *gin.Context) {
 	}
 
 	var mode lib.AccountSignatureMode
-	if len(req.SignatureMode) == 0 {
-		pk, derr := derivePublicKeyByType(sk, keyTypeOrDefault(req.KeyType))
-		if derr != nil {
-			logParamError(c, "ClaimFaucet", derr)
-			c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "signatureMode 缺省且无法从 privateKey 派生："+derr.Error(), nil))
+	switch {
+	case req.PublicKey != "":
+		// 批一：直接传 publicKey 的捷径（account_generate 原样返回即可用）
+		pk, perr := types.ParsePublicKey(req.PublicKey)
+		if perr != nil {
+			logParamError(c, "ClaimFaucet", perr)
+			c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid publicKey: "+perr.Error(), nil))
 			return
 		}
 		mode = lib.PubKeySignatureMode{PublicKey: *pk}
-	} else {
+	case len(req.SignatureMode) == 0:
+		pk, derr := derivePublicKeyByType(sk, keyTypeOrDefault(req.KeyType))
+		if derr != nil {
+			logParamError(c, "ClaimFaucet", derr)
+			// 批一：不再只说「无法派生」，直接给可复制的两条出路。
+			c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+				"signatureMode 缺省且无法从 privateKey 派生："+derr.Error()+
+					"；请直接传 publicKey（account_generate 的返回原样可用），或传 signatureMode={\"type\":\"pubkey\",\"publicKey\":\"<base58公钥>\"}", nil))
+			return
+		}
+		mode = lib.PubKeySignatureMode{PublicKey: *pk}
+	default:
 		mode, err = types.ParseSignatureModeFromJSON(req.SignatureMode)
 		if err != nil {
 			logParamError(c, "ClaimFaucet", err)

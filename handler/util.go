@@ -8,6 +8,7 @@ import (
 	"milon-api-server/types"
 
 	"github.com/gin-gonic/gin"
+	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/crypto"
 )
 
@@ -309,7 +310,57 @@ func hexEncodeRaw(b []byte) string {
 	return "0x" + hex.EncodeToString(b)
 }
 
-// derivePublicKeyByType derives the public key from a secret key based on keyType.
+// deriveOrLookupPublicKey 取「私钥对应的公钥」（2026-11-30 批一）。
+//
+// 分两条路：
+//   - 经典曲线（secp256k1/ed25519/bls12381）：直接从私钥派生；
+//   - fndsa512：Go SDK 的 FnDsa512Public 未实现（见 derivePublicKeyByType），
+//     无法从私钥派生，改为**从链上签名者列表回查**——账户已上链才有公钥可查。
+//
+// 回查策略（对应第三方评测「已上链账户却报未上链」的时序问题）：
+//  1. 先走带缓存查询；未命中则用 listOnchainSignersFresh 绕过缓存直查一次，
+//     避免刚领水（刚上链）的账户在 60s TTL 内被误判为未上链；
+//  2. 查到 1 个签名者 → 返回该公钥；
+//  3. 查到多个 → 返回错误并列出可选 index（多签账户无法替调用方决定）；
+//  4. 查不到 → 返回**可自纠错误**，给出可复制的 signatureMode 示例。
+//
+// 错误文案纪律：绝不出现「可自动派生」这类会误导的措辞——fndsa512 恰恰
+// 派生不出来，正是评测者被引向错误方向的原因。
+func deriveOrLookupPublicKey(mc *milon.Client, sk crypto.SecretKeyer, keyType string, addr crypto.Address) (*crypto.PublicKey, error) {
+	keyType = keyTypeOrDefault(keyType)
+
+	if keyType != "fndsa512" {
+		return derivePublicKeyByType(sk, keyType)
+	}
+
+	// fndsa512：从链上回查
+	if mc != nil {
+		keys, ok := listOnchainSigners(mc, addr)
+		if !ok {
+			keys, ok = listOnchainSignersFresh(mc, addr)
+		}
+		if ok {
+			switch len(keys) {
+			case 1:
+				pk, err := crypto.NewPublicKeyFromStringRelaxed(keys[0])
+				if err != nil {
+					return nil, fmt.Errorf("账户 %s 的链上签名者公钥解析失败: %w", addr, err)
+				}
+				return pk, nil
+			default:
+				return nil, fmt.Errorf(
+					"signatureMode is required: 账户 %s 有 %d 个链上签名者 %v，fndsa512 无法从私钥派生公钥，请显式传 {\"type\":\"multisig\",\"index\":N,\"publicKey\":\"<base58公钥>\"}",
+					addr, len(keys), keys)
+			}
+		}
+	}
+
+	// 查不到：可自纠错误
+	return nil, fmt.Errorf(
+		"fndsa512 无法从私钥派生公钥（Go SDK 未实现 FnDsa512Public），且账户 %s 链上查不到签名者（可能尚未上链）。"+
+			"请显式传 signatureMode：{\"type\":\"pubkey\",\"publicKey\":\"<account_generate 返回的 publicKey>\"}",
+		addr)
+}
 func derivePublicKeyByType(sk crypto.SecretKeyer, keyType string) (*crypto.PublicKey, error) {
 	switch keyType {
 	case "secp256k1":

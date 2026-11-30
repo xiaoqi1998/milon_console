@@ -147,8 +147,8 @@ type accessValueArgs struct {
 type signerEntry struct {
 	Address       string             `json:"address" jsonschema:"签名者地址"`
 	PrivateKey    string             `json:"privateKey,omitempty" jsonschema:"签名者私钥（写交易必填；模拟走模拟签名可省）"`
-	SignatureMode *signatureModeSpec `json:"signatureMode,omitempty" jsonschema:"签名者签名模式：{\"type\":\"pubkey\",\"publicKey\":\"...\"}；缺省时从 privateKey 自动派生"`
-	KeyType       string             `json:"keyType,omitempty" jsonschema:"可选：privateKey 的曲线 secp256k1(缺省)/ed25519/bls12381，仅在自动派生签名模式时使用"`
+	SignatureMode *signatureModeSpec `json:"signatureMode,omitempty" jsonschema:"签名者签名模式：{\"type\":\"pubkey\",\"publicKey\":\"...\"}；缺省时经典曲线(secp256k1/ed25519/bls12381)从 privateKey 派生，fndsa512 改为回查链上签名者公钥"`
+	KeyType       string             `json:"keyType,omitempty" jsonschema:"可选：privateKey 的曲线 secp256k1(缺省)/ed25519/bls12381/fndsa512；fndsa512 无法从私钥派生公钥，缺 signatureMode 时回查链上"`
 }
 
 // contractReadArgs 镜像 readContractRequest（handler/contract.go:43，POST /api/read）。
@@ -184,13 +184,13 @@ type contractSimulateArgs struct {
 	Args            map[string]any     `json:"args,omitempty" jsonschema:"方法参数对象（键名见 idl_metadata）"`
 	PaymentMode     string             `json:"paymentMode" jsonschema:"unified_payer_all / unified_dual_sign / unified_payer_only_gas / split / multi_signer / sponsored 六选一；各模式字段组合详见 contract_write.paymentMode 或 guide(chain)"`
 	PayerAddress    string             `json:"payerAddress,omitempty" jsonschema:"payer 地址（模拟无私钥场景必填）"`
-	SignatureMode   *signatureModeSpec `json:"signatureMode,omitempty" jsonschema:"payer 签名模式；缺省时账户已上链用链上签名者列表模式，未上链则须显式传"`
+	SignatureMode   *signatureModeSpec `json:"signatureMode,omitempty" jsonschema:"payer 签名模式；缺省时：经典曲线从 payerPrivateKey 派生，fndsa512 回查链上签名者公钥；未上链且查不到则须显式传"`
 	IxAddress       string             `json:"ixAddress,omitempty" jsonschema:"unified_dual_sign 专用：指令执行账户地址"`
 	IxSignatureMode *signatureModeSpec `json:"ixSignatureMode,omitempty" jsonschema:"unified_dual_sign 专用：ix 账户签名模式，规则同 signatureMode"`
 	OwnerAddress    string             `json:"ownerAddress,omitempty" jsonschema:"split 专用：owner 地址，缺省取 payerAddress"`
 	Signers         []signerEntry      `json:"signers,omitempty" jsonschema:"multi_signer 专用：签名者列表"`
 	GasPayer        *signerEntry       `json:"gasPayer,omitempty" jsonschema:"multi_signer 可选：独立 gas 代付账户"`
-	KeyType         string             `json:"keyType,omitempty" jsonschema:"可选：各私钥的曲线 secp256k1(缺省)/ed25519/bls12381，仅在自动派生地址/签名模式时使用"`
+	KeyType         string             `json:"keyType,omitempty" jsonschema:"可选：各私钥的曲线 secp256k1(缺省)/ed25519/bls12381/fndsa512，用于派生地址/签名模式；fndsa512 无法派生公钥，缺 signatureMode 时回查链上"`
 }
 
 // multiInstructionItemArgs 镜像 multiInstructionItem（handler/contract.go:1125）。
@@ -207,7 +207,7 @@ type contractMultiArgs struct {
 	PaymentMode     string                     `json:"paymentMode" jsonschema:"unified_payer_all / unified_dual_sign / unified_payer_only_gas / split / multi_signer / sponsored 六选一；各模式字段组合详见 contract_write.paymentMode 或 guide(chain)"`
 	PayerPrivateKey string                     `json:"payerPrivateKey,omitempty" jsonschema:"payer 私钥（hex 或 base58；unified_* 模式必填）"`
 	PayerAddress    string                     `json:"payerAddress,omitempty" jsonschema:"payer 地址；有 payerPrivateKey 时可缺省自动派生"`
-	SignatureMode   *signatureModeSpec         `json:"signatureMode,omitempty" jsonschema:"规则同 contract_write.signatureMode：缺省自动派生（有私钥时）"`
+	SignatureMode   *signatureModeSpec         `json:"signatureMode,omitempty" jsonschema:"规则同 contract_write.signatureMode：经典曲线有私钥则派生，fndsa512 回查链上"`
 	IxAddress       string                     `json:"ixAddress,omitempty" jsonschema:"unified_dual_sign 专用：指令执行账户"`
 	IxPrivateKey    string                     `json:"ixPrivateKey,omitempty" jsonschema:"unified_dual_sign 专用：指令执行账户私钥"`
 	IxSignatureMode *signatureModeSpec         `json:"ixSignatureMode,omitempty" jsonschema:"unified_dual_sign 专用：ix 账户签名模式，规则同 signatureMode"`
@@ -227,10 +227,10 @@ type contractWriteArgs struct {
 	AppName         string             `json:"appName" jsonschema:"IDL 里的 app 名，先用 idl_metadata 查"`
 	MethodName      string             `json:"methodName" jsonschema:"IDL 方法名，用 idl_methods 返回的 name（PascalCase，如 Transfer；小写也能自动解析）"`
 	Args            map[string]any     `json:"args,omitempty" jsonschema:"方法参数对象（键名见 idl_metadata）"`
-	PaymentMode     string             `json:"paymentMode" jsonschema:"unified_payer_all：payerPrivateKey（payerAddress/signatureMode 可自动派生）；unified_dual_sign：另加 ixAddress/ixPrivateKey(/ixSignatureMode)；unified_payer_only_gas：payerPrivateKey+payerAddress+signatureMode；split：ownerPrivateKey(/ownerAddress)；multi_signer：signers[]（可加 gasPayer）；sponsored：payerAddress+signatureMode"`
+	PaymentMode     string             `json:"paymentMode" jsonschema:"unified_payer_all：payerPrivateKey（经典曲线可派生 payerAddress/signatureMode，fndsa512 回查链上）；unified_dual_sign：另加 ixAddress/ixPrivateKey(/ixSignatureMode)；unified_payer_only_gas：payerPrivateKey+payerAddress+signatureMode；split：ownerPrivateKey(/ownerAddress)；multi_signer：signers[]（可加 gasPayer）；sponsored：payerAddress+signatureMode"`
 	PayerPrivateKey string             `json:"payerPrivateKey,omitempty" jsonschema:"payer 私钥（hex 或 base58；unified_* 模式必填）"`
 	PayerAddress    string             `json:"payerAddress,omitempty" jsonschema:"payer 地址；有 payerPrivateKey 时可缺省自动派生"`
-	SignatureMode   *signatureModeSpec `json:"signatureMode,omitempty" jsonschema:"缺省时：有 payerPrivateKey 则自动派生公钥模式；否则须显式传"`
+	SignatureMode   *signatureModeSpec `json:"signatureMode,omitempty" jsonschema:"缺省时：有 payerPrivateKey 且为经典曲线则派生公钥模式；fndsa512 回查链上签名者公钥；均不可得则须显式传"`
 	IxAddress       string             `json:"ixAddress,omitempty" jsonschema:"unified_dual_sign 专用：指令执行账户"`
 	IxPrivateKey    string             `json:"ixPrivateKey,omitempty" jsonschema:"unified_dual_sign 专用：指令执行账户私钥"`
 	IxSignatureMode *signatureModeSpec `json:"ixSignatureMode,omitempty" jsonschema:"unified_dual_sign 专用：ix 账户签名模式，规则同 signatureMode"`
@@ -238,7 +238,7 @@ type contractWriteArgs struct {
 	OwnerAddress    string             `json:"ownerAddress,omitempty" jsonschema:"split 专用：owner 地址，缺省取 payerAddress"`
 	Signers         []signerEntry      `json:"signers,omitempty" jsonschema:"multi_signer 专用：签名者列表"`
 	GasPayer        *signerEntry       `json:"gasPayer,omitempty" jsonschema:"multi_signer 可选：独立 gas 代付账户"`
-	KeyType         string             `json:"keyType,omitempty" jsonschema:"可选：各私钥的曲线 secp256k1(缺省)/ed25519/bls12381，仅在自动派生地址/签名模式时使用"`
+	KeyType         string             `json:"keyType,omitempty" jsonschema:"可选：各私钥的曲线 secp256k1(缺省)/ed25519/bls12381/fndsa512，用于派生地址/签名模式；fndsa512 无法派生公钥，缺 signatureMode 时回查链上"`
 	// Safe 缺省 true（2026-11 刀5c 用户确认的防呆翻转）：先模拟再上链，
 	// 模拟失败不上链只耗一次模拟；显式 false 直接提交。
 	Safe            *bool             `json:"safe,omitempty" jsonschema:"可选：缺省 true 先模拟再上链（失败不上链，stage=simulate_failed）；显式 false 直接提交"`
@@ -410,7 +410,7 @@ type vcAttestationArgs struct {
 	Envelope          string `json:"envelope,omitempty" jsonschema:"可选：缺省自动 true（统一信封返回）；显式 false 回裸文档"`
 	IssuerPrivateKey  string `json:"issuerPrivateKey" jsonschema:"必填：issuer 私钥（32 字节 Ed25519 或 1281 字节 FN-DSA-512，hex/base58）"`
 	IssuerPublicKey   string `json:"issuerPublicKey,omitempty" jsonschema:"issuer 为 FN-DSA-512 密钥时必填（897 字节公钥，hex/base58）"`
-	ChainID           *int64 `json:"chainId,omitempty" jsonschema:"可选：链 ID，缺省 900000001"`
+	ChainID           *int64 `json:"chainId,omitempty" jsonschema:"可选：链 ID，缺省 10010（与开发集群一致）"`
 	SubjectPrivateKey string `json:"subjectPrivateKey,omitempty" jsonschema:"subject 私钥（hex）——与 subjectAddress 二选一"`
 	SubjectAddress    string `json:"subjectAddress,omitempty" jsonschema:"subject 地址（bs58，20 字节）——与 subjectPrivateKey 二选一，同时传以本字段为准"`
 	IssuerKeyID       *int   `json:"issuerKeyId,omitempty" jsonschema:"可选：issuer 密钥索引，缺省 0"`

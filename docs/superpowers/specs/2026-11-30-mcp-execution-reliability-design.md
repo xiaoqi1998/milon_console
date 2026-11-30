@@ -42,6 +42,21 @@
 
 ## 三、批一：主路径一次调通（可靠性 + 易用性核心）
 
+> **实施后修正（2026-11-30 devNet 实测）**：链上公钥回查在本环境**不可用**——
+> `account.ListSigners` 对**任意地址**（含存量账户 `22KH...` 与刚领水的新账户）
+> 一律返回 `status 6: Account ... not found`。SDK 原生 `ListAccountSigners`
+> 直连验证同样失败，故非封装层问题，而是 devNet 环境特性。
+>
+> 因此批一的实际收益边界为：
+> - ✅ **已修复**：WriteSafe/contract_multi 模拟阶段丢私钥（真 bug，报错不再说谎）
+> - ✅ **已修复**：faucet 支持直接传 `publicKey`（fndsa512 领水唯一顺畅路径）
+> - ⚠️ **降级为兜底**：链上回查代码保留（主网/修复后的 devNet 可用），
+>   当前环境下 fndsa512 写操作仍需显式传 `signatureMode.publicKey`
+>
+> 结论：批一把「三次失败 + 两条谎话」降为「一次失败 + 一条可自纠错误」，
+> 未达到「一次调通」目标。要真正一次调通，需等 `ListSigners` 在链端修好，
+> 或改用服务端缓存 `account_generate` 产物（当时已评估但选了链上回查）。
+
 ### 问题链路
 
 ```

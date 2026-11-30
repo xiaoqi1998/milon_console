@@ -171,11 +171,18 @@ type simulateContractRequest struct {
 	PaymentMode   string          `json:"paymentMode" binding:"required"`
 	PayerAddress  string          `json:"payerAddress"`
 	SignatureMode json.RawMessage `json:"signatureMode"`
+	// 私钥字段（2026-11-30 批一）：模拟阶段**不签名上链**，私钥仅用于派生
+	// 公钥/地址。此前本结构体没有这些字段，WriteSafe 构造模拟请求时把私钥丢掉，
+	// 模拟阶段 sk 恒为 nil，进而报出"或提供私钥自动派生"这种与事实相反的错
+	// （第三方评测实测三次失败）。
+	PayerPrivateKey string `json:"payerPrivateKey"`
 	// Fields for unified_dual_sign mode (optional)
 	IxAddress       string          `json:"ixAddress"`
+	IxPrivateKey    string          `json:"ixPrivateKey"`
 	IxSignatureMode json.RawMessage `json:"ixSignatureMode"`
-	// OwnerAddress for split mode (optional, replaces PayerAddress)
-	OwnerAddress string `json:"ownerAddress"`
+	// Owner fields for split mode (optional, replaces PayerAddress)
+	OwnerPrivateKey string `json:"ownerPrivateKey"`
+	OwnerAddress    string `json:"ownerAddress"`
 	// Fields for multi_signer mode (optional)
 	Signers  []types.SignerEntry `json:"signers"`
 	GasPayer *types.SignerEntry  `json:"gasPayer"`
@@ -356,6 +363,22 @@ func validatePaymentModeFields(paymentMode string, signers []types.SignerEntry, 
 // dispatchSimulate builds a simulated-signature transaction and runs it against the node's simulate endpoint.
 // It selects the appropriate signing strategy based on paymentMode.
 // Returns the simulate result and the built transaction (for raw inspection).
+// simulateSecretKey 解析模拟请求里的私钥（2026-11-30 批一）。
+//
+// 模拟阶段私钥**只用于派生公钥/地址**，不参与签名上链。空串返回 nil（合法：
+// contract_simulate 允许不带私钥）；非空但非法则报错——用户传了坏私钥应当
+// 明确告知，而不是静默降级成「无私钥」再报一个误导性的「未上链」。
+func simulateSecretKey(raw string) (crypto.SecretKeyer, error) {
+	if raw == "" {
+		return nil, nil
+	}
+	sk, err := types.ParseSecretKey(raw)
+	if err != nil {
+		return nil, fmt.Errorf("invalid privateKey: %w", err)
+	}
+	return sk, nil
+}
+
 func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContractRequest, requestId lib.RequestID) (*milon.SimulateTxResult, *lib.Transaction, error) {
 	// Load IDL and encode the instruction wire once.
 	pd, ok := mc.GetAllPd()[req.AppName]
@@ -368,9 +391,23 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 	}
 	instructions := []api.PackedInstruction{wire}
 
+	// 2026-11-30 批一：解析各角色私钥（仅用于派生，签名仍走 AddSimulate*）。
+	payerSk, err := simulateSecretKey(req.PayerPrivateKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	ixSk, err := simulateSecretKey(req.IxPrivateKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid ixPrivateKey: %w", err)
+	}
+	ownerSk, err := simulateSecretKey(req.OwnerPrivateKey)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid ownerPrivateKey: %w", err)
+	}
+
 	switch req.PaymentMode {
 	case PaymentModeUnifiedPayerAll:
-		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -387,11 +424,11 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		return simulateAndReturn(mc, tx, requestId)
 
 	case PaymentModeUnifiedDualSign:
-		payerAddr, payerMode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerAddr, payerMode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
-		ixAddr, ixMode, err := h.parsePayerAndMode(mc, req.IxAddress, req.IxSignatureMode, nil, req.KeyType)
+		ixAddr, ixMode, err := h.parsePayerAndMode(mc, req.IxAddress, req.IxSignatureMode, ixSk, req.KeyType)
 		if err != nil {
 			return nil, nil, fmt.Errorf("invalid ix fields: %w", err)
 		}
@@ -409,7 +446,7 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		return simulateAndReturn(mc, tx, requestId)
 
 	case PaymentModeUnifiedPayerOnlyGas:
-		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -430,7 +467,12 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		if ownerAddrStr == "" {
 			ownerAddrStr = req.PayerAddress
 		}
-		ownerAddr, mode, err := h.parsePayerAndMode(mc, ownerAddrStr, req.SignatureMode, nil, req.KeyType)
+		// owner 私钥缺省取 payer 私钥（与 dispatchSubmit 的 split 分支一致）
+		splitSk := ownerSk
+		if splitSk == nil {
+			splitSk = payerSk
+		}
+		ownerAddr, mode, err := h.parsePayerAndMode(mc, ownerAddrStr, req.SignatureMode, splitSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -447,10 +489,13 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		return simulateAndReturn(mc, tx, requestId)
 
 	case PaymentModeMultiSigner:
-		signerAddrs, _, signerModes, err := types.ParseSignerList(req.Signers, false)
+		// 2026-11-30 批一：signers 自带私钥时，ParseSignerList(derive=true)
+		// 会从私钥派生签名模式；此前 allowDerive 传 false，私钥等于被忽略。
+		signerAddrs, signerSks, signerModes, err := types.ParseSignerList(req.Signers, true)
 		if err != nil {
 			return nil, nil, fmt.Errorf("invalid signers: %w", err)
 		}
+		_ = signerSks
 		if err := normalizeSignerModes(mc, signerAddrs, signerModes); err != nil {
 			return nil, nil, fmt.Errorf("invalid signers: %w", err)
 		}
@@ -458,7 +503,11 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		var gasPayerAddr *crypto.Address
 		var gasPayerMode lib.AccountSignatureMode
 		if req.GasPayer != nil {
-			addr, mode, err := h.parsePayerAndMode(mc, req.GasPayer.Address, req.GasPayer.SignatureMode, nil, req.GasPayer.KeyType)
+			gasSk, gerr := simulateSecretKey(req.GasPayer.PrivateKey)
+			if gerr != nil {
+				return nil, nil, fmt.Errorf("invalid gasPayer privateKey: %w", gerr)
+			}
+			addr, mode, err := h.parsePayerAndMode(mc, req.GasPayer.Address, req.GasPayer.SignatureMode, gasSk, req.GasPayer.KeyType)
 			if err != nil {
 				return nil, nil, fmt.Errorf("invalid gasPayer: %w", err)
 			}
@@ -477,7 +526,7 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		if req.PayerAddress == "" {
 			return nil, nil, fmt.Errorf("payer is required for sponsored mode")
 		}
-		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -535,7 +584,10 @@ func (h *ContractHandler) parsePayerAndMode(mc *milon.Client, addrStr string, si
 		case sk != nil:
 			pk, derr := derivePublicKeyByType(sk, keyTypeOrDefault(keyType))
 			if derr != nil {
-				return crypto.Address{}, nil, fmt.Errorf("地址缺省且无法从私钥派生（%w）；请显式传地址（如 payerAddress）或 signatureMode.publicKey", derr)
+				// 2026-11-30 批一：fndsa512 无法派生时不能只说「无法派生」，
+				// 要指出正确出路（显式传 publicKey），且不暗示「私钥可自动派生」。
+				return crypto.Address{}, nil, fmt.Errorf(
+					"地址缺省且无法从私钥派生（%w）；请显式传 payerAddress（account_generate 返回的地址），或传 signatureMode.publicKey 由服务端派生地址", derr)
 			}
 			derived, derr := crypto.NewAddressFromPublicKey(pk)
 			if derr != nil {
@@ -543,28 +595,37 @@ func (h *ContractHandler) parsePayerAndMode(mc *milon.Client, addrStr string, si
 			}
 			addr = *derived
 		default:
-			return crypto.Address{}, nil, fmt.Errorf("address is required: 请传地址（如 payerAddress），或提供对应私钥（如 payerPrivateKey）由服务端自动派生")
+			// 2026-11-30 批一：原文案「或提供对应私钥由服务端自动派生」在
+			// fndsa512 下是假话——私钥在，也派生不出来。改为如实说明两条路。
+			return crypto.Address{}, nil, fmt.Errorf(
+				"address is required: 请传 payerAddress；或传 payerPrivateKey + keyType（经典曲线 secp256k1/ed25519/bls12381 可派生，fndsa512 无法派生需改用 payerAddress）")
 		}
 	}
 
-	// 模式：显式 > 私钥派生 > 链上签名者列表（无私钥场景）
+	// 模式：显式 > 私钥派生（fndsa512 走链上回查） > 链上签名者列表（无私钥场景）
 	var mode lib.AccountSignatureMode
 	switch {
 	case modeType == "":
 		if sk != nil {
 			pk := explicitPK
 			if pk == nil {
-				pk, err = derivePublicKeyByType(sk, keyTypeOrDefault(keyType))
+				// 2026-11-30 批一：fndsa512 无法从私钥派生，改走链上回查；
+				// 回查不到时 deriveOrLookupPublicKey 给出可自纠错误。
+				pk, err = deriveOrLookupPublicKey(mc, sk, keyType, addr)
 				if err != nil {
-					return crypto.Address{}, nil, fmt.Errorf("signatureMode 缺省且无法从私钥派生（%w）；请显式传 signatureMode.publicKey", err)
+					return crypto.Address{}, nil, err
 				}
 			}
 			mode = lib.PubKeySignatureMode{PublicKey: *pk}
 		} else {
 			keys, onchain := listOnchainSigners(mc, addr)
 			if !onchain {
+				// 批一：补一次绕过缓存的直查，覆盖「刚领水刚上链」的 60s 窗口。
+				keys, onchain = listOnchainSignersFresh(mc, addr)
+			}
+			if !onchain {
 				return crypto.Address{}, nil, fmt.Errorf(
-					"signatureMode is required: 账户 %s 未上链（或查询失败），无私钥可自动派生；请传 signatureMode，如 {\"type\":\"pubkey\",\"publicKey\":\"<base58公钥>\"}", addr)
+					"signatureMode is required: 账户 %s 链上查不到签名者（可能尚未上链），且本次请求未带私钥；请传 signatureMode，如 {\"type\":\"pubkey\",\"publicKey\":\"<base58公钥>\"}", addr)
 			}
 			mode, err = defaultSignersModeFor(addr, keys)
 			if err != nil {
@@ -576,11 +637,11 @@ func (h *ContractHandler) parsePayerAndMode(mc *milon.Client, addrStr string, si
 		if pk == nil {
 			if sk == nil {
 				return crypto.Address{}, nil, fmt.Errorf(
-					"signatureMode.publicKey is required: pubkey 模式必须携带公钥（无私钥可派生），如 {\"type\":\"pubkey\",\"publicKey\":\"<base58公钥>\"}")
+					"signatureMode.publicKey is required: pubkey 模式必须携带公钥（本次请求无私钥可派生），如 {\"type\":\"pubkey\",\"publicKey\":\"<base58公钥>\"}")
 			}
-			pk, err = derivePublicKeyByType(sk, keyTypeOrDefault(keyType))
+			pk, err = deriveOrLookupPublicKey(mc, sk, keyType, addr)
 			if err != nil {
-				return crypto.Address{}, nil, fmt.Errorf("signatureMode.publicKey 缺省且无法从私钥派生（%w）", err)
+				return crypto.Address{}, nil, err
 			}
 		}
 		mode = lib.PubKeySignatureMode{PublicKey: *pk}
@@ -589,7 +650,7 @@ func (h *ContractHandler) parsePayerAndMode(mc *milon.Client, addrStr string, si
 		if explicitPK != nil {
 			msMode.PublicKey = *explicitPK
 		} else if sk != nil {
-			if pk, derr := derivePublicKeyByType(sk, keyTypeOrDefault(keyType)); derr == nil {
+			if pk, derr := deriveOrLookupPublicKey(mc, sk, keyType, addr); derr == nil {
 				msMode.PublicKey = *pk
 			}
 		}
@@ -684,13 +745,28 @@ var (
 // listOnchainSigners 查询账户链上 signers 公钥列表（base58，顺序即 index）。
 // 返回 ok=false 表示账户不存在或查询失败。
 func listOnchainSigners(mc *milon.Client, addr crypto.Address) ([]string, bool) {
+	return listOnchainSignersOpt(mc, addr, false)
+}
+
+// listOnchainSignersFresh 绕过缓存直查链上 signers（2026-11-30 批一）。
+//
+// 场景：刚领水（刚上链）的账户，在 onchainSignersTTL=60s 内可能被「未上链」
+// 的判定挡住——这正是第三方评测遇到的时序。回查失败后调用本函数直查一次，
+// 避免新上链账户被缓存误判。
+func listOnchainSignersFresh(mc *milon.Client, addr crypto.Address) ([]string, bool) {
+	return listOnchainSignersOpt(mc, addr, true)
+}
+
+func listOnchainSignersOpt(mc *milon.Client, addr crypto.Address, bypassCache bool) ([]string, bool) {
 	cacheKey := string(addr.Bytes[:])
 
-	onchainSignersMu.Lock()
-	cached, hit := onchainSignersCache[cacheKey]
-	onchainSignersMu.Unlock()
-	if hit && time.Since(cached.at) < onchainSignersTTL {
-		return cached.keys, len(cached.keys) > 0
+	if !bypassCache {
+		onchainSignersMu.Lock()
+		cached, hit := onchainSignersCache[cacheKey]
+		onchainSignersMu.Unlock()
+		if hit && time.Since(cached.at) < onchainSignersTTL {
+			return cached.keys, len(cached.keys) > 0
+		}
 	}
 
 	signers, err := mc.ListAccountSigners(&addr)
@@ -1146,6 +1222,42 @@ func (h *ContractHandler) fillSimulateRequest(c *gin.Context, req *simulateContr
 	fillFromConfiguredAccounts(c, roles...)
 }
 
+// toSimulateRequest 把写请求转成模拟请求（2026-11-30 批一）。
+//
+// 关键：**各角色私钥必须一并带上**。模拟阶段不签名上链，但需要私钥派生
+// 公钥/地址；此前这里只转地址与签名模式，私钥被丢弃，导致模拟阶段 sk=nil，
+// 进而报出「或提供对应私钥由服务端自动派生」这种与请求事实相反的错
+// （第三方评测实测：传了私钥却说没私钥，三次才调通）。
+//
+// Signers 需深拷贝：模拟请求与写请求共享同一 []SignerEntry 会带来别名风险
+// （后续任何一侧的原地修改都会串味）。
+func toSimulateRequest(req *writeContractRequest) *simulateContractRequest {
+	sim := &simulateContractRequest{
+		AppName:         req.AppName,
+		MethodName:      req.MethodName,
+		Args:            req.Args,
+		PaymentMode:     req.PaymentMode,
+		PayerAddress:    req.PayerAddress,
+		SignatureMode:   req.SignatureMode,
+		PayerPrivateKey: req.PayerPrivateKey,
+		IxAddress:       req.IxAddress,
+		IxPrivateKey:    req.IxPrivateKey,
+		IxSignatureMode: req.IxSignatureMode,
+		OwnerAddress:    req.OwnerAddress,
+		OwnerPrivateKey: req.OwnerPrivateKey,
+		KeyType:         req.KeyType,
+	}
+	if len(req.Signers) > 0 {
+		sim.Signers = make([]types.SignerEntry, len(req.Signers))
+		copy(sim.Signers, req.Signers)
+	}
+	if req.GasPayer != nil {
+		gp := *req.GasPayer
+		sim.GasPayer = &gp
+	}
+	return sim
+}
+
 // dispatchSubmit builds a fully-signed transaction based on paymentMode, submits it,
 // and returns the hex-encoded transaction hash along with the built transaction (for raw inspection).
 func (h *ContractHandler) dispatchSubmit(mc *milon.Client, req *writeContractRequest, requestId lib.RequestID) (string, *lib.Transaction, error) {
@@ -1491,7 +1603,11 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 	switch req.PaymentMode {
 	case PaymentModeUnifiedPayerAll:
 		// payer 签全部指令 + gas（bit63）
-		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerSk, err := simulateSecretKey(req.PayerPrivateKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1502,11 +1618,19 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 
 	case PaymentModeUnifiedDualSign:
 		// payer 只签 gas，ix 账户签全部指令
-		payerAddr, payerMode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerSk, err := simulateSecretKey(req.PayerPrivateKey)
 		if err != nil {
 			return nil, nil, err
 		}
-		ixAddr, ixMode, err := h.parsePayerAndMode(mc, req.IxAddress, req.IxSignatureMode, nil, req.KeyType)
+		ixSk, err := simulateSecretKey(req.IxPrivateKey)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid ixPrivateKey: %w", err)
+		}
+		payerAddr, payerMode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
+		if err != nil {
+			return nil, nil, err
+		}
+		ixAddr, ixMode, err := h.parsePayerAndMode(mc, req.IxAddress, req.IxSignatureMode, ixSk, req.KeyType)
 		if err != nil {
 			return nil, nil, fmt.Errorf("invalid ix fields: %w", err)
 		}
@@ -1518,7 +1642,11 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 
 	case PaymentModeUnifiedPayerOnlyGas:
 		// payer 只签 gas（指令无签名要求）
-		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerSk, err := simulateSecretKey(req.PayerPrivateKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1533,7 +1661,16 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 		if ownerAddrStr == "" {
 			ownerAddrStr = req.PayerAddress
 		}
-		ownerAddr, mode, err := h.parsePayerAndMode(mc, ownerAddrStr, req.SignatureMode, nil, req.KeyType)
+		ownerSk, err := simulateSecretKey(req.OwnerPrivateKey)
+		if err != nil {
+			return nil, nil, fmt.Errorf("invalid ownerPrivateKey: %w", err)
+		}
+		if ownerSk == nil {
+			if ownerSk, err = simulateSecretKey(req.PayerPrivateKey); err != nil {
+				return nil, nil, err
+			}
+		}
+		ownerAddr, mode, err := h.parsePayerAndMode(mc, ownerAddrStr, req.SignatureMode, ownerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1543,7 +1680,7 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 			Build())
 
 	case PaymentModeMultiSigner:
-		signerAddrs, _, signerModes, err := types.ParseSignerList(req.Signers, false)
+		signerAddrs, _, signerModes, err := types.ParseSignerList(req.Signers, true)
 		if err != nil {
 			return nil, nil, fmt.Errorf("invalid signers: %w", err)
 		}
@@ -1552,7 +1689,11 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 		}
 		builder := lib.NewTransactionBuilder(instructions)
 		if req.GasPayer != nil {
-			gasAddr, gasMode, err := h.parsePayerAndMode(mc, req.GasPayer.Address, req.GasPayer.SignatureMode, nil, req.GasPayer.KeyType)
+			gasSk, gerr := simulateSecretKey(req.GasPayer.PrivateKey)
+			if gerr != nil {
+				return nil, nil, fmt.Errorf("invalid gasPayer privateKey: %w", gerr)
+			}
+			gasAddr, gasMode, err := h.parsePayerAndMode(mc, req.GasPayer.Address, req.GasPayer.SignatureMode, gasSk, req.GasPayer.KeyType)
 			if err != nil {
 				return nil, nil, fmt.Errorf("invalid gasPayer: %w", err)
 			}
@@ -1576,7 +1717,11 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 		if req.PayerAddress == "" {
 			return nil, nil, fmt.Errorf("payer is required for sponsored mode")
 		}
-		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, nil, req.KeyType)
+		payerSk, err := simulateSecretKey(req.PayerPrivateKey)
+		if err != nil {
+			return nil, nil, err
+		}
+		payerAddr, mode, err := h.parsePayerAndMode(mc, req.PayerAddress, req.SignatureMode, payerSk, req.KeyType)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -1879,21 +2024,11 @@ func (h *ContractHandler) WriteSafe(c *gin.Context) {
 		return
 	}
 
-	// 1) 模拟（复用 /api/simulate 的构造路径，模拟签名、不带私钥）
-	simReq := simulateContractRequest{
-		AppName:         req.AppName,
-		MethodName:      req.MethodName,
-		Args:            req.Args,
-		PaymentMode:     req.PaymentMode,
-		PayerAddress:    req.PayerAddress,
-		SignatureMode:   req.SignatureMode,
-		IxAddress:       req.IxAddress,
-		IxSignatureMode: req.IxSignatureMode,
-		OwnerAddress:    req.OwnerAddress,
-		Signers:         req.Signers,
-		GasPayer:        req.GasPayer,
-	}
-	simResult, _, simErr := h.dispatchSimulate(mc, &simReq, requestId)
+	// 1) 模拟（复用 /api/simulate 的构造路径）。2026-11-30 批一：私钥必须
+	// 一并透传——模拟不签名上链，但需要私钥派生公钥/地址。此前这里丢掉私钥，
+	// 导致「传了私钥却报无私钥可派生」的三次失败（第三方评测实测）。
+	simReq := toSimulateRequest(&req)
+	simResult, _, simErr := h.dispatchSimulate(mc, simReq, requestId)
 	if simErr != nil {
 		c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
 			"stage": "simulate_failed",
