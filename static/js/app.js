@@ -56,7 +56,8 @@ const ENDPOINTS = [
   { id: 'read', method: 'POST', path: '/api/read', summary: '读取视图函数', group: '合约',
     bodyTemplate: JSON.stringify({ appName: 'token', methodName: 'BalanceOf', args: { owner: 'base58地址' }, payerAddress: 'base58地址' }, null, 2) },
   { id: 'read-multi', method: 'POST', path: '/api/read/multi', summary: '多指令视图查询', group: '合约',
-    bodyTemplate: JSON.stringify({ instructions: [{ appName: 'token', methodName: 'BalanceOf', args: { owner: 'base58地址' } }] }, null, 2) },
+    bodyTemplate: JSON.stringify({ instructions: [{ appName: 'token', methodName: 'BalanceOf', args: { owner: 'base58地址' } }] }, null, 2),
+    queryParams: [{ name: 'view', ph: 'decoded(缺省)|raw' }] },
   { id: 'simulate', method: 'POST', path: '/api/simulate', summary: '模拟合约调用', group: '合约',
     bodyTemplate: JSON.stringify({ appName: 'token', methodName: 'Transfer', args: { to: 'base58地址', amount: 1000 }, paymentMode: 'unified_payer_all', payerAddress: 'base58地址', signatureMode: { type: 'pubkey', publicKey: 'base58公钥' } }, null, 2) },
   { id: 'write', method: 'POST', path: '/api/write', summary: '写入交易', group: '合约',
@@ -3094,12 +3095,12 @@ var API_DOCS = {
   'health': {
     desc: '健康检查，返回当前链的最新区块高度与链 ID，可用于探活。',
     params: [],
-    response: { success: true, code: 0, message: 'ok', data: { chainId: 900000001, blockHeight: 655 } },
+    response: { success: true, code: 0, message: 'ok', data: { chainId: 10010, blockHeight: 655 } },
   },
   'chain-head': {
     desc: '获取当前链头信息（最新区块高度等）。',
     params: [],
-    response: { success: true, code: 0, message: 'ok', data: { chainId: 900000001, blockHeight: 655 } },
+    response: { success: true, code: 0, message: 'ok', data: { chainId: 10010, blockHeight: 655 } },
   },
   'acc-info': {
     desc: '按地址查询账户信息，包括资源、余额等链上状态。',
@@ -3163,9 +3164,12 @@ var API_DOCS = {
     response: { success: true, code: 0, message: 'ok', data: ['0x...'] },
   },
   'read-multi': {
-    desc: '多指令视图查询，封装 SDK 的 BuildAndViewMultiIx，一次查询返回多个值。',
-    params: [{ name: 'instructions', type: 'array', required: true, desc: '指令数组，每项含 appName/methodName/args' }],
-    response: { success: true, code: 0, message: 'ok', data: [['0x...'], ['0x...']] },
+    desc: '多指令视图查询，封装 SDK 的 BuildAndViewMultiIx，一次查询返回多个值。缺省逐条按 IDL 解码；需要原始字节时在路径后加 ?view=raw。',
+    params: [
+      { name: 'instructions', type: 'array', required: true, desc: '指令数组，每项含 appName/methodName/args' },
+      { name: 'view', type: 'string', required: false, desc: 'query 参数：decoded（缺省，逐条解码）/ raw（裸 postcard hex）' },
+    ],
+    response: { success: true, code: 0, message: 'ok', data: { view: 'decoded', items: [{ value: 1000000 }], raw: '0x...' } },
   },
   'simulate': {
     desc: '模拟合约调用，支持 4 种支付模式。返回模拟回执，包含 gasCharged 字段。不实际修改链上状态。',

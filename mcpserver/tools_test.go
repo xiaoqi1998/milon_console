@@ -1158,3 +1158,56 @@ func TestVcAttestationStructuredOutput(t *testing.T) {
 	}
 }
 
+
+// TestContractReadMultiViewQuery：view 必须作为 query 参数透传（2026-11-30 批三）。
+//
+// view 是 query 而非 body 字段——若漏进 body 或丢失，调用方拿不到期望的
+// 视图形态。此处断言三种情形：不传（不带 query）、decoded、raw。
+func TestContractReadMultiViewQuery(t *testing.T) {
+	cases := []struct {
+		name      string
+		args      string
+		wantQuery string
+	}{
+		{
+			"不传 view",
+			`{"instructions":[{"appName":"token","methodName":"BalanceOf","args":{}}]}`,
+			"/api/read/multi?",
+		},
+		{
+			"view=decoded",
+			`{"instructions":[{"appName":"token","methodName":"BalanceOf","args":{}}],"view":"decoded"}`,
+			"/api/read/multi?view=decoded",
+		},
+		{
+			"view=raw",
+			`{"instructions":[{"appName":"token","methodName":"BalanceOf","args":{}}],"view":"raw"}`,
+			"/api/read/multi?view=raw",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			backend, seen := newFakeBackend(t, 200, `{"code":0}`)
+			t.Setenv("MILON_REST_BASE_URL", backend.URL)
+			front := httptest.NewServer(NewMCPHandler(""))
+			t.Cleanup(front.Close)
+
+			rpcCall(t, front.URL, "tools/call", map[string]any{"name": "contract_read_multi", "arguments": json.RawMessage(c.args)})
+
+			if len(*seen) != 1 {
+				t.Fatalf("期望 1 次后端调用, got %d", len(*seen))
+			}
+			parts := strings.SplitN((*seen)[0], " ", 3)
+			if len(parts) != 3 {
+				t.Fatalf("请求行格式异常: %q", (*seen)[0])
+			}
+			if parts[1] != c.wantQuery {
+				t.Errorf("path+query got=%q want=%q", parts[1], c.wantQuery)
+			}
+			// view 不得出现在 body 里
+			if strings.Contains(parts[2], `"view"`) {
+				t.Errorf("view 不应进 body: %s", parts[2])
+			}
+		})
+	}
+}
