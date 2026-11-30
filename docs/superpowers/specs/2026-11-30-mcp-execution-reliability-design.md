@@ -36,6 +36,9 @@
 | 回查失败处理 | 返回**可自纠错误**（可复制 JSON 示例），绝不出现「自动派生」措辞 |
 | 批次划分 | 按风险递增分四批 |
 | `tx_track.payer` | 新增 `payerIndex` 同值字段，保留 `payer` 兼容 |
+| `contract_multi` 同构 bug | **纳入批一**（与 `contract_write` 同源，一起修） |
+| `contract_read_multi` 默认值 | **过渡期默认 `raw`**，文档引导 `decoded`，观察后再决定翻转 |
+| 批四（长流程原子性） | **本期搁置**，待批一~三交付后单独立项 |
 
 ## 三、批一：主路径一次调通（可靠性 + 易用性核心）
 
@@ -143,7 +146,10 @@ contract_write(safe 缺省 true)
    - 预期：单方法查询 18KB → ~1KB
 
 2. **`contract_read_multi` 解码返回**
-   - 新增 `view=decoded|raw`，默认 `decoded`
+   - 新增 `view=decoded|raw`，**默认 `raw`（过渡期，2026-11-30 定稿）**
+   - 过渡理由：默认改 `decoded` 属破坏性变更，会让现有依赖裸 hex 的调用方失效。
+     先默认 `raw` 保持兼容，`guide` 与 schema 引导使用 `view=decoded`；
+     待观察一轮后再决定是否翻转默认值。
    - **实现路径（自查修正）**：`BatchView` 已返回 `ViewResult.BodyBatchViewItems []*api.BatchViewItem`
      （`gosdk-develop/rpcClientV1.go:36-41`），每项 `Data []byte` 就是按请求顺序切好的单条载荷
      （`gosdk-develop/api/batchView.go:18`）。**无需自行解析 postcard 切分**，逐条调
@@ -160,14 +166,21 @@ contract_write(safe 缺省 true)
 - 单测：`contract_read_multi` decoded 返回与逐条 `contract_read` 结果一致
 - 回归：`view=raw` 行为与现状一致
 
-## 六、批四：长流程原子性
+## 六、批四：长流程原子性（2026-11-30 定稿：先搁置）
 
-1. **`sft_flow` / `vc_flow` / `bulk_transfer` 加 `dryRun`**
-   - 只算计划、不落链，返回将执行的指令列表
-2. **幂等键 / 断点续跑**
-   - 重跑不重复扣款（当前 `sft_flow` 手册自承重跑会重复生效）
+**定稿决策：批四暂不实施**，待批一~三交付后再单独立项。
 
-> 批四需求边界尚未细化，实施前需单独澄清一轮。
+搁置理由：
+
+- `sft_flow` 的「重跑重复生效」是**链上语义决定**（无幂等），不是应用层疏漏。
+  dryRun 好做，但真正的幂等需要链端配合或本地状态机，成本远高于前三批。
+- 需求边界（哪些动作算幂等单元、状态机放哪、失败续跑粒度）尚未澄清。
+- 强行塞进本 spec 会让前三批的高价值改动被拖慢。
+
+以下仅作未来立项时的备忘，本期不实现：
+
+1. `sft_flow` / `vc_flow` / `bulk_transfer` 加 `dryRun`（只算计划、不落链）
+2. 幂等键 / 断点续跑（需先与链端确认可行性）
 
 ## 七、明确不做的项
 
