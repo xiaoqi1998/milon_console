@@ -160,6 +160,49 @@ func (h *ContractHandler) ReadContractMulti(c *gin.Context) {
 		return
 	}
 
+	// 2026-11-30 批三：view=decoded 逐条按 IDL 解码。
+	// 评测实测 contract_read 回 1000000、contract_read_multi 回裸 postcard hex
+	// （0x0200039af...），同一语义两种形态，后者 AI 拿到手用不了——
+	// "批量读省往返"的设计意图被废掉。
+	//
+	// 过渡期默认 raw（2026-11-30 定稿）：默认改 decoded 属破坏性变更，
+	// 会让依赖裸 hex 的现有调用方失效，故先保兼容，文档引导用 decoded。
+	if c.DefaultQuery("view", "raw") == "decoded" {
+		specs := make([]multiDecodeSpec, 0, len(req.Instructions))
+		for i, ix := range req.Instructions {
+			spec := multiDecodeSpec{MethodName: ix.MethodName}
+			if i < len(result.BodyBatchViewItems) && result.BodyBatchViewItems[i] != nil {
+				item := result.BodyBatchViewItems[i]
+				if item.Failure != nil {
+					spec.Failure = item.Failure.Message
+				} else {
+					spec.Data = item.Data
+				}
+			}
+			specs = append(specs, spec)
+		}
+		items := make([]multiDecodedItem, 0, len(specs))
+		for i, spec := range specs {
+			pd := mc.GetAllPd()[req.Instructions[i].AppName]
+			if pd == nil {
+				items = append(items, multiDecodedItem{Error: "IDL app not loaded"})
+				continue
+			}
+			decoded, derr := decodeBatchItemsByIDL(pd, []multiDecodeSpec{spec})
+			if derr != nil || len(decoded) == 0 {
+				items = append(items, multiDecodedItem{Error: fmt.Sprintf("decode failed: %v", derr)})
+				continue
+			}
+			items = append(items, decoded[0])
+		}
+		c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+			"view":  "decoded",
+			"items": items,
+			"raw":   hexEncodeRaw(result.HTTPResponseBody),
+		}, "ok"))
+		return
+	}
+
 	c.JSON(http.StatusOK, types.SuccessResponse(hexEncodeRaw(result.HTTPResponseBody), "ok"))
 }
 

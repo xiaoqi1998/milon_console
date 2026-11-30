@@ -575,13 +575,7 @@ func (h *IDLHandler) AppMethods(c *gin.Context) {
 	}
 	meta := buildAppMeta(appName, pd)
 	if method := strings.TrimSpace(c.Query("method")); method != "" {
-		want := strings.ToLower(method)
-		kept := make([]idlInstructionMeta, 0, 1)
-		for _, m := range meta.Instructions {
-			if strings.ToLower(m.Name) == want {
-				kept = append(kept, m)
-			}
-		}
+		kept := filterInstructions(meta.Instructions, method)
 		if len(kept) == 0 {
 			available := make([]string, 0, len(meta.Instructions))
 			for _, m := range meta.Instructions {
@@ -592,6 +586,10 @@ func (h *IDLHandler) AppMethods(c *gin.Context) {
 			return
 		}
 		meta.Instructions = kept
+		// 2026-11-30 批三：单方法查询默认裁掉 types/constants/errors。
+		// 评测实测单方法响应 8~18KB 而方法本身仅占 2~5%，其余是整 app 的
+		// 辅助定义，AI 查一个方法根本用不上。需要时用 include= 显式点名。
+		applyIncludeFilter(&meta, c.Query("include"))
 	}
 	c.JSON(http.StatusOK, types.SuccessResponse(meta, "ok"))
 }

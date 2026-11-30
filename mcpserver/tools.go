@@ -116,10 +116,11 @@ type idlMetadataArgs struct {
 	Apps string `json:"apps,omitempty" jsonschema:"可选：逗号分隔的 app 名（如 token,identity），只返回这些 app 的元数据——全量约 340KB 建议过滤；未知名会 400 报出可用清单"`
 }
 
-// idlMethodsArgs 镜像 AppMethods 的路径参数 + method query（2026-11 六刀刀3a）。
+// idlMethodsArgs 镜像 AppMethods 的路径参数 + method/include query（2026-11 六刀刀3a）。
 type idlMethodsArgs struct {
 	AppName string `json:"appName" jsonschema:"必填：app 名（idl_apps 返回的 name，如 token）"`
 	Method  string `json:"method,omitempty" jsonschema:"可选：只返回单个方法的明细（强烈建议传——省去全 app 几十个方法的返回量）；大小写宽容；未知名会 400 报出可用方法清单"`
+	Include string `json:"include,omitempty" jsonschema:"可选：带 method 时默认只回 instructions；需辅助定义再点名 types/errors/constants（逗号分隔）"`
 }
 
 type hashArgs struct {
@@ -169,6 +170,7 @@ type readContractMultiItemArgs struct {
 // contractReadMultiArgs 镜像 readContractMultiRequest（handler/contract.go:103，POST /api/read/multi）。
 type contractReadMultiArgs struct {
 	Instructions []readContractMultiItemArgs `json:"instructions" jsonschema:"只读指令列表（多条打包，单条用 contract_read）"`
+	View         string                      `json:"view,omitempty" jsonschema:"可选：raw（缺省，回裸 postcard hex）/ decoded（按 IDL 逐条解码，AI 可直接用）"`
 }
 
 // paymentMode 的字段描述分两级（2026-10 去重）：完整版（各模式字段组合）只在
@@ -1177,13 +1179,13 @@ func RegisterTools(srv *mcp.Server, exec *Executor) {
 		RESTMapping{Method: "GET", PathTemplate: "/api/idl/apps"})
 	registerTool[idlMethodsArgs](srv, exec, "idl_methods",
 		"查单个 app 的方法明细（参数/返回值/signer 角色/错误码）；强烈建议传 method 只取单方法（省 token——全 app 几十个方法一次全回很重）；contract_read/write 的 methodName 直接用返回的 name（PascalCase，如 Transfer；传小写也会被自动解析，但优先用原样）",
-		RESTMapping{Method: "GET", PathTemplate: "/api/idl/apps/{appName}/methods", PathParams: []string{"appName"}, QueryParams: []string{"method"}})
+		RESTMapping{Method: "GET", PathTemplate: "/api/idl/apps/{appName}/methods", PathParams: []string{"appName"}, QueryParams: []string{"method", "include"}})
 
 	// ---- Task 3：合约/视图/原始交易家族（13 个，全部 POST 纯 JSON body，无 query/path 参数）----
 
 	// 合约只读（view）
 	registerTool[contractReadArgs](srv, exec, "contract_read", "只读合约调用（按 IDL 方法名查询链上状态）", RESTMapping{Method: "POST", PathTemplate: "/api/read"})
-	registerTool[contractReadMultiArgs](srv, exec, "contract_read_multi", "批量只读合约调用（多指令打包单次查询）", RESTMapping{Method: "POST", PathTemplate: "/api/read/multi"})
+	registerTool[contractReadMultiArgs](srv, exec, "contract_read_multi", "批量只读合约调用（多指令打包单次查询）；view=decoded 可逐条解码成可直接用的值", RESTMapping{Method: "POST", PathTemplate: "/api/read/multi", QueryParams: []string{"view"}})
 
 	// 合约模拟（dry-run，不消耗 gas）
 	registerTool[contractSimulateArgs](srv, exec, "contract_simulate", "模拟执行合约写调用（dry-run，模拟签名，无需私钥）", RESTMapping{Method: "POST", PathTemplate: "/api/simulate"})
