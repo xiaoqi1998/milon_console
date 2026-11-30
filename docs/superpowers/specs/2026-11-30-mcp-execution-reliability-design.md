@@ -11,6 +11,7 @@
 | # | 指控 | 核实结果 | 代码位置 |
 |---|---|---|---|
 | 1 | `contract_write` 三次失败、报错误导 | **属实，且是真 bug** | `handler/contract.go:167/546/567`、`handler/contract.go:1885` |
+| 1b | `contract_multi` 同构 bug（自查补充，评测未提） | **属实** | `handler/contract.go:1494/1505/1521` |
 | 2 | `guide(limits)` 写 `521=VcRequired` | 属实 | `mcpserver/guide.go:255` |
 | 3 | 报错提示 `faucetCooldownRemainSecs` | 属实 | `handler/error_hints.go:19` |
 | 4 | 签名 `type` 硬编码 `ed25519` | 属实 | `handler/contract.go:285` |
@@ -56,6 +57,9 @@ contract_write(safe 缺省 true)
 
 ### 改动项
 
+> **自查修正（2026-11-30）**：原 spec 只覆盖 `contract_write`，漏了 `contract_multi` 的同构 bug；
+> 且 `transfer_mil` 不能整体复用（请求结构与缺省 keyType 不同）。以下为修正后版本。
+
 1. **`simulateContractRequest` 补齐私钥字段**
    - 新增 `PayerPrivateKey`、`IxPrivateKey`、`OwnerPrivateKey`、`Signers[].PrivateKey`、`GasPayer.PrivateKey`
    - 位置：`handler/contract.go:167` 结构体定义
@@ -66,32 +70,55 @@ contract_write(safe 缺省 true)
 
 3. **`dispatchSimulate` 传入真实 `sk`**
    - `handler/contract.go:359` 起各 `paymentMode` 分支，把 `nil` 换成解析后的私钥
-   - 保留「simulate 无私钥」的合法场景（`contract_simulate` 工具仍允许不传私钥）
+   - **关键约束**：私钥仅用于「派生公钥/地址」，签名路径不变，仍走
+     `AddSimulateIxAndPayerSig` / `AddSimulatePayerSig`（模拟签名）。
+     不得因为拿到私钥就改成真实签名，否则 `contract_simulate` 的「免私钥试跑」卖点被破坏。
 
-4. **新增 `resolveSignatureModeWithFallback`**
-   - 输入：`sk`、`keyType`、`addr`、显式 `sigMode`
+4. **`contract_multi` 同构修复（原 spec 遗漏）**
+   - `multiContractRequest` 已含 `PayerPrivateKey`（`handler/contract.go:942`），但
+     `dispatchSimulateMulti`（`:1473`）在 `:1494/1505/1521` 仍传 `nil`。
+   - `SimulateContractMulti`（`:1441`）与 `WriteContractMulti`（`:1602`）两条路径都要改为传入真实 `sk`。
+   - `WriteContractMulti` 的 safe 语义若与 `WriteSafe` 对齐，需同步透传。
+
+5. **新增 `deriveOrLookupPublicKey(sk, keyType, addr) (*crypto.PublicKey, error)` 纯函数**
+   - 只负责「从私钥派生公钥，fndsa512 时回查链上」这一件事，不碰请求结构、不碰签名模式组装
    - 逻辑：
-     - 显式 `sigMode` 优先
-     - 私钥可派生（secp256k1/ed25519/bls12381）→ 派生
-     - 私钥为 fndsa512 → `listOnchainSigners` 回查：
-       - 查到 1 个签名者 → `MultisigKeySignatureMode{Index:0, PublicKey}`
-       - 查到多个 → 明确报错并列出可选 index
-       - 查不到 → 可自纠错误
-   - 复用现有 `normalizeSignatureModeForAccount`（`handler/contract.go:735`）
+     - `secp256k1`/`ed25519`/`bls12381` → `derivePublicKeyByType`（`handler/util.go:313`）
+     - `fndsa512` → `listOnchainSigners(mc, addr)` 回查：
+       - 查到 1 个 → 返回该公钥
+       - 查到多个 → 返回错误并列出可选 index
+       - 查不到 → 返回可自纠错误
+   - **不整体复用**：`transfer_mil`（`handler/transfer_mil_handler.go:23-34`）有独立
+     `PublicKey` 字段、keyType 缺省 `secp256k1`（`:61`）；`contract_write` 缺省走 fndsa512 账户。
+     两者请求结构不同，只共享本纯函数，各自保留原请求结构。
 
-5. **报错文案去谎言化**
+6. **签名模式组装复用现有 `normalizeSignatureModeForAccount`**（`handler/contract.go:735`），
+   不新造并行的模式归一化逻辑。
+
+7. **报错文案去谎言化**
    - `handler/contract.go:546`：不再暗示「有私钥即可自动派生」
    - `handler/contract.go:567`：fndsa512 场景直接给 `signatureMode` 可复制示例
    - `mcpserver/tools.go:151/190/215` schema 描述同步修正
 
-6. **`transfer_mil` 复用同一函数**（`handler/transfer_mil_handler.go:74`），消除双路径
+8. **缓存 TTL 评估（风险项）**
+   - `listOnchainSigners` 的 `onchainSignersTTL = 60s`（`handler/contract.go:672`），且只缓存
+     「已上链」正向结果、不缓存「未上链」。
+   - 刚领水（刚上链）的账户在 60s 内可能仍被判未上链——正是评测者场景。
+   - **处理**：回查路径若因「未上链」失败，**绕过缓存直查一次**（或对该路径用独立短 TTL），
+     避免新上链账户被缓存误判。此项须在实施时验证。
 
 ### 验证
 
 - 单测：`handler/derive_test.go` 扩为表驱动，覆盖「只传私钥」「补地址」「显式 publicKey」「链上回查成功/失败」四类
 - 单测：`WriteSafe` 模拟阶段私钥透传断言（新增 `handler/write_safe_test.go`）
+- 单测：`contract_multi` 同构修复断言（`dispatchSimulateMulti` 各分支 `sk != nil`）
+- 单测：`deriveOrLookupPublicKey` 纯函数单测（四曲线 × 回查三态）
+- 单测：**签名仍走模拟路径**——断言 `WriteSafe` 的 `simReq` 不含真实签名产物
 - 集成：devNet 真跑 `contract_write`（fndsa512 账户，`safe` 缺省），断言一次成功
+- 集成：devNet 真跑 `contract_multi`（同条件）
 - 回归：`contract_simulate` 不带私钥的合法路径不被破坏
+- 回归：`transfer_mil` 现有 fndsa512 / secp256k1 两条用例不变
+- 回归：新上链账户 60s 内回查可成功（验证缓存 TTL 修正）
 
 ## 四、批二：文档与元数据一致性
 
@@ -117,9 +144,15 @@ contract_write(safe 缺省 true)
 
 2. **`contract_read_multi` 解码返回**
    - 新增 `view=decoded|raw`，默认 `decoded`
-   - 按 `BatchView` 返回体逐条按 IDL 解码（参考单条 `contract_read` 的 `DecodeView` 路径 `handler/contract.go:101`）
-   - 保留 `raw` 兜底（解码失败时降级，同单条逻辑）
-   - 位置：`handler/contract.go:117` `ReadContractMulti`
+   - **实现路径（自查修正）**：`BatchView` 已返回 `ViewResult.BodyBatchViewItems []*api.BatchViewItem`
+     （`gosdk-develop/rpcClientV1.go:36-41`），每项 `Data []byte` 就是按请求顺序切好的单条载荷
+     （`gosdk-develop/api/batchView.go:18`）。**无需自行解析 postcard 切分**，逐条调
+     `pd.DecodeViewValue(methodName, item.Data)`（`gosdk-develop/provider/provider.go:1015`）即可。
+   - **解码器差异（原 spec 表述不准）**：单条 `contract_read` 用 `DecodeViewData`（`:1001`，
+     带 `Vec<Result>` 信封）；批量项是**无信封**载荷，必须用 `DecodeViewValue`。二者不可互换。
+   - `Failure != nil` 的项原样返回错误信息，不当作解码失败
+   - 保留 `view=raw` 兜底；解码失败时降级为 raw（同单条逻辑 `handler/contract.go:92-98`）
+   - 位置：`handler/contract.go:117` `ReadContractMulti`、`mcpserver/tools.go:172` `contractReadMultiArgs`
 
 ### 验证
 
