@@ -9,6 +9,15 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+// faucetCooldownHint 返回水龙头冷却提示（2026-11-30 批二）。
+//
+// 字段名纪律：此前写的是 faucetCooldownRemainSecs，而 account_summary 实际
+// 返回的是 faucetCooldownRemaining（单位毫秒）。agent 照提示去读不存在的
+// 字段会拿到 undefined 然后开始瞎猜——比不提示更糟（第三方评测实测指出）。
+func faucetCooldownHint() string {
+	return "水龙头冷却中，勿立即重试——剩余冷却时间用 account_summary 查字段 faucetCooldownRemaining（单位毫秒，0 表示可领），或换一个新账户（account_generate + faucet_claim）"
+}
+
 // withChainErrorHint 给链端/SDK 错误消息内联下一步动作提示（2026-10 AI 提速：
 // 高频失败不再需要 AI 多调一轮 error_lookup 或盲目重试）。无匹配原样返回，
 // 永不吞掉原始错误。
@@ -16,7 +25,7 @@ func withChainErrorHint(msg string) string {
 	lower := strings.ToLower(msg)
 	switch {
 	case strings.Contains(lower, "cooldown"):
-		return msg + "；提示：水龙头 24h 冷却中，勿立即重试——剩余冷却秒数用 account_summary 查（faucetCooldownRemainSecs），或换一个新账户（account_generate + faucet_claim）"
+		return msg + "；提示：" + faucetCooldownHint()
 	case strings.Contains(lower, "insufficient"):
 		return msg + "；提示：余额不足——用 account_summary 查余额，faucet_claim 领水（每账户 24h 一次），或换用已有余额的账户"
 	default:

@@ -113,7 +113,7 @@ type transferMilArgs struct {
 
 // idlMetadataArgs 镜像 GetIDLMetadata 的 query 参数（apps 过滤，2026-10 AI 提速）。
 type idlMetadataArgs struct {
-	Apps string `json:"apps,omitempty" jsonschema:"可选：逗号分隔的 app 名（如 token,identity），只返回这些 app 的元数据——全量约 200KB 建议过滤；未知名会 400 报出可用清单"`
+	Apps string `json:"apps,omitempty" jsonschema:"可选：逗号分隔的 app 名（如 token,identity），只返回这些 app 的元数据——全量约 340KB 建议过滤；未知名会 400 报出可用清单"`
 }
 
 // idlMethodsArgs 镜像 AppMethods 的路径参数 + method query（2026-11 六刀刀3a）。
@@ -1170,10 +1170,10 @@ func RegisterTools(srv *mcp.Server, exec *Executor) {
 	registerTool[accessValueArgs](srv, exec, "rpc_access_value", "按 blob 哈希批量取 access value", RESTMapping{Method: "POST", PathTemplate: "/api/rpc/access-value"})
 	registerTool[hashArgs](srv, exec, "rpc_resource_path", "按哈希查资源路径", RESTMapping{Method: "GET", PathTemplate: "/api/rpc/resource-paths/{hash}", PathParams: []string{"hash"}})
 	registerTool[idlMetadataArgs](srv, exec, "idl_metadata",
-		"IDL 元数据发现：列出 app/方法/参数/返回值/signer 角色/错误码（调用合约工具前的第一站）。全量约 200KB，建议只传 apps 过滤所需 app（如 apps=token），或先调 idl_apps 看清单",
+		"IDL 元数据发现：列出 app/方法/参数/返回值/signer 角色/错误码（调用合约工具前的第一站）。全量约 340KB，建议只传 apps 过滤所需 app（如 apps=token），或先调 idl_apps 看清单",
 		RESTMapping{Method: "GET", PathTemplate: "/api/idl/metadata", QueryParams: []string{"apps"}})
 	registerTool[emptyArgs](srv, exec, "idl_apps",
-		"IDL app 轻量清单（名称/简介/方法数）——idl_metadata 全量约 200KB 易撑爆上下文，建议先调本工具看有什么，再按需调 idl_methods",
+		"IDL app 轻量清单（名称/简介/方法数）——idl_metadata 全量约 340KB 易撑爆上下文，建议先调本工具看有什么，再按需调 idl_methods",
 		RESTMapping{Method: "GET", PathTemplate: "/api/idl/apps"})
 	registerTool[idlMethodsArgs](srv, exec, "idl_methods",
 		"查单个 app 的方法明细（参数/返回值/signer 角色/错误码）；强烈建议传 method 只取单方法（省 token——全 app 几十个方法一次全回很重）；contract_read/write 的 methodName 直接用返回的 name（PascalCase，如 Transfer；传小写也会被自动解析，但优先用原样）",

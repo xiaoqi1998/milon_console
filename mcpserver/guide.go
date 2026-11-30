@@ -10,7 +10,7 @@ import (
 // guide.go —— 「文档即工具」：一次调用返回指定主题的整页使用手册。
 // 与其它工具不同，guide 不映射任何 REST 端点：内容是本地常量、零 IO 秒回
 // （TestGuideToolCallLocal 用不可达后端证明这一点）。六个主题页各自独立成页，
-// AI 按需取一页而不是把 200KB 文档常驻上下文——与 idl_apps→idl_methods 的
+// AI 按需取一页而不是把 340KB 文档常驻上下文——与 idl_apps→idl_methods 的
 // 渐进披露同构。
 //
 // 内容事实源：各工具 schema 描述与 handler 校验（tools.go 的 jsonschema 注释）。
@@ -141,7 +141,7 @@ REST 端点在 handler/、MCP 壳与本手册在 mcpserver/、链 SDK 在 gosdk-
 ## 基础
 - 网络：devNet（走代理 https://dev-api.milonlabs.com/v1/rpc）+ dev-node1..dev-node4（直连节点，同链可互换）
   network_switch 改服务端默认；X-Milon-Network 请求头按请求覆盖
-- chainId：10010（开发集群；vc_attestation 缺省值仍是 900000001）
+- chainId：10010（开发集群；vc_attestation 缺省值同此）
 - 代币：MIL，6 位精度 → 1 MIL = 1,000,000 最小单位；所有 amount 参数一律最小单位
 - 地址：base58，20 字节。派生必须用 util_derive_address 或 account_generate 的返回，勿本地计算
 - 交易：postcard 格式；交易哈希 hex 或 base58 均可作为查询参数
@@ -226,7 +226,7 @@ account_config_list 脱敏核对 → contract_write 等写工具只传地址免�
 	"limits": `# 限制与不可逆清单 (doc_version ` + guideDocVersion + `)
 
 ## 体量与分页
-- idl_metadata 全量约 200KB——必须 apps= 过滤或先走 idl_apps；未知名 400 报可用清单
+- idl_metadata 全量约 340KB——必须 apps= 过滤或先走 idl_apps；未知名 400 报可用清单
 - sft_flow distributions 单次最多 20 笔（每笔一笔链上交易）
 - vc_flow credentialCount 缺省 5、上限 20；validUntilMs 须为未来值，0/null=永久
 - bulk_transfer count 1..5000；concurrency 缺省 16、上限 128
@@ -252,7 +252,7 @@ account_config_list 脱敏核对 → contract_write 等写工具只传地址免�
 
 ## 错误排查
 错误码一律 error_lookup（query=十进制码或名字子串），返回来源+说明+处置建议；
-常见：521=VcRequired · 1026=DID 已停用 · 1042=最后一柄密钥 · Cooldown=领水冷却`,
+常见：520=VcRequired · 521=VcPolicyRequired · 1026=DID 已停用 · 1042=最后一柄密钥 · Cooldown=领水冷却`,
 
 	"performance": `# 提速技巧 (doc_version ` + guideDocVersion + `)
 

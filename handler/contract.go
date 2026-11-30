@@ -236,8 +236,28 @@ func txHashHex(tx *lib.Transaction) string {
 
 // rawSignatureEntry is the JSON-friendly view of a single crypto.Signature.
 type rawSignatureEntry struct {
-	Type  string `json:"type"`  // "ed25519"
+	Type  string `json:"type"`  // 真实曲线名，见 signatureTypeName
 	Bytes string `json:"bytes"` // hex-encoded signature bytes
+}
+
+// signatureTypeName 把 crypto.SignatureType 映射为曲线名（2026-11-30 批二）。
+//
+// 此前这里硬编码 "ed25519"：用 secp256k1 私钥签名（公钥是 33 字节压缩格式）
+// 也会被标成 ed25519。链端按长度推断能验通，但返回给客户端的元数据是错的，
+// 任何基于该字段做校验的客户端都会误判（第三方评测实测指出）。
+func signatureTypeName(t crypto.SignatureType) string {
+	switch t {
+	case crypto.SignatureTypeSecp256k1:
+		return "secp256k1"
+	case crypto.SignatureTypeEd25519:
+		return "ed25519"
+	case crypto.SignatureTypeBLS12381:
+		return "bls12381"
+	case crypto.SignatureTypeFnDsa512:
+		return "fndsa512"
+	default:
+		return "unknown"
+	}
 }
 
 // rawAccountSignatureEntry is the JSON-friendly view of an AccountSignature.
@@ -289,7 +309,7 @@ func serializeTx(tx *lib.Transaction) *rawTransaction {
 		entry.AccountSignature.SigBit = fmt.Sprintf("0x%016x", ts.AccountSignature.SigBit.Raw())
 		for _, sig := range ts.AccountSignature.Signatures {
 			entry.AccountSignature.Signatures = append(entry.AccountSignature.Signatures, rawSignatureEntry{
-				Type:  "ed25519",
+				Type:  signatureTypeName(sig.Variant),
 				Bytes: "0x" + hex.EncodeToString(sig.Bytes),
 			})
 		}

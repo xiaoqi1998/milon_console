@@ -75,10 +75,16 @@ type txHistoryResponse struct {
 
 // txSummaryResponse 是 view=summary 的轻量投影（2026-11 六刀刀3b）：只留 AI
 // 收尾判断所需字段，砍掉 instructions（hex 大数组）/signatures/access 原文。
+//
+// 2026-11-30 批二：新增 PayerIndex 与 Payer 同值。原因：Payer 的语义是
+// **签名者索引（uint8）**，不是地址（对比 rawTx.payer 才是地址字符串）。
+// 字段名叫 payer 却装索引极易误读——第三方评测就把它当成「同一概念两种
+// 类型」。保留 Payer 不破坏既有调用方，PayerIndex 提供明确语义。
 type txSummaryResponse struct {
 	Summary           bool    `json:"summary"`
 	Stamp             uint64  `json:"stamp"`
-	Payer             *uint8  `json:"payer,omitempty"`
+	Payer             *uint8  `json:"payer,omitempty"`      // 兼容保留，语义见 payerIndex
+	PayerIndex        *uint8  `json:"payerIndex,omitempty"` // payer 的明确命名：签名者索引，非地址
 	Error             *uint16 `json:"error,omitempty"`
 	GasCharged        uint64  `json:"gasCharged"`
 	EventsCount       int     `json:"eventsCount"`
@@ -93,6 +99,7 @@ func summarizeTxHistory(r txHistoryResponse) txSummaryResponse {
 		Summary:           true,
 		Stamp:             r.Stamp,
 		Payer:             r.Payer,
+		PayerIndex:        r.Payer,
 		Error:             r.Receipt.Error,
 		GasCharged:        r.Receipt.GasCharged,
 		EventsCount:       len(r.Receipt.Events),

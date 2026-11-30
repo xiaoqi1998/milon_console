@@ -6,7 +6,7 @@ package mcpserver
 //   - 本地资源（不发网络请求）：milon://tools 工具清单、milon://guide/{topic}
 //     手册页——AI 可拉取式获取，不占工具调用帧
 //   - 回环资源（复用 Executor 走 REST）：milon://network、milon://idl/apps、
-//     milon://idl/apps/{app}——后者是 idl_metadata 200KB 上下文炸弹的解法：
+//     milon://idl/apps/{app}——后者是 idl_metadata 340KB 上下文炸弹的解法：
 //     资源是按需拉取的，agent 按名取单个 app 的方法明细，而不是整包元数据
 //     灌进对话。
 
@@ -65,7 +65,7 @@ func RegisterResources(srv *mcp.Server, exec *Executor) {
 	// ---- 资源模板 ----
 
 	// milon://idl/apps/{app}：单个 app 的方法明细（回环 GET /api/idl/apps/{app}/methods）。
-	// idl_metadata 工具全量约 200KB 易撑爆上下文；资源是拉取式——按 app 名
+	// idl_metadata 工具全量约 340KB 易撑爆上下文；资源是拉取式——按 app 名
 	// 精确取一份，agent 上下文只进需要的部分。
 	srv.AddResourceTemplate(&mcp.ResourceTemplate{
 		URITemplate: "milon://idl/apps/{app}",

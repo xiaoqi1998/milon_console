@@ -20,9 +20,9 @@ import (
 func TestGuidePageTopics(t *testing.T) {
 	anchors := map[string][]string{
 		"overview":    {"idl_apps", "transfer_mil", "tx_track", "error_lookup", "源代码", "milon_console"},
-		"chain":       {"900000001", "unified_payer_all", "unified_dual_sign", "multi_signer", "fndsa512", "postcard"},
+		"chain":       {"10010", "unified_payer_all", "unified_dual_sign", "multi_signer", "fndsa512", "postcard"},
 		"workflows":   {"transfer_mil", "contract_write", "did_update", "sft_flow", "vc_flow", "bulk_transfer", "saved_instruction", "配置账户"},
-		"limits":      {"1042", "1026", "200KB", "20", "5000", "ENABLE_UTIL_SIGN"},
+		"limits":      {"1042", "1026", "340KB", "20", "5000", "ENABLE_UTIL_SIGN"},
 		"performance": {"contract_read_multi", "wait", "account_summary", "idl_apps"},
 		"keys":        {"secp256k1", "ed25519", "bls12381", "fndsa512", "897", "X-Milon-Accounts", "account_config_list"},
 	}
@@ -192,5 +192,26 @@ func TestServerInstructions(t *testing.T) {
 	}
 	if !strings.Contains(instructions, "guide") {
 		t.Errorf("instructions 应指引先调 guide 取主题页: %q", instructions)
+	}
+}
+
+// TestGuideErrorCodeAccuracy：guide 的错误码提示必须与 IDL 一致。
+//
+// 2026-11-30 批二：此前 limits 页写「521=VcRequired」，而 IDL 里
+// 520=VcRequired、521=VcPolicyRequired（gosdk-develop/gen/idl_gen.go）。
+// agent 照错的码去排查会走偏——第三方评测实测指出。
+func TestGuideErrorCodeAccuracy(t *testing.T) {
+	page, ok := guidePage("limits", "")
+	if !ok {
+		t.Fatal("limits 页不存在")
+	}
+	if strings.Contains(page, "521=VcRequired") {
+		t.Errorf("limits 页仍写 521=VcRequired（应为 521=VcPolicyRequired）: %s", page)
+	}
+	if !strings.Contains(page, "520=VcRequired") {
+		t.Errorf("limits 页应写明 520=VcRequired")
+	}
+	if !strings.Contains(page, "521=VcPolicyRequired") {
+		t.Errorf("limits 页应写明 521=VcPolicyRequired")
 	}
 }
