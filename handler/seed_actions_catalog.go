@@ -1,0 +1,393 @@
+// handler/seed_actions_catalog.go
+package handler
+
+// ==================== 播种器动作目录(唯一真相源) ====================
+//
+// 旧实现里六大模块把「造什么数据」和「按什么顺序做」全写死在 Go 代码中:sft.postOps
+// 一个 bool 管烧卡/转移/拒绝/冻结/合并五件事,compliance 八段链路藏在一个函数里。
+// 本目录把这些动作全部拆成**有序、可开关、可配参数**的原子项:
+//
+//   - order    固定执行序(链上依赖决定,不允许乱序:ms.did 必须在 ms.create 前,否则链端 285)
+//   - requires 前置动作,勾选后置动作时自动补前置(前端联动 + 后端 normalize 双保险)
+//   - params   结构化参数 schema,前端一个通用渲染器即可画出所有动作的表单
+//   - scope    plan = 决定造什么数据(写回 SeedConfig 后重建计划);run = 决定怎么执行
+//   - tolerableCodes 链端幂等码,命中记 skipped 不算失败
+//   - assertion 断言型动作:命中预期错误码才算通过
+//
+// 新增动作 = 在目录里注册一条 + 在 seed_actions_steps.go 里加一个 handler,
+// 校验、preset 转译、前端表单、报告分节全部自动获得它。
+
+// SeedParamSpec 单个参数的 schema(前端据此渲染控件)。
+type SeedParamSpec struct {
+	Key     string   `json:"key"`
+	Type    string   `json:"type"` // int|uint|string|bool|enum|stringList|intList
+	Label   string   `json:"label"`
+	Desc    string   `json:"desc,omitempty"`
+	Scope   string   `json:"scope"` // plan|run
+	Default any      `json:"default,omitempty"`
+	Enum    []string `json:"enum,omitempty"`
+	Min     *int64   `json:"min,omitempty"`
+	Max     *int64   `json:"max,omitempty"`
+	Unit    string   `json:"unit,omitempty"`
+}
+
+// 参数作用域常量。
+const (
+	seedScopePlan = "plan" // 影响计划(造什么数据):改动会重建 SeedPlan
+	seedScopeRun  = "run"  // 影响执行(怎么跑):执行期直接读
+)
+
+func (p SeedParamSpec) plan() SeedParamSpec         { p.Scope = seedScopePlan; return p }
+func (p SeedParamSpec) desc(s string) SeedParamSpec { p.Desc = s; return p }
+func (p SeedParamSpec) unit(s string) SeedParamSpec { p.Unit = s; return p }
+func (p SeedParamSpec) bounds(min, max int64) SeedParamSpec {
+	p.Min, p.Max = &min, &max
+	return p
+}
+
+func pInt(key, label string, def int64) SeedParamSpec {
+	return SeedParamSpec{Key: key, Type: "int", Label: label, Default: def, Scope: seedScopeRun}
+}
+func pUint(key, label string, def uint64) SeedParamSpec {
+	return SeedParamSpec{Key: key, Type: "uint", Label: label, Default: def, Scope: seedScopeRun}
+}
+func pStr(key, label, def string) SeedParamSpec {
+	return SeedParamSpec{Key: key, Type: "string", Label: label, Default: def, Scope: seedScopeRun}
+}
+func pBool(key, label string, def bool) SeedParamSpec {
+	return SeedParamSpec{Key: key, Type: "bool", Label: label, Default: def, Scope: seedScopeRun}
+}
+func pEnum(key, label, def string, opts ...string) SeedParamSpec {
+	return SeedParamSpec{Key: key, Type: "enum", Label: label, Default: def, Enum: opts, Scope: seedScopeRun}
+}
+func pStrList(key, label string, def ...string) SeedParamSpec {
+	v := make([]any, 0, len(def))
+	for _, s := range def {
+		v = append(v, s)
+	}
+	return SeedParamSpec{Key: key, Type: "stringList", Label: label, Default: v, Scope: seedScopeRun}
+}
+func pIntList(key, label string, def ...int64) SeedParamSpec {
+	v := make([]any, 0, len(def))
+	for _, n := range def {
+		v = append(v, n)
+	}
+	return SeedParamSpec{Key: key, Type: "intList", Label: label, Default: v, Scope: seedScopeRun}
+}
+
+// 目标域:动作作用在哪一类对象上。前端据此渲染「作用于」选择器。
+const (
+	seedTargetAdmin      = "admin"
+	seedTargetIssuers    = "issuers"
+	seedTargetUsers      = "users"
+	seedTargetMultisig   = "multisig"
+	seedTargetTokens     = "tokens"
+	seedTargetSfts       = "sfts"
+	seedTargetVestings   = "vestings"
+	seedTargetCompliance = "compliance"
+	seedTargetCreds      = "credentials"
+	seedTargetTxs        = "txs"
+	seedTargetNone       = "none"
+)
+
+// SeedActionSpec 目录条目。
+type SeedActionSpec struct {
+	ID         string          `json:"id"`
+	Order      int             `json:"order"`
+	Module     string          `json:"module"`
+	Label      string          `json:"label"`
+	Desc       string          `json:"desc,omitempty"`
+	Requires   []string        `json:"requires,omitempty"`
+	Targets    []string        `json:"targetKinds,omitempty"`
+	PerTarget  bool            `json:"perTarget,omitempty"`  // 逐目标执行(条目级容错)
+	Assertion  bool            `json:"assertion,omitempty"`  // 断言型:命中预期错误码才算过
+	Critical   bool            `json:"critical,omitempty"`   // 默认失败即中止
+	Params     []SeedParamSpec `json:"params,omitempty"`
+	Defaults   map[string]any  `json:"defaults,omitempty"`   // 由 Params 派生,便于前端一次取全
+	Tolerable  []int           `json:"tolerableCodes,omitempty"`
+	ExpectCode int             `json:"expectCode,omitempty"` // 断言型默认期望码
+}
+
+func (a SeedActionSpec) desc(s string) SeedActionSpec      { a.Desc = s; return a }
+func (a SeedActionSpec) perTarget() SeedActionSpec         { a.PerTarget = true; return a }
+func (a SeedActionSpec) assertion() SeedActionSpec         { a.Assertion = true; return a }
+func (a SeedActionSpec) critical() SeedActionSpec          { a.Critical = true; return a }
+func (a SeedActionSpec) tolerable(codes ...int) SeedActionSpec {
+	a.Tolerable = codes
+	return a }
+func (a SeedActionSpec) expect(code int) SeedActionSpec { a.ExpectCode = code; return a }
+
+// act 目录条目构造器:Defaults 自动从参数 schema 收集。
+func act(order int, id, module, label string, requires, targets []string, params ...SeedParamSpec) SeedActionSpec {
+	defaults := map[string]any{}
+	for _, p := range params {
+		if p.Default != nil {
+			defaults[p.Key] = p.Default
+		}
+	}
+	return SeedActionSpec{
+		ID: id, Order: order, Module: module, Label: label,
+		Requires: requires, Targets: targets, Params: params, Defaults: defaults,
+	}
+}
+
+// seedAllPeople 账户类动作的默认目标域。
+var seedAllPeople = []string{seedTargetAdmin, seedTargetIssuers, seedTargetUsers}
+
+// seedActionCatalog 有序动作目录。order 分段留空档(10/20/30…),插新动作不用重排。
+func seedActionCatalog() []SeedActionSpec {
+	return []SeedActionSpec{
+		// ---------- accounts ----------
+		act(10, "acct.faucet", "accounts", "领水(gas)", nil,
+			seedAllPeople,
+			pUint("minBalance", "充足阈值", 2).plan().unit("MIL").
+				desc("余额 ≥ 该值即跳过领水;2026-11-25 起水龙头单次仅 1 MIL"),
+			pBool("skipCooldown", "冷却中跳过", true).desc("链端 24h 冷却,命中即跳过不算失败"),
+			pBool("adminMustSucceed", "admin 必须领到", true).
+				desc("admin 领水失败且余额不足时中止整轮(后续所有动作都要 admin 付 gas)"),
+		).perTarget().critical().tolerable(1059, 1064),
+
+		act(11, "acct.did", "accounts", "创建 DID", []string{"acct.faucet"}, seedAllPeople,
+			pStr("aliasPrefix", "别名前缀", "seed-").plan(),
+			pEnum("avatarMode", "头像", "picsum", "picsum", "none").plan(),
+			pBool("aliasOptional", "别名被占则跳过", true).desc("别名是装饰性数据,占用不影响 DID 本体"),
+			pEnum("subjectType", "主体类型", "", "", "Personal", "Organization").plan().
+				desc("留空 = 用计划里的角色推导值"),
+		).perTarget().tolerable(1059, 1064),
+
+		act(12, "acct.balance_tiers", "accounts", "余额档位补差", []string{"acct.faucet"},
+			[]string{seedTargetUsers},
+			pStrList("tiers", "档位", "one").plan().desc("one/hundred/thousand/ten_k,按序轮转分配"),
+			pEnum("strategy", "分配策略", "sequential", "sequential", "even").
+				desc("sequential=按序尽力分(旧行为);even=均分 admin 可用额度"),
+			pUint("adminReserve", "admin 自保 gas", 2).unit("MIL").desc("补差只动超出该预留的部分"),
+			pEnum("onShortfall", "额度不足时", "warn_skip", "warn_skip", "fail"),
+		).tolerable(513).desc("整块执行:先算 admin 可用额度,再按策略分配给各户"),
+
+		// ---------- multisig ----------
+		act(20, "ms.pq_owner", "multisig", "多签账户 PQ 密钥准备", nil, []string{seedTargetMultisig},
+			pEnum("curve", "曲线", "fndsa512", "fndsa512").plan().
+				desc("链端 2026-11-12 起多签授权全 PQ 化,经典曲线会被拒(273/69)"),
+		).perTarget(),
+
+		act(21, "ms.faucet", "multisig", "多签账户领水", []string{"ms.pq_owner"}, []string{seedTargetMultisig},
+			pUint("minBalance", "充足阈值", 2).unit("MIL"),
+		).perTarget().tolerable(285),
+
+		act(22, "ms.did", "multisig", "多签账户 DID", []string{"ms.pq_owner"}, []string{seedTargetMultisig},
+			pStr("aliasPrefix", "别名前缀", "seed-").plan(),
+			pBool("aliasOptional", "别名被占则跳过", true),
+		).perTarget().tolerable(285).
+			desc("必须在 ms.create 之前:注册后账户转多签签名模式,链端拒绝单公钥签名(285)"),
+
+		act(23, "ms.create", "multisig", "注册多签", []string{"ms.did"}, []string{seedTargetMultisig},
+			pInt("signers", "签名者数", 5).plan().bounds(2, 20),
+			pInt("threshold", "门槛", 3).plan().bounds(1, 20),
+			pEnum("weights", "权重", "equal", "equal", "custom"),
+			pIntList("weightsCustom", "自定义权重").desc("weights=custom 时按序取用,长度须等于签名者数"),
+		).perTarget().tolerable(1059, 1064),
+
+		// ---------- tokens ----------
+		act(30, "tok.create", "tokens", "创建代币", []string{"acct.faucet"}, []string{seedTargetTokens},
+			pInt("count", "代币数", 3).plan().bounds(1, 20),
+			pIntList("decimals", "精度", 0, 6, 9).plan().desc("按序轮转;链端上限 9(519)"),
+			pStr("symbolPrefix", "符号前缀", "ST").plan(),
+			pEnum("iconMode", "图标/URI", "picsum", "picsum", "none").plan(),
+		).perTarget().tolerable(516),
+
+		act(31, "tok.mint", "tokens", "铸造分发", []string{"tok.create"}, []string{seedTargetTokens},
+			pEnum("mode", "分配方式", "matrix", "matrix", "equal", "total").plan().
+				desc("matrix=按精度递增矩阵(旧行为);equal=每人等额;total=按总量均分"),
+			pUint("amountPerHolder", "每人额度", 0).plan().unit("最小单位").desc("mode=equal 时生效"),
+			pUint("totalSupply", "总量", 0).plan().unit("最小单位").desc("mode=total 时生效"),
+			pInt("retryMax", "重试次数", 3).bounds(0, 10),
+			pInt("retryWaitSec", "重试间隔", 5).unit("s").bounds(0, 60),
+		).perTarget(),
+
+		act(32, "tok.freeze_demo", "tokens", "冻结演示", []string{"tok.mint"}, []string{seedTargetTokens},
+			pStr("holder", "被冻结人", "").plan().desc("留空 = 用计划里的 freezeDemoUser"),
+			pInt("ratioPercent", "冻结比例", 33).bounds(1, 100).desc("默认持有量的 1/3(旧行为)"),
+			pUint("minBalance", "最小持有量", 3).desc("持有量不足该值跳过(避免冻结 0)"),
+		).perTarget(),
+
+		// ---------- sft ----------
+		act(40, "sft.create", "sft", "创建 SFT 集合", []string{"acct.faucet"}, []string{seedTargetSfts},
+			pInt("count", "集合数", 2).plan().bounds(0, 10),
+			pInt("royaltyBps", "版税(bps)", 0).plan().bounds(0, 10000),
+			pEnum("coverMode", "封面/元数据", "picsum", "picsum", "none").plan(),
+		).perTarget().tolerable(516),
+
+		act(41, "sft.slot", "sft", "建槽位并分发", []string{"sft.create"}, []string{seedTargetSfts},
+			pInt("slotsPerSft", "每集合槽位数", 2).plan().bounds(1, 20),
+			pInt("tokensPerSlot", "每槽位代币数", 3).plan().bounds(1, 100),
+			pStrList("scenarios", "场景", "transferable", "frozen", "merge", "burn", "reject_transfer").plan().
+				desc("transferable/frozen/merge/burn/reject_transfer"),
+		).perTarget(),
+
+		act(42, "sft.post_burn", "sft", "后置:烧卡", []string{"sft.slot"}, []string{seedTargetSfts},
+			pInt("tokenIndex", "tokenId 下标", -1).desc("负数从尾数(-1 = 最后一个)"),
+			pUint("amount", "数量", 1),
+		).perTarget().tolerable(1282, 1283),
+
+		act(43, "sft.post_transfer", "sft", "后置:转移", []string{"sft.slot"}, []string{seedTargetSfts},
+			pInt("tokenIndex", "tokenId 下标", 0),
+			pStr("to", "接收人", "").desc("留空 = 用计划里 postOps 指定的对象"),
+			pUint("amount", "数量", 1),
+		).perTarget().tolerable(1282, 1283),
+
+		act(44, "sft.post_reject_transfer", "sft", "后置:不可转移拦截实测", []string{"sft.slot"},
+			[]string{seedTargetSfts},
+			pBool("requireBlocked", "必须被链端拦截", true).desc("竟然转移成功 → 记环境异常失败"),
+		).perTarget().assertion(),
+
+		act(45, "sft.post_freeze", "sft", "后置:冻结", []string{"sft.slot"}, []string{seedTargetSfts},
+			pInt("tokenIndex", "tokenId 下标", 0),
+		).perTarget().tolerable(1290, 1283),
+
+		act(46, "sft.post_merge", "sft", "后置:合并", []string{"sft.slot"}, []string{seedTargetSfts},
+			pInt("fromIndex", "源下标", 0),
+			pInt("toIndex", "目标下标", 1),
+		).perTarget().tolerable(1282, 1283),
+
+		// ---------- vesting ----------
+		act(50, "vest.mint_escrow", "vesting", "托管出资补铸", []string{"tok.create"}, []string{seedTargetVestings},
+			pBool("topUpAdmin", "给 admin 补足托管额", true).desc("按 Σ recipients.total 计算差额并补铸"),
+		).perTarget(),
+
+		act(51, "vest.create", "vesting", "创建分配计划", []string{"vest.mint_escrow"}, []string{seedTargetVestings},
+			pInt("plans", "计划数", 0).plan().bounds(0, 20).desc("0 = 整块关闭"),
+			pInt("recipients", "每计划领取人", 2).plan().bounds(1, 20),
+			pBool("random", "随机构造", false).plan().desc("挑人 + 金额/周期走服务端安全范围"),
+			pStrList("names", "指定名单").plan().desc("覆盖 users 轮转;random 模式下忽略"),
+			pUint("total", "每人总额", 1000000).plan(),
+			pUint("initial", "首释量", 100000).plan(),
+			pUint("cliffSeconds", "cliff", 60).plan().unit("s"),
+			pUint("periodSeconds", "每期秒数", 60).plan().unit("s"),
+			pUint("periods", "期数", 10).plan(),
+			pUint("startDelaySeconds", "起始延迟", 120).plan().unit("s").
+				desc("start = 执行时 now + 延迟;不能在过去(链端 537)"),
+			pBool("reuseTokens", "复用 tokens 模块代币", true).plan().
+				desc("关闭则每计划独立建 VT01.. 代币(链端 vesting_id 只由 token 派生,同 token 第二笔恒 539)"),
+		).perTarget().tolerable(539),
+
+		act(52, "vest.claim", "vesting", "领取释放", []string{"vest.create"}, []string{seedTargetVestings},
+			pEnum("who", "领取人", "all", "all", "first"),
+			pBool("tolerateNoClaimable", "无可领时跳过", true).desc("541 = cliff 未到,不落幂等键,重跑再试"),
+		).perTarget().tolerable(541),
+
+		// ---------- vc ----------
+		act(60, "vc.issue", "vc", "签发凭证(含建 schema 七步)", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("schemaPrefix", "schema 前缀", "seed-vc").plan(),
+			pInt("schemaCount", "schema 数", 3).plan().bounds(1, 20),
+			pEnum("certifies", "签发对象", "plan", "plan", "all", "count", "named").plan().
+				desc("plan=用计划名单(旧行为);all=全体普通账号;count=前 N 个;named=点名"),
+			pInt("certifiesCount", "签发人数", 0).plan().desc("certifies=count 时生效"),
+			pStrList("certifiesNames", "点名名单").plan(),
+			pStr("issuer", "签发方", "").plan().desc("留空 = 用计划里的 issuer"),
+		).perTarget(),
+
+		act(61, "vc.freeze", "vc", "冻结凭证", []string{"vc.issue"}, []string{seedTargetCreds},
+			pStr("user", "被冻结人", "").desc("留空 = 用计划里 vcLifecycle 的配置"),
+			pStr("schema", "schema", "").desc("留空 = 用 issuer 的主 schema"),
+		).perTarget().tolerable(1073, 1074, 1033),
+
+		act(62, "vc.revoke", "vc", "撤销凭证", []string{"vc.issue"}, []string{seedTargetCreds},
+			pStr("user", "被撤销人", ""),
+			pStr("schema", "schema", ""),
+		).perTarget().tolerable(1033),
+
+		// ---------- compliance(旧实现 1 个函数 8 段写死 → 拆 8 个可开关动作) ----------
+		act(70, "cmp.credential_id", "compliance", "取合规凭证 ID", []string{"vc.issue"},
+			[]string{seedTargetCompliance},
+			pStr("issuer", "签发方", "").desc("留空 = 用计划里的 issuerName"),
+			pStr("schema", "schema", "").desc("留空 = 用计划里的 schema"),
+		).perTarget(),
+
+		act(71, "cmp.create_token", "compliance", "创建合规代币", []string{"cmp.credential_id"},
+			[]string{seedTargetCompliance},
+			pUint("decimals", "精度", 6).plan().bounds(0, 9),
+			pEnum("iconMode", "图标/URI", "picsum", "picsum", "none").plan(),
+		).perTarget().tolerable(516),
+
+		act(72, "cmp.set_mode", "compliance", "设置合规模式", []string{"cmp.create_token"},
+			[]string{seedTargetCompliance},
+			pStr("mode", "模式", "").desc("留空 = 用计划里的 mode"),
+		).perTarget(),
+
+		act(73, "cmp.add_requirement", "compliance", "添加凭证要求", []string{"cmp.set_mode"},
+			[]string{seedTargetCompliance},
+			pStrList("credentialIds", "凭证 ID 列表").desc("留空 = 用 cmp.credential_id 的结果"),
+		).perTarget().tolerable(1059, 1064, 520),
+
+		act(74, "cmp.mint_to_minter", "compliance", "铸给 minter", []string{"cmp.add_requirement"},
+			[]string{seedTargetCompliance},
+			pUint("amountHuman", "数量(人类可读)", 1000).plan().desc("执行期乘 10^decimals"),
+		).perTarget(),
+
+		act(75, "cmp.accept_transfer", "compliance", "持证用户转账(应成功)", []string{"cmp.mint_to_minter"},
+			[]string{seedTargetCompliance},
+			pUint("amountHuman", "数量(人类可读)", 100).plan(),
+			pStr("receiver", "持证收款人", "").desc("留空 = 用计划里的 certifiedReceiver"),
+		).perTarget(),
+
+		act(76, "cmp.reject_uncertified", "compliance", "无证用户拦截实测", []string{"cmp.mint_to_minter"},
+			[]string{seedTargetCompliance},
+			pUint("amount", "转账量(最小单位)", 10),
+			pBool("autoSwapVictim", "victim 已持证时自动换人", true),
+			pIntList("expectCodes", "期望拦截码", 521, 522).desc("521 VcRequired / 522 VcPolicyRequired"),
+		).perTarget().assertion().expect(521),
+
+		act(77, "cmp.verify_config", "compliance", "回读链上合规配置", []string{"cmp.set_mode"},
+			[]string{seedTargetCompliance}),
+
+		// ---------- txs ----------
+		act(80, "tx.mil_transfer", "txs", "MIL 互转", []string{"acct.faucet"}, []string{seedTargetTxs},
+			pStrList("pairs", "转账对", ).desc("格式 from:to:amountMIL,留空 = 用计划里的 milTransfers"),
+			pUint("amountMIL", "默认金额", 1).unit("MIL").desc("pairs 未带金额时使用"),
+		).perTarget().tolerable(513),
+
+		act(81, "tx.batch_transfer", "txs", "MIL 批量转账", []string{"acct.faucet"}, []string{seedTargetTxs},
+			pStr("from", "出资方", "admin"),
+			pInt("toCount", "收款人数", 0).bounds(0, 200).desc("0 = 用计划里的 batchTo"),
+			pUint("amountMIL", "每人金额", 1).unit("MIL"),
+		).tolerable(513),
+
+		act(82, "tx.expect_fail", "txs", "预期失败实测", []string{"acct.faucet"}, []string{seedTargetTxs},
+			pStr("by", "发起方", "").desc("留空 = 用计划里 failures 的 by"),
+			pUint("amountMIL", "金额", 0).unit("MIL"),
+			pInt("expectCode", "期望错误码", 513).desc("命中才算通过;竟然成功 → 记环境异常"),
+		).assertion().expect(513).tolerable(513),
+	}
+}
+
+// seedCatalogOnce 目录只构造一次(纯静态数据)。
+var seedCatalogCache []SeedActionSpec
+
+// SeedActionCatalog 返回有序动作目录(副本,调用方可安全修改)。
+func SeedActionCatalog() []SeedActionSpec {
+	if seedCatalogCache == nil {
+		seedCatalogCache = seedActionCatalog()
+	}
+	out := make([]SeedActionSpec, len(seedCatalogCache))
+	copy(out, seedCatalogCache)
+	return out
+}
+
+// seedActionIndex id → 目录条目。
+func seedActionIndex() map[string]SeedActionSpec {
+	idx := map[string]SeedActionSpec{}
+	for _, a := range seedActionCatalog() {
+		idx[a.ID] = a
+	}
+	return idx
+}
+
+// seedActionParam 取动作的某个参数 schema。
+func seedActionParam(a SeedActionSpec, key string) (SeedParamSpec, bool) {
+	for _, p := range a.Params {
+		if p.Key == key {
+			return p, true
+		}
+	}
+	return SeedParamSpec{}, false
+}

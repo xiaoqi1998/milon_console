@@ -75,10 +75,6 @@ func seedSlotCoverURL(sftKey, slotKey string) string {
 	return seedPicsum("milon-slot-"+sftKey+"-"+slotKey, 600, 600)
 }
 
-func seedCardCoverURL(sftKey, slotKey string, idx int) string {
-	return seedPicsum(fmt.Sprintf("milon-card-%s-%s-%d", sftKey, slotKey, idx), 600, 600)
-}
-
 func strings2Lower(s string) string {
 	out := []byte(s)
 	for i := range out {
@@ -298,16 +294,6 @@ func seedTestNames(n int) []string {
 	return out
 }
 
-func seedRangeNames(from, to int) []string {
-	out := []string{}
-	for i := from; i <= to; i++ {
-		out = append(out, seedFormatTestName(i))
-	}
-	return out
-}
-
-// seedUserSpecs v1 遗留口径(当前计划走 seedUserSpecsV2):曲线同样统一 fndsa512——
-// 播种器不再产出经典曲线账户。
 func seedUserSpecs(names []string, suffixBase int) []SeedAccountSpec {
 	out := make([]SeedAccountSpec, len(names))
 	for i, name := range names {

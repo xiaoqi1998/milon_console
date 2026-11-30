@@ -1,0 +1,1563 @@
+// handler/seed_actions_steps.go
+package handler
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/milon-labs/milon-go-sdk/api"
+	"github.com/milon-labs/milon-go-sdk/provider"
+)
+
+// ==================== 动作实现:目录条目 → 链上调用 ====================
+//
+// 每条 handler 只负责「一个动作 × 一个目标」的链上语义,**不做容错判定**——
+// 错误分级、重试、幂等落键、报告记录全部在 seed_actions_runner.go 统一处理。
+// 因此这里可以放心 return 原始链端错误,由执行器按码/文案分流。
+//
+// 幂等由两种手段共同保证:
+//   1. 执行器的动作级幂等键(actions:<id>:<target>)——已完成的步骤不再重复执行
+//   2. 各动作自身的链上预读(余额充足、已存在、已持证…),覆盖「状态键与链脱节」
+
+// seedActionHandlers 动作 id → 实现。缺注册的动作在执行器里报「尚未接入」。
+var seedActionHandlers = map[string]seedActionFn{
+	"acct.faucet":             actFaucet,
+	"acct.did":                actDid,
+	"acct.balance_tiers":      actBalanceTiers,
+	"ms.pq_owner":             actMsPqOwner,
+	"ms.faucet":               actMsFaucet,
+	"ms.did":                  actMsDid,
+	"ms.create":               actMsCreate,
+	"tok.create":              actTokCreate,
+	"tok.mint":                actTokMint,
+	"tok.freeze_demo":         actTokFreezeDemo,
+	"sft.create":              actSftCreate,
+	"sft.slot":                actSftSlot,
+	"sft.post_burn":           actSftPostBurn,
+	"sft.post_transfer":       actSftPostTransfer,
+	"sft.post_reject_transfer": actSftPostReject,
+	"sft.post_freeze":         actSftPostFreeze,
+	"sft.post_merge":          actSftPostMerge,
+	"vest.mint_escrow":        actVestMintEscrow,
+	"vest.create":             actVestCreate,
+	"vest.claim":              actVestClaim,
+	"vc.issue":                actVcIssue,
+	"vc.freeze":               actVcFreeze,
+	"vc.revoke":               actVcRevoke,
+	"cmp.credential_id":       actCmpCredentialID,
+	"cmp.create_token":        actCmpCreateToken,
+	"cmp.set_mode":            actCmpSetMode,
+	"cmp.add_requirement":     actCmpAddRequirement,
+	"cmp.mint_to_minter":      actCmpMintToMinter,
+	"cmp.accept_transfer":     actCmpAcceptTransfer,
+	"cmp.reject_uncertified":  actCmpRejectUncertified,
+	"cmp.verify_config":       actCmpVerifyConfig,
+	"tx.mil_transfer":         actTxMilTransfer,
+	"tx.batch_transfer":       actTxBatchTransfer,
+	"tx.expect_fail":          actTxExpectFail,
+}
+
+// ---------- 计划查询辅助 ----------
+
+// sftSpecOf 按 key 取 SFT 计划。
+func (r *seedRunner) sftSpecOf(key string) *SeedSftSpec {
+	for i := range r.plan.Sfts {
+		if r.plan.Sfts[i].Key == key {
+			return &r.plan.Sfts[i]
+		}
+	}
+	return nil
+}
+
+// scenarioOf 按 key 取 SFT 场景。
+func (r *seedRunner) scenarioOf(sftKey, scenKey string) *SeedScenario {
+	s := r.sftSpecOf(sftKey)
+	if s == nil {
+		return nil
+	}
+	for i := range s.Scenarios {
+		if s.Scenarios[i].Key == scenKey {
+			return &s.Scenarios[i]
+		}
+	}
+	return nil
+}
+
+// tokenSpecOf 按符号取代币计划。
+func (r *seedRunner) tokenSpecOf(symbol string) *SeedTokenSpec {
+	for i := range r.plan.Tokens {
+		if r.plan.Tokens[i].Symbol == symbol {
+			return &r.plan.Tokens[i]
+		}
+	}
+	return nil
+}
+
+// vestSpecOf 按 key 取分配计划。
+func (r *seedRunner) vestSpecOf(key string) *SeedVestingSpec {
+	for i := range r.plan.Vestings {
+		if r.plan.Vestings[i].Key == key {
+			return &r.plan.Vestings[i]
+		}
+	}
+	return nil
+}
+
+// cmpSpecOf 按符号取合规代币计划。
+func (r *seedRunner) cmpSpecOf(symbol string) *SeedComplianceSpec {
+	for i := range r.plan.Compliance {
+		if r.plan.Compliance[i].Symbol == symbol {
+			return &r.plan.Compliance[i]
+		}
+	}
+	return nil
+}
+
+// msSpecOf 按名取多签计划。
+func (r *seedRunner) msSpecOf(name string) *SeedMultisigSpec {
+	for i := range r.plan.Multisig {
+		if r.plan.Multisig[i].Name == name {
+			return &r.plan.Multisig[i]
+		}
+	}
+	return nil
+}
+
+// vcIssuerOf 找签发该用户的 issuer 计划。
+func (r *seedRunner) vcIssuerOf(user string) *SeedVcIssuerSpec {
+	for i := range r.plan.VcIssuers {
+		for _, u := range r.plan.VcIssuers[i].Certifies {
+			if u == user {
+				return &r.plan.VcIssuers[i]
+			}
+		}
+	}
+	return nil
+}
+
+// stepData 读已完成步骤的产物 map(供后续动作取 credentialId / vid 等)。
+func (r *seedRunner) stepData(actionID, target string) map[string]any {
+	key := actionID
+	if target != "" {
+		key = actionID + ":" + target
+	}
+	m, _ := r.state.Get(seedActionsModule, key).(map[string]any)
+	return m
+}
+
+// stepStr 读已完成步骤产物里的字符串字段。
+func (r *seedRunner) stepStr(actionID, target, field string) string {
+	m := r.stepData(actionID, target)
+	if m == nil {
+		return ""
+	}
+	s, _ := m[field].(string)
+	return s
+}
+
+// ---------- accounts ----------
+
+// actFaucet 领水。flowEnsureFaucet 自带余额预读与冷却容忍;
+// adminMustSucceed 决定「admin 领不到」是否升级为致命(后续所有动作都要 admin 付 gas)。
+func actFaucet(x *seedActCtx) seedStepOutcome {
+	acct := x.acct
+	if acct == nil {
+		return x.failf("账户 %q 不在计划中", x.target)
+	}
+	minBal := x.params.Uint("minBalance", 2) * seedMil
+	before, err := x.r.mc.BalanceOf(acct.ADR)
+	if err != nil && !isAccountNotFoundErr(err.Error()) {
+		return seedStepOutcome{Err: fmt.Errorf("查余额 %s: %w", x.target, err)}
+	}
+	if before >= minBal {
+		return x.skip(fmt.Sprintf("余额充足 %d", before))
+	}
+	step, err := flowEnsureFaucet(x.r.mc, *acct.ADR, acct.SK, acct.PUB)
+	if err != nil {
+		if x.target == x.r.plan.Admin.Name && x.params.Bool("adminMustSucceed", true) {
+			// admin 无 gas → 后续全部动作必然失败,升级为致命
+			return seedStepOutcome{Err: fmt.Errorf("admin 领水失败(后续动作无法付 gas): %w", err)}
+		}
+		return seedStepOutcome{Err: err}
+	}
+	if step.Skipped {
+		return x.skip(step.Detail)
+	}
+	return x.txOk(step.TxHash, fmt.Sprintf("领水 → %s", step.BalanceAfter),
+		map[string]any{"balanceBefore": step.BalanceBefore, "balanceAfter": step.BalanceAfter})
+}
+
+// actDid 建 DID。别名被占时按 aliasOptional 决定跳过绑定(别名是装饰性数据)。
+func actDid(x *seedActCtx) seedStepOutcome {
+	acct := x.acct
+	if acct == nil {
+		return x.failf("账户 %q 不在计划中", x.target)
+	}
+	suffix := acct.AliasSuffix
+	opts := &vcFlowDidOptions{
+		Alias:         acct.Alias,
+		Suffix:        &suffix,
+		AvatarURI:     acct.AvatarURL,
+		AliasOptional: x.params.Bool("aliasOptional", true),
+	}
+	subjectType := x.params.Str("subjectType", acct.SubjectType)
+	if subjectType == "" {
+		subjectType = "Personal"
+	}
+	step, err := vcFlowEnsureDID(x.r.mc, *acct.ADR, acct.SK, acct.PUB, subjectType, opts)
+	if err != nil {
+		return seedStepOutcome{Err: err}
+	}
+	if strings.Contains(step.Detail, "alias occupied") {
+		return x.skip("别名 " + acct.Alias + " 已被占用,DID 本体已建成")
+	}
+	if step.Skipped {
+		return x.skip(seedOr(step.Detail, "DID 已存在"))
+	}
+	return x.txOk(step.TxHash, "DID 已创建", map[string]any{"alias": acct.Alias})
+}
+
+// actBalanceTiers 余额档位补差(整块执行:先算 admin 可用额度再统一分配)。
+func actBalanceTiers(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	admin := r.acct("admin")
+	tiers := x.params.StrList("tiers", nil)
+	if len(tiers) == 0 {
+		return x.skip("未选档位")
+	}
+	adminBal, err := r.mc.BalanceOf(admin.ADR)
+	if err != nil {
+		adminBal = 0
+	}
+	reserve := x.params.Uint("adminReserve", 2) * seedMil
+	var avail uint64
+	if adminBal > reserve {
+		avail = adminBal - reserve
+	}
+	users := r.plan.Users
+	targets := make([]uint64, len(users))
+	gaps := make([]uint64, len(users))
+	for i, spec := range users {
+		targets[i] = seedTierTargetMIL(tiers[i%len(tiers)]) * seedMil
+		if targets[i] == 0 {
+			continue
+		}
+		a := r.acct(spec.Name)
+		bal, berr := r.mc.BalanceOf(a.ADR)
+		if berr != nil {
+			bal = 0
+		}
+		if bal < targets[i] {
+			gaps[i] = targets[i] - bal
+		}
+	}
+	strategy := x.params.Str("strategy", "sequential")
+	var topups []uint64
+	if strategy == "even" {
+		topups = seedTierSplitEven(avail, gaps)
+	} else {
+		topups = seedTierSplit(avail, gaps)
+	}
+	onShort := x.params.Str("onShortfall", "warn_skip")
+	shortNotes := []string{}
+	var firstErr error
+	done := 0
+	for i, spec := range users {
+		if gaps[i] == 0 {
+			continue
+		}
+		a := r.acct(spec.Name)
+		if topups[i] == 0 {
+			shortNotes = append(shortNotes, fmt.Sprintf("%s 差 %d", spec.Name, gaps[i]))
+			if onShort == "fail" && firstErr == nil {
+				firstErr = fmt.Errorf("%s 差额 %d,admin 可用 %d 不足", spec.Name, gaps[i], avail)
+			}
+			continue
+		}
+		// 单笔失败不影响其他人:记下来继续
+		if _, err := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+			"from": admin.Address, "token": api.MILToken.ToBase58(),
+			"to": a.Address, "amount": topups[i],
+		}, admin); err != nil {
+			if seedHasCode(err.Error(), 513) {
+				shortNotes = append(shortNotes, spec.Name+" 补差时 513(admin 余额不足)")
+				continue
+			}
+			if firstErr == nil {
+				firstErr = fmt.Errorf("补差 %s: %w", spec.Name, err)
+			}
+			continue
+		}
+		done++
+	}
+	if firstErr != nil {
+		return seedStepOutcome{Err: firstErr}
+	}
+	detail := fmt.Sprintf("补差 %d 户", done)
+	if len(shortNotes) > 0 {
+		detail += fmt.Sprintf(";%d 户额度不足已跳过(%s…)", len(shortNotes), shortNotes[0])
+	}
+	return x.ok(detail, map[string]any{"toppedUp": done, "shortfall": len(shortNotes)})
+}
+
+// seedTierSplitEven 均分:可用额度在缺口户之间平均,取整到最小缺口与额度较小者。
+func seedTierSplitEven(avail uint64, gaps []uint64) []uint64 {
+	out := make([]uint64, len(gaps))
+	need := 0
+	for _, g := range gaps {
+		if g > 0 {
+			need++
+		}
+	}
+	if need == 0 {
+		return out
+	}
+	share := avail / uint64(need)
+	for i, g := range gaps {
+		if g == 0 {
+			continue
+		}
+		if share >= g {
+			out[i] = g
+			avail -= g
+			continue
+		}
+		if share < avail {
+			out[i] = share
+			avail -= share
+		}
+	}
+	return out
+}
+
+// ---------- multisig ----------
+
+// actMsPqOwner 准备多签账户的 PQ 密钥(链端 2026-11-12 起全 PQ 化)。
+func actMsPqOwner(x *seedActCtx) seedStepOutcome {
+	if x.r.msSpecOf(x.target) == nil {
+		return x.failf("多签 %q 不在计划中", x.target)
+	}
+	sk, pub, adr, err := seedEnsurePqAccount(x.r.state, x.target)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("pq owner %s: %w", x.target, err)}
+	}
+	a := &SeedPlanAccount{
+		Name: x.target, Role: "multisig", Curve: "fndsa512",
+		SK: sk, PUB: &pub, ADR: &adr,
+		PublicKey: pub.ToBase58(), Address: adr.ToBase58(),
+	}
+	x.r.accts[x.target] = a
+	return x.ok("PQ 密钥就绪", map[string]any{"address": a.Address, "publicKey": a.PublicKey})
+}
+
+// actMsFaucet 多签账户领水;链上已注册多签时单签被拒(285)→ 交给执行器按幂等分流。
+func actMsFaucet(x *seedActCtx) seedStepOutcome {
+	acct := x.acct
+	if acct == nil {
+		return x.failf("多签账户 %q 尚未准备(ms.pq_owner 未跑)", x.target)
+	}
+	ms := x.r.msSpecOf(x.target)
+	if ms != nil && !ms.Faucet {
+		return x.skip("计划未开启多签领水")
+	}
+	minBal := x.params.Uint("minBalance", 2) * seedMil
+	if bal, err := x.r.mc.BalanceOf(acct.ADR); err == nil && bal >= minBal {
+		return x.skip(fmt.Sprintf("余额充足 %d", bal))
+	}
+	step, err := flowEnsureFaucet(x.r.mc, *acct.ADR, acct.SK, acct.PUB)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("faucet %s: %w", x.target, err)}
+	}
+	if step.Skipped {
+		return x.skip(step.Detail)
+	}
+	return x.txOk(step.TxHash, "多签账户领水 → "+step.BalanceAfter, nil)
+}
+
+// actMsDid 多签账户建 DID。必须在 ms.create 之前(顺序由目录 requires 保证)。
+func actMsDid(x *seedActCtx) seedStepOutcome {
+	acct := x.acct
+	if acct == nil {
+		return x.failf("多签账户 %q 尚未准备(ms.pq_owner 未跑)", x.target)
+	}
+	ms := x.r.msSpecOf(x.target)
+	if ms != nil && !ms.DID {
+		return x.skip("计划未开启多签 DID")
+	}
+	suffix := acct.AliasSuffix
+	opts := &vcFlowDidOptions{
+		Alias: acct.Alias, Suffix: &suffix,
+		AliasOptional: x.params.Bool("aliasOptional", true),
+	}
+	step, err := vcFlowEnsureDID(x.r.mc, *acct.ADR, acct.SK, acct.PUB, "Personal", opts)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("did %s: %w", x.target, err)}
+	}
+	if strings.Contains(step.Detail, "alias occupied") {
+		return x.skip("别名已被占用,DID 本体已建成")
+	}
+	if step.Skipped {
+		return x.skip(seedOr(step.Detail, "DID 已存在"))
+	}
+	return x.txOk(step.TxHash, "多签 DID 已创建", nil)
+}
+
+// actMsCreate 注册多签。先读 ListSigners 判幂等,再建 PQ 签者并提交。
+func actMsCreate(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	acct := r.acct(x.target)
+	if acct == nil {
+		return x.failf("多签账户 %q 尚未准备(ms.pq_owner 未跑)", x.target)
+	}
+	ms := r.msSpecOf(x.target)
+	if ms == nil {
+		return x.failf("多签 %q 不在计划中", x.target)
+	}
+	/* 参数可覆盖计划的 signers/threshold */
+	signers := int(x.params.Int("signers", int64(len(ms.SignerNames))))
+	if signers < 2 {
+		signers = 2
+	}
+	threshold := int(x.params.Int("threshold", int64(ms.Threshold)))
+	if threshold < 1 {
+		threshold = 1
+	}
+	if threshold > signers {
+		threshold = signers
+	}
+
+	// 幂等预读:签名者条数与期望一致视为已注册
+	if v, err := flowCallView(r.mc, "account", "ListSigners", provider.Args{"owner": acct.Address}); err == nil {
+		if seedMultisigSignersReady(signers, seedMultisigViewSigners(v)) {
+			return x.skip(fmt.Sprintf("已注册多签(%d 签者)", signers))
+		}
+	}
+
+	pqKeys, err := seedEnsurePqSigners(r.state, x.target, signers)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("pq signers %s: %w", x.target, err)}
+	}
+	pubs, err := seedPqSignerPublicKeys(pqKeys)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("pq signers %s: %w", x.target, err)}
+	}
+	list := make([]any, len(pubs))
+	for i := range pubs {
+		list[i] = &pubs[i]
+	}
+	weights := seedMultisigWeights(len(pubs))
+	if custom := x.params.IntList("weightsCustom", nil); len(custom) == len(pubs) {
+		for i, w := range custom {
+			if w >= 1 && w <= 255 {
+				weights[i] = uint8(w)
+			}
+		}
+	}
+	txHash, err := seedSendSingle(r.mc, "account", "CreateMultisig", provider.Args{
+		"owner": acct.Address, "signers": list, "weights": weights, "threshold": threshold,
+	}, acct)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("create multisig %s: %w", x.target, err)}
+	}
+	names := make([]string, 0, len(pqKeys))
+	for _, k := range pqKeys {
+		names = append(names, k.Name)
+	}
+	return x.txOk(txHash, fmt.Sprintf("多签注册 %d-of-%d", threshold, signers), map[string]any{
+		"address": acct.Address, "threshold": threshold, "signers": names,
+	})
+}
+
+// ---------- tokens ----------
+
+// actTokCreate 创建代币(资源账户签指令,admin 付 gas)。
+func actTokCreate(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	spec := r.tokenSpecOf(x.target)
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if spec == nil || tok == nil {
+		return x.failf("代币 %q 不在计划中", x.target)
+	}
+	metadata := map[string]any{
+		"name": spec.Name, "symbol": spec.Symbol,
+		"decimals": uint32(spec.Decimals), "icon": spec.IconURL, "uri": spec.URI,
+	}
+	txHash, err := seedSendDual(r.mc, seedTokenApp, "Create", provider.Args{
+		"token": tok.Address, "owner": admin.Address, "metadata": metadata,
+	}, tok, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("create %s: %w", spec.Symbol, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("%ddp 已创建", spec.Decimals), map[string]any{
+		"symbol": spec.Symbol, "name": spec.Name, "address": tok.Address,
+		"decimals": spec.Decimals,
+	})
+}
+
+// actTokMint 铸造分发。按计划持有矩阵预读余额,只补差额(对账式幂等);
+// mode 覆盖为 equal/total 时按参数重算目标额度。
+func actTokMint(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	spec := r.tokenSpecOf(x.target)
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if spec == nil || tok == nil {
+		return x.failf("代币 %q 不在计划中", x.target)
+	}
+	want := map[string]uint64{}
+	nameOf := map[string]string{}
+	mode := x.params.Str("mode", "matrix")
+	switch mode {
+	case "equal":
+		per := x.params.Uint("amountPerHolder", 0)
+		if per == 0 {
+			return x.skip("mode=equal 但未给 amountPerHolder")
+		}
+		for name := range spec.MintAmounts {
+			a := r.acct(name)
+			if a == nil {
+				continue
+			}
+			want[a.Address] = per
+			nameOf[a.Address] = name
+		}
+	case "total":
+		raw := x.params.Uint("totalSupply", 0)
+		n := uint64(len(spec.MintAmounts))
+		if raw == 0 || n == 0 {
+			return x.skip("mode=total 但未给 totalSupply 或没有持有人")
+		}
+		per := raw / n
+		if per == 0 {
+			return x.skip("总量不足以人均 1")
+		}
+		for name := range spec.MintAmounts {
+			a := r.acct(name)
+			if a == nil {
+				continue
+			}
+			want[a.Address] = per
+			nameOf[a.Address] = name
+		}
+	default:
+		for name, amount := range spec.MintAmounts {
+			a := r.acct(name)
+			if a == nil {
+				continue
+			}
+			want[a.Address] = amount
+			nameOf[a.Address] = name
+		}
+	}
+	if len(want) == 0 {
+		return x.skip("无持有目标")
+	}
+
+	have := map[string]uint64{}
+	for addr := range want {
+		bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+			provider.Args{"token": tok.Address, "account": addr})
+		if err != nil {
+			return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", spec.Symbol, err)}
+		}
+		have[addr] = bal
+	}
+	addrs, amounts := seedMintDiffs(want, have)
+	if len(addrs) == 0 {
+		return x.skip("余额均已到位")
+	}
+	retryMax := int(x.params.Int("retryMax", 3))
+	retryWait := x.params.Int("retryWaitSec", 5)
+	var lastErr error
+	for attempt := 0; attempt <= retryMax; attempt++ {
+		if attempt > 0 {
+			seedSleepSeconds(retryWait)
+		}
+		if _, lastErr = seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
+			"token": tok.Address, "to": addrs, "amount": amounts,
+		}, admin); lastErr == nil {
+			minted := map[string]any{}
+			for i, a := range addrs {
+				n := nameOf[a]
+				if n == "" {
+					n = shortAddr(a)
+				}
+				minted[n] = amounts[i]
+			}
+			return x.txOk("", fmt.Sprintf("补铸 %d 人(合计 %d)", len(addrs), sumU64(amounts)),
+				map[string]any{"symbol": spec.Symbol, "holders": minted,
+					"amount": sumU64(amounts), "attempts": attempt + 1})
+		}
+		// 只对瞬态背压重试,其余立即抛出交给执行器分级
+		if seedClassifyErr(lastErr.Error()) != seedErrTransient {
+			break
+		}
+		x.r.logf("    ↻ MintBatch 瞬态失败(%d/%d): %v", attempt+1, retryMax, truncateErr(lastErr))
+	}
+	return seedStepOutcome{Err: fmt.Errorf("mint %s: %w", spec.Symbol, lastErr)}
+}
+
+// actTokFreezeDemo 冻结演示:持有量的 ratioPercent% 冻结,已冻结则跳过。
+func actTokFreezeDemo(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	spec := r.tokenSpecOf(x.target)
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if spec == nil || tok == nil {
+		return x.failf("代币 %q 不在计划中", x.target)
+	}
+	holderName := x.params.Str("holder", spec.FreezeDemoUser)
+	if holderName == "" {
+		return x.skip("未指定冻结演示持币人")
+	}
+	holder := r.acct(holderName)
+	if holder == nil {
+		return x.failf("持币人 %q 不在计划中", holderName)
+	}
+	bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+		provider.Args{"token": tok.Address, "account": holder.Address})
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", spec.Symbol, err)}
+	}
+	frozen, err := seedViewU64(r.mc, seedTokenApp, "FrozenOf",
+		provider.Args{"token": tok.Address, "account": holder.Address})
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("frozen %s: %w", spec.Symbol, err)}
+	}
+	if frozen > 0 {
+		return x.skip(fmt.Sprintf("已冻结 %d", frozen))
+	}
+	pct := x.params.Int("ratioPercent", 33)
+	amt := bal
+	if pct > 0 && pct <= 100 {
+		amt = bal * uint64(pct) / 100
+	}
+	minBal := x.params.Uint("minBalance", 3)
+	if amt == 0 || bal < minBal {
+		return x.skip(fmt.Sprintf("持有量 %d 不足,跳过冻结演示", bal))
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "Freeze", provider.Args{
+		"token": tok.Address, "holder": holder.Address, "amount": amt,
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("freeze %s: %w", spec.Symbol, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("冻结 %s %d", holderName, amt),
+		map[string]any{"symbol": spec.Symbol, "amount": amt, "holder": holderName})
+}
+
+// ---------- sft ----------
+
+// actSftCreate 创建 SFT 集合。先读 SftOwnerOf 判已存在,基线不一致时重建。
+func actSftCreate(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	spec := r.sftSpecOf(x.target)
+	res := r.acct(x.target)
+	admin := r.acct("admin")
+	if spec == nil || res == nil {
+		return x.failf("SFT %q 不在计划中", x.target)
+	}
+	attr := fmt.Sprintf("collection=%s", spec.Key)
+	meta := &sftFlowMetadata{
+		Name: spec.Name, Symbol: spec.Symbol,
+		CoverUrl: spec.CoverURL, Metadata: spec.MetadataURL, Attribute: &attr,
+	}
+	existing := false
+	if v, err := flowCallView(r.mc, sftFlowIdentityApp, "SftOwnerOf",
+		provider.Args{"sft": res.Address}); err == nil && flowViewOK(v) {
+		existing = true
+	}
+	if existing {
+		return x.skip("链上已存在,复用")
+	}
+	if _, err := sftFlowCreateSft(r.mc, *res.ADR, res.SK, res.PUB,
+		meta, spec.RoyaltyBps, *admin.ADR, admin.SK, admin.PUB); err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("create sft %s: %w", spec.Key, err)}
+	}
+	return x.ok("SFT 集合已创建", map[string]any{
+		"key": spec.Key, "address": res.Address, "sftSymbol": spec.Symbol,
+		"royaltyBps": spec.RoyaltyBps,
+	})
+}
+
+// actSftSlot 建槽位并逐笔分发。target 形如 "<sftKey>|<scenarioKey>"。
+func actSftSlot(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	spec := r.sftSpecOf(sftKey)
+	sc := r.scenarioOf(sftKey, scenKey)
+	admin := r.acct("admin")
+	res := r.acct(sftKey)
+	if spec == nil || sc == nil || res == nil {
+		return x.failf("SFT 场景 %q 不在计划中", x.target)
+	}
+	isTransferable := sc.Transferable
+	slotRes, err := sftFlowEnsureSlot(r.mc, &sftFlowSlotOptions{
+		SlotId:         0,
+		Metadata:       seedOverrideFromMap(sc.SlotMeta),
+		IsTransferable: &isTransferable,
+	}, parseSeedAddr(res.Address), *admin.ADR, admin.SK, admin.PUB)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("slot %s/%s: %w", sftKey, scenKey, err)}
+	}
+	slotId := uint64(0)
+	if slotRes != nil {
+		slotId = slotRes.SlotId
+	}
+	tokenIds := []uint64{}
+	for _, d := range sc.Dists {
+		to := r.acct(d.To)
+		if to == nil {
+			return x.failf("分发对象 %q 不在计划中", d.To)
+		}
+		mint, merr := sftFlowMintOne(r.mc, parseSeedAddr(res.Address), slotId,
+			sftFlowDistribution{To: to.Address, Amount: d.Amount,
+				Metadata: seedOverrideFromMap(d.Override)},
+			*admin.ADR, admin.SK, admin.PUB)
+		if merr != nil {
+			return seedStepOutcome{Err: fmt.Errorf("dist slot %d → %s: %w", slotId, d.To, merr)}
+		}
+		tokenIds = append(tokenIds, mint.TokenId)
+	}
+	ids := make([]any, 0, len(tokenIds))
+	for _, id := range tokenIds {
+		ids = append(ids, id)
+	}
+	return x.ok(fmt.Sprintf("slot %d transferable=%v tokens=%v", slotId, sc.Transferable, tokenIds),
+		map[string]any{"key": sftKey, "scenario": scenKey, "slotId": slotId,
+			"tokenIds": ids, "transferable": sc.Transferable})
+}
+
+// actSftPostBurn 烧卡。默认取该场景最后一个 tokenId(负数下标),与原实现一致。
+func actSftPostBurn(x *seedActCtx) seedStepOutcome {
+	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	ids := x.r.sftTokenIds(sftKey, scenKey)
+	if len(ids) == 0 {
+		return x.skip("该场景无 tokenId,跳过烧卡")
+	}
+	tid := seedPickTokenId(ids, int(x.params.Int("tokenIndex", -1)))
+	holder, op := x.r.sftOpAccount(sftKey, scenKey, "burn")
+	if holder == nil {
+		return x.failf("烧卡持有人不在计划中")
+	}
+	amount := x.params.Uint("amount", 1)
+	addr := x.r.acct(sftKey).Address
+	txHash, err := seedSendSingle(x.r.mc, sftFlowIdentityApp, "Burn", provider.Args{
+		"owner": holder.Address, "sft": addr, "token_id": tid, "amount": amount,
+	}, holder)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("burn token %d: %w", tid, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("burn token %d by %s", tid, holder.Name),
+		map[string]any{"key": sftKey, "tokenId": tid, "by": holder.Name, "op": seedOr(op, "burn")})
+}
+
+// actSftPostTransfer 转移:持有人是分发对象(不是 admin);已完成则凭接收方持有作旁证跳过。
+func actSftPostTransfer(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	ids := r.sftTokenIds(sftKey, scenKey)
+	if len(ids) == 0 {
+		return x.skip("该场景无 tokenId,跳过转移")
+	}
+	holders, op := r.sftOpAccount(sftKey, scenKey, "transfer")
+	if holders == nil {
+		return x.failf("转移持有人不在计划中")
+	}
+	sftAddr := r.acct(sftKey).Address
+	holder := holders
+	toName := x.params.Str("to", op)
+	if toName == "" {
+		return x.skip("未指定接收人")
+	}
+	to := r.acct(toName)
+	if to == nil {
+		return x.failf("接收人 %q 不在计划中", toName)
+	}
+	tid := seedPickTokenId(ids, int(x.params.Int("tokenIndex", 0)))
+	amount := x.params.Uint("amount", 1)
+
+	// 幂等:持有人份额 0 且接收方已持有 → 上次已转成功
+	if bal, err := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
+		"sft": sftAddr, "token_id": tid, "owner": holder.Address,
+	}); err == nil && bal == 0 {
+		if toBal, terr := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
+			"sft": sftAddr, "token_id": tid, "owner": to.Address,
+		}); terr == nil && toBal > 0 {
+			return x.skip(fmt.Sprintf("已完成(%s 份额 0、%s 持有)", holder.Name, toName))
+		}
+	}
+	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Transfer", provider.Args{
+		"owner": holder.Address, "sft": sftAddr, "token_id": tid,
+		"to": to.Address, "amount": amount,
+	}, holder)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("transfer token %d: %w", tid, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("transfer token %d %s→%s ×%d", tid, holder.Name, toName, amount),
+		map[string]any{"key": sftKey, "tokenId": tid, "to": toName})
+}
+
+// actSftPostReject 断言:不可转移槽位的转移必须被链端拦截。
+func actSftPostReject(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	ids := r.sftTokenIds(sftKey, scenKey)
+	if len(ids) == 0 {
+		return x.skip("该场景无 tokenId,跳过拦截实测")
+	}
+	by, opTo := r.sftOpAccount(sftKey, scenKey, "reject_transfer")
+	if by == nil {
+		return x.failf("发起人不在计划中")
+	}
+	toName := x.params.Str("to", opTo)
+	to := r.acct(toName)
+	if to == nil {
+		return x.failf("接收人 %q 不在计划中", toName)
+	}
+	sftAddr := r.acct(sftKey).Address
+	_, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Transfer", provider.Args{
+		"owner": by.Address, "sft": sftAddr, "token_id": ids[0],
+		"to": to.Address, "amount": uint64(1),
+	}, by)
+	if err == nil {
+		if x.params.Bool("requireBlocked", true) {
+			return x.failf("[%s/%s] 不可转移槽位竟然转移成功——环境异常", sftKey, scenKey)
+		}
+		return x.ok("转移成功(requireBlocked=false,不视为异常)", nil)
+	}
+	// 被拦截即为断言通过;错误码交给执行器记录
+	return x.expected("已确认被链端拦截", map[string]any{
+		"key": sftKey, "scenario": scenKey, "blocked": true, "code": firstCode(err.Error()),
+	})
+}
+
+// actSftPostFreeze 冻结 token(admin 作 freezer)。
+func actSftPostFreeze(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	ids := r.sftTokenIds(sftKey, scenKey)
+	if len(ids) == 0 {
+		return x.skip("该场景无 tokenId,跳过冻结")
+	}
+	owner, op := r.sftOpAccount(sftKey, scenKey, "freeze")
+	if owner == nil {
+		return x.failf("持币人不在计划中")
+	}
+	admin := r.acct("admin")
+	tid := seedPickTokenId(ids, int(x.params.Int("tokenIndex", 0)))
+	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Freeze", provider.Args{
+		"freezer": admin.Address, "sft": r.acct(sftKey).Address,
+		"token_id": tid, "owner": owner.Address,
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("freeze token %d: %w", tid, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("freeze token %d (owner=%s)", tid, seedOr(op, owner.Name)),
+		map[string]any{"key": sftKey, "tokenId": tid})
+}
+
+// actSftPostMerge 合并两个 tokenId。
+func actSftPostMerge(x *seedActCtx) seedStepOutcome {
+	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	ids := x.r.sftTokenIds(sftKey, scenKey)
+	if len(ids) < 2 {
+		return x.skip(fmt.Sprintf("merge 需 ≥2 token,该场景仅 %d", len(ids)))
+	}
+	holder, _ := x.r.sftOpAccount(sftKey, scenKey, "merge")
+	if holder == nil {
+		return x.failf("合并持有人不在计划中")
+	}
+	from := seedPickTokenId(ids, int(x.params.Int("fromIndex", 0)))
+	to := seedPickTokenId(ids, int(x.params.Int("toIndex", 1)))
+	txHash, err := seedSendSingle(x.r.mc, sftFlowIdentityApp, "Merge", provider.Args{
+		"owner": holder.Address, "sft": x.r.acct(sftKey).Address,
+		"from_token_id": from, "to_token_id": to,
+	}, holder)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("merge %d→%d: %w", from, to, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("merge %d → %d", from, to),
+		map[string]any{"key": sftKey, "from": from, "to": to})
+}
+
+// seedSplitSceneTarget 解析 "<sftKey>|<scenarioKey>" 形式的场景级目标。
+func seedSplitSceneTarget(target string) (string, string) {
+	if i := strings.Index(target, "|"); i >= 0 {
+		return target[:i], target[i+1:]
+	}
+	return target, ""
+}
+
+// sftTokenIds 从槽位步骤产物里取该场景的 tokenId 列表。
+func (r *seedRunner) sftTokenIds(sftKey, scenKey string) []uint64 {
+	m := r.stepData("sft.slot", sftKey+"|"+scenKey)
+	if m == nil {
+		return nil
+	}
+	raw, _ := m["tokenIds"].([]any)
+	// 同一进程内存里的写法也可能是 []any（JSON 往返后一定是 []any）
+	out := make([]uint64, 0, len(raw))
+	for _, v := range raw {
+		if n, ok := seedCoerceInt(v); ok {
+			out = append(out, uint64(n))
+		}
+	}
+	return out
+}
+
+// sftOpAccount 在场景的 postOps 里找指定类型的第一条,返回执行账户与配套名(接收人/持有者)。
+func (r *seedRunner) sftOpAccount(sftKey, scenKey, opKind string) (*SeedPlanAccount, string) {
+	sc := r.scenarioOf(sftKey, scenKey)
+	if sc == nil {
+		return nil, ""
+	}
+	for _, op := range sc.PostOps {
+		if op.Op != opKind {
+			continue
+		}
+		by := r.acct(op.By)
+		if by == nil {
+			continue
+		}
+		return by, op.To
+	}
+	// 计划里没有该类型 → 回退到第一个分发对象(它就是持有人)
+	if len(sc.Dists) > 0 {
+		return r.acct(sc.Dists[0].To), ""
+	}
+	return nil, ""
+}
+
+// firstCode 取错误文案里的第一个链端码(无则 0)。
+func firstCode(msg string) int {
+	if codes := seedCodesIn(msg); len(codes) > 0 {
+		return codes[0]
+	}
+	return 0
+}
+
+// seedNowMillis 当前毫秒时间戳(抽出便于测试替换)。
+func seedNowMillis() int64 { return time.Now().UnixMilli() }
+
+// seedSleepSeconds 秒级等待(0 或负值立即返回)。
+func seedSleepSeconds(sec int64) {
+	if sec > 0 {
+		time.Sleep(time.Duration(sec) * time.Second)
+	}
+}
+
+// ---------- vesting ----------
+
+// actVestMintEscrow 托管出资补铸:admin 持币不足 Σ total 时补铸差额。
+func actVestMintEscrow(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	v := r.vestSpecOf(x.target)
+	admin := r.acct("admin")
+	if v == nil {
+		return x.failf("分配计划 %q 不在计划中", x.target)
+	}
+	tok := r.acct(v.Symbol)
+	if tok == nil {
+		return x.failf("代币 %q 不在计划中", v.Symbol)
+	}
+	need := uint64(0)
+	for _, rr := range v.Recipients {
+		need += rr.Total
+	}
+	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+		provider.Args{"token": tok.Address, "account": admin.Address})
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", v.Symbol, err)}
+	}
+	if have >= need {
+		return x.skip(fmt.Sprintf("admin 持币 %d 已足额(需 %d)", have, need))
+	}
+	if !x.params.Bool("topUpAdmin", true) {
+		return x.skip(fmt.Sprintf("admin 持币 %d < 需 %d,补铸已关闭", have, need))
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "Mint", provider.Args{
+		"token": tok.Address, "to": admin.Address, "amount": need - have,
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("mint %s for vesting: %w", v.Symbol, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("补铸 admin %d", need-have),
+		map[string]any{"symbol": v.Symbol, "amount": need - have})
+}
+
+// actVestCreate 创建分配计划(start = now + 延迟;同 token 第二笔恒 539 由执行器按幂等分流)。
+func actVestCreate(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	v := r.vestSpecOf(x.target)
+	admin := r.acct("admin")
+	if v == nil {
+		return x.failf("分配计划 %q 不在计划中", x.target)
+	}
+	tok := r.acct(v.Symbol)
+	if tok == nil {
+		return x.failf("代币 %q 不在计划中", v.Symbol)
+	}
+	addrOf := func(name string) string {
+		if a := r.acct(name); a != nil {
+			return a.Address
+		}
+		return ""
+	}
+	recs, _ := seedVestingRecipientsArgs(*v, addrOf)
+	startAt := uint64(seedNowMillis()) + v.StartDelaySeconds*1000
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "CreateVesting", provider.Args{
+		"creator": admin.Address, "token": tok.Address,
+		"start_at_ms": startAt, "recipients": recs,
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("create vesting %s: %w", v.Key, err)}
+	}
+	vid := ""
+	if res, evErr := r.mc.EventsByTxHash(txHash, nil); evErr == nil && res != nil &&
+		res.BodyEventsByTxHash != nil {
+		vid = seedVestingIdFromEventEntries(res.BodyEventsByTxHash.Events)
+	}
+	return x.txOk(txHash, fmt.Sprintf("%s × %d 人 vid=%s start=now+%ds",
+		v.Symbol, len(v.Recipients), shortAddr(vid), v.StartDelaySeconds), map[string]any{
+		"key": v.Key, "symbol": v.Symbol, "token": tok.Address,
+		"vid": vid, "recipients": len(v.Recipients),
+	})
+}
+
+// actVestClaim 领取释放。target 形如 "<vestingKey>|<recipientName>"。
+func actVestClaim(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	key, who := seedSplitSceneTarget(x.target)
+	v := r.vestSpecOf(key)
+	if v == nil {
+		return x.failf("分配计划 %q 不在计划中", key)
+	}
+	if !v.Claim {
+		return x.skip("计划未开启领取")
+	}
+	holder := r.acct(who)
+	if holder == nil {
+		return x.failf("领取人 %q 不在计划中", who)
+	}
+	vid := r.stepStr("vest.create", key, "vid")
+	if vid == "" {
+		return x.skip("vesting_id 未知(创建被 539 容忍且无落盘 vid)")
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "ClaimVesting", provider.Args{
+		"claimant": holder.Address, "vesting_id": vid,
+	}, holder)
+	if err != nil {
+		if seedHasCode(err.Error(), 541) && x.params.Bool("tolerateNoClaimable", true) {
+			return seedStepOutcome{Status: seedStepDeferred,
+				Err: fmt.Errorf("无可领(cliff 未到): %w", err)}
+		}
+		return seedStepOutcome{Err: fmt.Errorf("claim vesting %s by %s: %w", key, who, err)}
+	}
+	return x.txOk(txHash, "领取成功", map[string]any{"key": key, "vid": vid})
+}
+
+// ---------- vc ----------
+
+// actVcIssue 签发凭证(七步幂等链路,与 /api/tool/vc-issue 共用实现)。
+func actVcIssue(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	vi := r.vcIssuerOf(x.target)
+	if vi == nil {
+		return x.skip("该用户不在任何 issuer 的签发名单")
+	}
+	issuer := r.acct(vi.IssuerName)
+	user := r.acct(x.target)
+	if issuer == nil || user == nil {
+		return x.failf("签发方/持证方不在计划中")
+	}
+	prefix := x.params.Str("schemaPrefix", vi.SchemaPrefix)
+	count := int(x.params.Int("schemaCount", int64(vi.SchemaCount)))
+	if count < 1 {
+		count = 1
+	}
+	items, err := IssueVcToAccount(r.mc, issuer, user, prefix, count, r.logf)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("vc %s→%s: %w", vi.IssuerName, x.target, err)}
+	}
+	invalid := []string{}
+	for _, it := range items {
+		if !it.Valid {
+			invalid = append(invalid, it.Schema)
+		}
+	}
+	return x.ok(fmt.Sprintf("%d 张凭证(非有效 %v)", len(items), invalid), map[string]any{
+		"issuer": vi.IssuerName, "schema": vi.Schema,
+		"count": len(items), "invalid": invalid,
+	})
+}
+
+// actVcFreeze 冻结凭证。target 形如 "<issuer>|<user>"。
+func actVcFreeze(x *seedActCtx) seedStepOutcome {
+	return actVcLifecycle(x, "freeze")
+}
+
+// actVcRevoke 撤销凭证。target 形如 "<issuer>|<user>"。
+func actVcRevoke(x *seedActCtx) seedStepOutcome {
+	return actVcLifecycle(x, "revoke")
+}
+
+// actVcLifecycle 冻结/撤销共用实现(参数可覆盖计划里 vcLifecycle 的配置)。
+func actVcLifecycle(x *seedActCtx, kind string) seedStepOutcome {
+	r := x.r
+	if x.target == "" {
+		return x.skip("计划无生命周期记录")
+	}
+	issuerName, userName := seedSplitSceneTarget(x.target)
+	user := x.params.Str("user", userName)
+	issuer := r.acct(issuerName)
+	subject := r.acct(user)
+	if issuer == nil || subject == nil {
+		return x.failf("issuer/subject 不在计划中")
+	}
+	vi := r.vcIssuerOf(user)
+	if vi == nil {
+		return x.skip("该用户不在任何 issuer 的签发名单")
+	}
+	schema := x.params.Str("schema", vi.Schema)
+	switch kind {
+	case "freeze":
+		v, err := flowCallView(r.mc, vcFlowIdentityApp, "CredentialId", provider.Args{
+			"issuer": issuer.Address, "credential_schema": schema,
+		})
+		if err != nil {
+			return seedStepOutcome{Err: err}
+		}
+		if f, ok := v.(*api.ApiFailure); ok {
+			return seedStepOutcome{Err: fmt.Errorf("credential id: %s", f.Message)}
+		}
+		credID, _ := v.(string)
+		txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "FreezeVcAttestation", provider.Args{
+			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID,
+		}, issuer)
+		if err != nil {
+			return seedStepOutcome{Err: fmt.Errorf("freeze vc %s→%s: %w", issuerName, user, err)}
+		}
+		return x.txOk(txHash, "凭证已冻结", map[string]any{
+			"issuer": issuerName, "schema": schema, "credentialId": credID,
+		})
+	case "revoke":
+		txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RevokeVcAttestation", provider.Args{
+			"issuer": issuer.Address, "subject": subject.Address, "credential_schema": schema,
+		}, issuer)
+		if err != nil {
+			return seedStepOutcome{Err: fmt.Errorf("revoke vc %s→%s: %w", issuerName, user, err)}
+		}
+		return x.txOk(txHash, "凭证已撤销", map[string]any{
+			"issuer": issuerName, "schema": schema,
+		})
+	}
+	return x.failf("未知生命周期操作 %q", kind)
+}
+
+// ---------- compliance ----------
+
+// actCmpCredentialID 取合规凭证 ID(后续动作据此挂证)。
+func actCmpCredentialID(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	if c == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	issuerName := x.params.Str("issuer", c.IssuerName)
+	schema := x.params.Str("schema", c.Schema)
+	issuer := r.acct(issuerName)
+	if issuer == nil {
+		return x.failf("签发方 %q 不在计划中", issuerName)
+	}
+	v, err := flowCallView(r.mc, vcFlowIdentityApp, "CredentialId", provider.Args{
+		"issuer": issuer.Address, "credential_schema": schema,
+	})
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("credential id: %w", err)}
+	}
+	if f, ok := v.(*api.ApiFailure); ok {
+		return seedStepOutcome{Err: fmt.Errorf("credential id: %s", f.Message)}
+	}
+	credID, ok := v.(string)
+	if !ok {
+		return x.failf("credential id: 意外返回类型 %T", v)
+	}
+	return x.ok("凭证 ID = "+shortAddr(credID), map[string]any{
+		"symbol": c.Symbol, "credentialId": credID, "issuer": issuerName, "schema": schema,
+	})
+}
+
+// actCmpCreateToken 创建合规代币(挂证创建)。
+func actCmpCreateToken(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	if c == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if tok == nil {
+		return x.failf("合规代币账户 %q 不在计划中", x.target)
+	}
+	credID := r.stepStr("cmp.credential_id", x.target, "credentialId")
+	if credID == "" {
+		return x.failf("凭证 ID 未知(cmp.credential_id 未完成)")
+	}
+	metadata := map[string]any{
+		"name": c.Name, "symbol": c.Symbol,
+		"decimals": uint32(c.Decimals), "icon": c.IconURL, "uri": c.URI,
+	}
+	txHash, err := seedSendDual(r.mc, seedTokenApp, "CreateWithCompliance", provider.Args{
+		"token": tok.Address, "owner": admin.Address,
+		"metadata": metadata, "credential_id": credID,
+	}, tok, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("create %s: %w", c.Symbol, err)}
+	}
+	return x.txOk(txHash, "合规代币已创建(挂证 "+shortAddr(credID)+")", map[string]any{
+		"symbol": c.Symbol, "name": c.Name, "address": tok.Address, "decimals": c.Decimals,
+	})
+}
+
+// actCmpSetMode 设置合规模式。
+func actCmpSetMode(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if c == nil || tok == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	mode := x.params.Str("mode", c.Mode)
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "SetComplianceMode", provider.Args{
+		"token": tok.Address, "mode": mode,
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("set mode %s: %w", mode, err)}
+	}
+	return x.txOk(txHash, "模式 = "+mode, map[string]any{"symbol": c.Symbol, "mode": mode})
+}
+
+// actCmpAddRequirement 添加凭证要求。
+func actCmpAddRequirement(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if c == nil || tok == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	ids := x.params.StrList("credentialIds", nil)
+	if len(ids) == 0 {
+		if id := r.stepStr("cmp.credential_id", x.target, "credentialId"); id != "" {
+			ids = []string{id}
+		}
+	}
+	if len(ids) == 0 {
+		return x.failf("凭证 ID 未知(cmp.credential_id 未完成)")
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "AddComplianceRequirement", provider.Args{
+		"token": tok.Address, "credential_ids": ids,
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("add requirement: %w", err)}
+	}
+	return x.txOk(txHash, "凭证要求已添加", map[string]any{
+		"symbol": c.Symbol, "credentialIds": ids,
+	})
+}
+
+// actCmpMintToMinter 铸给合规 minter(按余额对账只补差额)。
+func actCmpMintToMinter(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	tok := r.acct(x.target)
+	admin := r.acct("admin")
+	if c == nil || tok == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	amount := x.params.Uint("amountHuman", 1000) * pow10u64(uint64(c.Decimals))
+	holderName := c.MinterUser
+	holder := r.acct(holderName)
+	if holder == nil {
+		return x.failf("minter %q 不在计划中", holderName)
+	}
+	bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+		provider.Args{"token": tok.Address, "account": holder.Address})
+	if err != nil {
+		return seedStepOutcome{Err: err}
+	}
+	if bal >= amount {
+		return x.skip(fmt.Sprintf("minter 余额 %d 已充足", bal))
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
+		"token": tok.Address, "to": []string{holder.Address}, "amount": []uint64{amount},
+	}, admin)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("compliance mint: %w", err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("铸给 %s %d", holderName, amount), map[string]any{
+		"symbol": c.Symbol, "amount": amount, "target": holderName,
+	})
+}
+
+// actCmpAcceptTransfer 持证用户收款(断言:必须成功)。
+func actCmpAcceptTransfer(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	tok := r.acct(x.target)
+	if c == nil || tok == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	receiverName := x.params.Str("receiver", c.CertifiedReceiver)
+	receiver := r.acct(receiverName)
+	minter := r.acct(c.MinterUser)
+	if receiver == nil || minter == nil {
+		return x.failf("minter/持证收款人不在计划中")
+	}
+	bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+		provider.Args{"token": tok.Address, "account": receiver.Address})
+	if err != nil {
+		return seedStepOutcome{Err: err}
+	}
+	if bal > 0 {
+		return x.skip(fmt.Sprintf("接收方已有余额 %d", bal))
+	}
+	amount := x.params.Uint("amountHuman", 100) * pow10u64(uint64(c.Decimals))
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+		"from": minter.Address, "token": tok.Address,
+		"to": receiver.Address, "amount": amount,
+	}, minter)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("持证用户转账失败(应当成功!): %w", err)}
+	}
+	return x.txOk(txHash, "持证收款成功", map[string]any{
+		"symbol": c.Symbol, "amount": amount, "to": receiverName,
+	})
+}
+
+// actCmpRejectUncertified 断言:无证用户必须被合规拦截。
+// victim 已持证时自动换一个真正无证的用户;全员持证则跳过(记录而非失败)。
+func actCmpRejectUncertified(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	tok := r.acct(x.target)
+	if c == nil || tok == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	issuer := r.acct(c.IssuerName)
+	minter := r.acct(c.MinterUser)
+	if issuer == nil || minter == nil {
+		return x.failf("issuer/minter 不在计划中")
+	}
+	victimName := c.UncertifiedVictim
+	hasVc, herr := seedHasValidVc(r.mc, r.acct(victimName).Address, issuer.Address, c.Schema)
+	if herr == nil && hasVc {
+		if !x.params.Bool("autoSwapVictim", true) {
+			return x.failf("victim %s 已持证,autoSwapVictim=false", victimName)
+		}
+		alt := ""
+		for _, u := range r.plan.Users {
+			uh, e := seedHasValidVc(r.mc, r.acct(u.Name).Address, issuer.Address, c.Schema)
+			if e == nil && !uh {
+				alt = u.Name
+				break
+			}
+		}
+		if alt == "" {
+			return x.skip("全员持证,无法实测无证拦截")
+		}
+		// 换人重测
+		victimName = alt
+	}
+	victim := r.acct(victimName)
+	amount := x.params.Uint("amount", 10)
+	_, err := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+		"from": minter.Address, "token": tok.Address,
+		"to": victim.Address, "amount": amount,
+	}, minter)
+	if err == nil {
+		return x.failf("无证用户 %s 竟然收到合规代币——环境异常!", victimName)
+	}
+	expect := x.params.IntList("expectCodes", []int64{521, 522})
+	if !seedHasCode(err.Error(), seedCodesInt(expect)...) {
+		return seedStepOutcome{Err: fmt.Errorf("无证拦截错误码异常(期望 %v): %v", expect, truncateErr(err))}
+	}
+	return x.expected(fmt.Sprintf("无证用户 %s 被拦截", victimName), map[string]any{
+		"symbol": c.Symbol, "victim": victimName, "code": firstCode(err.Error()), "blocked": true,
+	})
+}
+
+func seedCodesInt(v []int64) []int {
+	out := make([]int, 0, len(v))
+	for _, n := range v {
+		out = append(out, int(n))
+	}
+	return out
+}
+
+// actCmpVerifyConfig 回读链上合规配置(只读,失败不阻断)。
+func actCmpVerifyConfig(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	c := r.cmpSpecOf(x.target)
+	tok := r.acct(x.target)
+	if c == nil || tok == nil {
+		return x.failf("合规代币 %q 不在计划中", x.target)
+	}
+	v, err := flowCallView(r.mc, seedTokenApp, "Compliance", provider.Args{"token": tok.Address})
+	if err != nil {
+		return x.skip("配置回读失败(不影响数据): " + truncateErr(err))
+	}
+	return x.ok(fmt.Sprintf("链上配置: %v", v), map[string]any{
+		"symbol": c.Symbol, "compliance": fmt.Sprint(v),
+	})
+}
+
+// ---------- txs ----------
+
+// actTxMilTransfer MIL 互转。target 形如 "<from>><to>"。
+func actTxMilTransfer(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	var tr *SeedMilTransfer
+	fromName, toName := seedSplitSceneTarget(strings.Replace(x.target, ">", "|", 1))
+	for i := range r.plan.Txs.MilTransfers {
+		t := &r.plan.Txs.MilTransfers[i]
+		if t.From == fromName && t.To == toName {
+			tr = t
+			break
+		}
+	}
+	if tr == nil {
+		return x.skip("该转账对不在计划中")
+	}
+	src, dst := r.acct(tr.From), r.acct(tr.To)
+	if src == nil || dst == nil {
+		return x.failf("转账双方不在计划中")
+	}
+	amount := x.params.Uint("amountMIL", 0)
+	if amount == 0 {
+		amount = tr.Amount
+	} else {
+		amount *= seedMil
+	}
+	bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+		provider.Args{"token": api.MILToken.ToBase58(), "account": src.Address})
+	if err == nil && bal < amount {
+		return x.skip(fmt.Sprintf("余额 %d < %d,跳过", bal, amount))
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+		"from": src.Address, "token": api.MILToken.ToBase58(),
+		"to": dst.Address, "amount": amount,
+	}, src)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("mil %s→%s: %w", tr.From, tr.To, err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("%d MIL", amount/seedMil),
+		map[string]any{"from": tr.From, "to": tr.To, "amount": amount})
+}
+
+// actTxBatchTransfer MIL 批量转账。
+func actTxBatchTransfer(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	from := x.params.Str("from", r.plan.Txs.BatchFrom)
+	src := r.acct(from)
+	if src == nil {
+		return x.failf("出资方 %q 不在计划中", from)
+	}
+	tos := []string{}
+	count := int(x.params.Int("toCount", 0))
+	if count > 0 {
+		for i := 0; i < count && i < len(r.plan.Users); i++ {
+			tos = append(tos, r.acct(r.plan.Users[i].Name).Address)
+		}
+	} else {
+		for _, n := range r.plan.Txs.BatchTo {
+			a := r.acct(n)
+			if a != nil {
+				tos = append(tos, a.Address)
+			}
+		}
+	}
+	if len(tos) == 0 {
+		return x.skip("无收款人")
+	}
+	amounts := r.plan.Txs.BatchAmounts
+	per := x.params.Uint("amountMIL", 0)
+	if per > 0 {
+		amounts = make([]uint64, len(tos))
+		for i := range amounts {
+			amounts[i] = per * seedMil
+		}
+	}
+	if len(amounts) != len(tos) {
+		amounts = make([]uint64, len(tos))
+		for i := range amounts {
+			amounts[i] = seedMil
+		}
+	}
+	txHash, err := seedSendSingle(r.mc, seedTokenApp, "TransferBatch", provider.Args{
+		"from": src.Address, "token": api.MILToken.ToBase58(),
+		"to": tos, "amount": amounts,
+	}, src)
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("batch: %w", err)}
+	}
+	return x.txOk(txHash, fmt.Sprintf("%s → %d 人", from, len(tos)),
+		map[string]any{"from": from, "count": len(tos), "amount": sumU64(amounts)})
+}
+
+// actTxExpectFail 断言:该笔交易必须失败且错误码符合预期。
+func actTxExpectFail(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	kind, idx := "", 0
+	if i := strings.LastIndex(x.target, ":"); i >= 0 {
+		kind = x.target[:i]
+		fmt.Sscanf(x.target[i+1:], "%d", &idx)
+	}
+	var f *SeedFailureSpec
+	for i := range r.plan.Txs.Failures {
+		cand := &r.plan.Txs.Failures[i]
+		// 用 kind 与序号匹配(计划里同 kind 可能多条)
+		if cand.Kind == kind {
+			if idx < 0 || idx >= len(r.plan.Txs.Failures) {
+				f = cand
+				break
+			}
+			if i == idx || f == nil {
+				f = cand
+			}
+			if i == idx {
+				break
+			}
+		}
+	}
+	if f == nil {
+		return x.skip("该预期失败用例不在计划中")
+	}
+	srcName := x.params.Str("by", f.By)
+	src := r.acct(srcName)
+	if src == nil {
+		return x.failf("发起方 %q 不在计划中", srcName)
+	}
+	amount := f.Amount
+	if a := x.params.Uint("amountMIL", 0); a > 0 {
+		amount = a * seedMil
+	}
+	expect := int(x.params.Int("expectCode", int64(f.ExpectCode)))
+	_, err := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+		"from": src.Address, "token": api.MILToken.ToBase58(),
+		"to": r.acct("admin").Address, "amount": amount,
+	}, src)
+	if err == nil {
+		return x.failf("预期失败交易(%s)竟然成功——环境异常!", f.Detail)
+	}
+	if !seedHasCode(err.Error(), expect) {
+		return seedStepOutcome{Err: fmt.Errorf("预期错误码 %d 不符: %v", expect, truncateErr(err))}
+	}
+	return x.expected(fmt.Sprintf("预期失败实测 ✓ %s", f.Detail), map[string]any{
+		"kind": f.Kind, "expect": expect,
+	})
+}

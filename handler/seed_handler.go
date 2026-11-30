@@ -49,13 +49,33 @@ func NewSeedJobHandler(nm *client.NetworkManager) *SeedJobHandler {
 }
 
 type seedStartRequest struct {
-	Preset     string          `json:"preset"`    // minimal|standard|full
-	Overrides  json.RawMessage `json:"overrides"` // 对 preset 的深合并覆盖
-	Config     *SeedConfig     `json:"config"`    // 完整配置直传(最高优先)
-	Scale      string          `json:"scale"`     // 兼容:full→full,small→minimal
-	Modules    []string        `json:"modules"`
-	SeedPhrase string          `json:"seedPhrase"`
-	Reset      bool            `json:"reset"`
+	Preset     string            `json:"preset"`    // minimal|standard|full
+	Overrides  json.RawMessage   `json:"overrides"` // 对 preset 的深合并覆盖
+	Config     *SeedConfig       `json:"config"`    // 完整配置直传(最高优先)
+	Scale      string            `json:"scale"`     // 兼容:full→full,small→minimal
+	Modules    []string          `json:"modules"`   // 兼容:按模块过滤动作
+	SeedPhrase string            `json:"seedPhrase"`
+	Reset      bool              `json:"reset"`
+
+	// 动作清单(2026-11-27):只覆盖个别动作的 enabled/params/targets,
+	// 未出现的动作沿用旧 config 转译结果。
+	Actions []SeedActionConfig `json:"actions,omitempty"`
+	Run     *SeedRunOptions    `json:"runOptions,omitempty"`
+}
+
+// seedBuildRunOptions 请求 → 执行旋钮(兼容旧 modules/reset 字段)。
+func seedBuildRunOptions(req seedStartRequest) SeedRunOptions {
+	opts := seedDefaultRunOptions()
+	if req.Run != nil {
+		opts = *req.Run
+	}
+	if len(opts.Modules) == 0 {
+		opts.Modules = req.Modules
+	}
+	if req.Reset {
+		opts.Reset = true
+	}
+	return opts
 }
 
 // seedResolveConfig 请求 → 生效 SeedConfig。
@@ -126,6 +146,11 @@ type seedJob struct {
 	// plan 启动时已构建,发布后只读:状态回显(config/summary/地址表)直接读,不再重建计划
 	plan *SeedPlan
 
+	// 动作清单与执行产物(2026-11-27)
+	actionPlan *seedActionPlan
+	report     *SeedReport
+	assets     *SeedAssets
+
 	mu   sync.Mutex
 	logs []string
 }
@@ -133,10 +158,49 @@ type seedJob struct {
 func (j *seedJob) addLog(format string, a ...any) {
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	j.addLogLocked(format, a...)
+}
+
+// addLogLocked 无锁版:调用方必须已持有 j.mu。收尾段需在同一个临界区里
+// 同时改 Status/Error 与补日志时用它——addLog 会二次取锁导致自死锁。
+func (j *seedJob) addLogLocked(format string, a ...any) {
 	j.logs = append(j.logs, time.Now().Format("15:04:05")+" "+fmt.Sprintf(format, a...))
 	if len(j.logs) > seedLogRingSize {
 		j.logs = j.logs[len(j.logs)-seedLogRingSize:]
 	}
+}
+
+// finish 收尾:写入报告/资产清单并落定状态与日志。
+// 全部在同一个临界区内完成,内部只用 addLogLocked(非 addLog)——addLog 会二次
+// 取 j.mu,在已持锁时永久自锁(2026-11-30 修复:此前任务收尾必死锁、status 卡死)。
+// hasReport 表示执行器产出过报告(用于区分「没跑」与「跑了但空」)。
+func (j *seedJob) finish(hasReport bool, report SeedReport, assets *SeedAssets, err error) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+
+	if hasReport {
+		j.report = &report
+	}
+	if assets != nil {
+		as := *assets
+		j.assets = &as
+	}
+	j.FinishedAt = time.Now().UnixMilli()
+
+	if err != nil {
+		j.addLogLocked("✗ 失败: %v", err)
+		j.Status = "failed"
+		j.Error = err.Error()
+		return
+	}
+	// 有失败条目但未中止 → completed_with_errors,前端据此区分「全绿」与「部分失败」
+	j.Status = "completed"
+	if j.report != nil && j.report.Status == seedRunCompletedErrors {
+		j.Status = seedRunCompletedErrors
+		j.addLogLocked("⚠ 播种完成,但有失败条目(见 report)")
+		return
+	}
+	j.addLogLocked("============ 播种完成 ============")
 }
 
 func (j *seedJob) logTail() []string {
@@ -163,6 +227,11 @@ type seedJobSnapshot struct {
 	Stages     map[string][]string `json:"stages,omitempty"` // 模块 → 已完成阶段
 	Logs       []string `json:"logs"`
 	Accounts   map[string]string `json:"accounts,omitempty"` // 完成后关键地址
+
+	// 动作目录执行视图(2026-11-27):动作清单 + 逐条结果 + 链上资产
+	Actions  []map[string]any `json:"actions,omitempty"`
+	Report   *SeedReport      `json:"report,omitempty"`
+	Assets   *SeedAssets      `json:"assets,omitempty"`
 }
 
 // Seed 启动播种任务(异步,立即返回 jobId)。
@@ -179,22 +248,25 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	if errs := ValidateSeedConfig(cfg); len(errs) > 0 {
+	// 动作清单归一(旧 config 转译 + 用户覆盖 + 自动补前置 + 参数校验)
+	opts := seedBuildRunOptions(req)
+	ap, adjustedCfg, actErrs := seedResolveActions(cfg, req.Actions, opts)
+	if len(actErrs) > 0 {
+		logParamError(c, "Seed", fmt.Errorf("%v", actErrs))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", actErrs))
+		return
+	}
+	if errs := ValidateSeedConfig(adjustedCfg); len(errs) > 0 {
 		logParamError(c, "Seed", fmt.Errorf("%v", errs))
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "配置校验失败", errs))
 		return
 	}
-	modules, err := seedNormalizeModules(req.Modules)
-	if err != nil {
-		logParamError(c, "Seed", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
-		return
-	}
-	plan, err := BuildSeedPlanV2(cfg)
+	plan, err := BuildSeedPlanV2(adjustedCfg)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
+	cfg = adjustedCfg
 
 	mc := middleware.ClientFrom(c)
 	if mc == nil {
@@ -215,10 +287,12 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		return
 	}
 	jobID := fmt.Sprintf("%d", time.Now().UnixNano())
+	modules := seedModulesOf(ap)
 	job := &seedJob{
 		ID: jobID, Scale: req.Scale, Modules: modules, SeedPhrase: cfg.SeedPhrase,
 		Status: "running", StartedAt: time.Now().UnixMilli(),
-		Preset: req.Preset, ConfigHash: plan.ConfigHash, plan: &plan,
+		Preset: req.Preset, ConfigHash: ap.ConfigHash, plan: &plan,
+		actionPlan: &ap,
 	}
 	h.jobs[jobID] = job
 	h.runningID = jobID
@@ -243,33 +317,23 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 			}
 		}()
 		r := &seedRunner{
-			mc:   mc,
-			plan: plan,
+			mc:    mc,
+			plan:  plan,
+			jobID: jobID,
 			state: func() *SeedState {
 				st := LoadSeedState(statePath)
-				if req.Reset {
+				if ap.RunOpts.Reset {
 					st.Reset()
 					_ = st.Save()
 				}
-				st.UsePrefix(plan.ConfigHash)
+				st.UsePrefix(ap.ConfigHash)
 				return st
 			}(),
 			logf: job.addLog,
 		}
-		if err := r.run(modules); err != nil {
-			job.addLog("✗ 失败: %v", err)
-			job.mu.Lock()
-			job.Status = "failed"
-			job.Error = err.Error()
-			job.FinishedAt = time.Now().UnixMilli()
-			job.mu.Unlock()
-		} else {
-			job.addLog("============ 播种完成 ============")
-			job.mu.Lock()
-			job.Status = "completed"
-			job.FinishedAt = time.Now().UnixMilli()
-			job.mu.Unlock()
-		}
+		err := r.runActions(ap)
+		// 报告与资产清单回显(即使失败也已落盘,状态里同步带出便于前端直读)
+		job.finish(r.rep != nil, r.report, r.assets, err)
 		h.jobsMu.Lock()
 		if h.runningID == jobID {
 			h.runningID = ""
@@ -280,7 +344,22 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	c.JSON(http.StatusAccepted, types.SuccessResponse(gin.H{
 		"jobId": jobID, "status": "running", "preset": req.Preset,
 		"scale": req.Scale, "modules": modules,
+		"actions": seedActionsSummary(ap.Actions), "configHash": ap.ConfigHash,
 	}, "seed started"))
+}
+
+// seedModulesOf 动作清单涉及的模块(去重,保持目录顺序)。
+func seedModulesOf(ap seedActionPlan) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	for _, a := range ap.Actions {
+		if seen[a.Spec.Module] {
+			continue
+		}
+		seen[a.Spec.Module] = true
+		out = append(out, a.Spec.Module)
+	}
+	return out
 }
 
 // SeedStatus 返回任务进度快照。
@@ -307,6 +386,18 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 		s := SeedPlanSummary(*job.plan)
 		snap.Summary = &s
 	}
+	if job.actionPlan != nil {
+		snap.Actions = seedActionsSummary(job.actionPlan.Actions)
+	}
+	if job.report != nil {
+		rep := *job.report
+		snap.Report = &rep
+	}
+	if job.assets != nil {
+		as := *job.assets
+		snap.Assets = &as
+	}
+	configHash := job.ConfigHash
 	job.mu.Unlock()
 	snap.Stages = map[string][]string{}
 	st := LoadSeedState(h.statePath)
@@ -315,11 +406,11 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 		// 无前缀键属 v1 遗留数据,归 configHash 为空的旧任务所有。
 		display := module
 		if i := strings.Index(module, ":"); i >= 0 {
-			if module[:i] != job.ConfigHash {
+			if module[:i] != configHash {
 				continue
 			}
 			display = module[i+1:]
-		} else if job.ConfigHash != "" {
+		} else if configHash != "" {
 			continue
 		}
 		names := make([]string, 0, len(stages))
@@ -373,13 +464,49 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 			"配置校验失败", errs))
 		return
 	}
-	plan, err := BuildSeedPlanV2(cfg)
+	// 动作清单归一(与 /tool/seed 同一套口径),预览同时下发生效动作,前端据此回显勾选态
+	ap, adjusted, actErrs := seedResolveActions(cfg, req.Actions, seedBuildRunOptions(req))
+	if len(actErrs) > 0 {
+		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", actErrs))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+			"动作清单校验失败", actErrs))
+		return
+	}
+	if errs := ValidateSeedConfig(adjusted); len(errs) > 0 {
+		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", errs))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+			"配置校验失败(动作参数回写后)", errs))
+		return
+	}
+	plan, err := BuildSeedPlanV2(adjusted)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"plan": plan, "summary": SeedPlanSummary(plan),
+		"config": adjusted, "configHash": ap.ConfigHash,
+		"actions": seedActionsSummary(ap.Actions),
+		"runOptions": ap.RunOpts,
+	}, "ok"))
+}
+
+// SeedActionsList 下发动作目录(GET /api/tool/seed/actions)。
+// 前端只需按 order 渲染有序列表 + 开关 + 通用参数表单,不为任何动作写专属 UI;
+// 以后新增动作 = 后端目录注册一条,页面自动长出该项。
+func (h *SeedJobHandler) SeedActionsList(c *gin.Context) {
+	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+		"actions": SeedActionCatalog(),
+		// 旧 config(standard 模板)转译出的默认清单:前端「一键恢复默认」用
+		"defaults":   seedActionsFromConfig(SeedConfigDefaults()),
+		"presets":    SeedTemplates(),
+		"runOptions": seedDefaultRunOptions(),
+		"modules":    SeedModuleOrder,
+		"targetKinds": []string{
+			seedTargetAdmin, seedTargetIssuers, seedTargetUsers, seedTargetMultisig,
+			seedTargetTokens, seedTargetSfts, seedTargetVestings, seedTargetCompliance,
+			seedTargetCreds, seedTargetTxs,
+		},
 	}, "ok"))
 }
 

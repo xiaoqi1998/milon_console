@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"milon-api-server/types"
@@ -105,8 +106,16 @@ func flowBuildTx(mc *milon.Client, appName, method string, args provider.Args, a
 
 // flowSendTx 提交交易并等待确认,返回 txHash;链端执行错误以 error 返回
 // (txHash 一并返回,便于追踪已提交但执行失败的交易)。
+//
+// 2026-11-27 容错内核:提交段走 flowSubmitWithPolicy——播种器运行期由
+// flowSetSubmitPolicy 注入瞬态退避重试(治 "verify queue full" status 4),
+// 未注入策略时行为与旧实现完全一致(单次提交)。重发同一 tx 是安全的:
+// tx hash 不变,链端按 hash 幂等,不会重复执行。
 func flowSendTx(mc *milon.Client, tx *lib.Transaction) (string, error) {
-	if _, err := mc.SubmitTx(tx, milon.WithRequestID(lib.RequestID(time.Now().UnixMilli()))); err != nil {
+	if _, err := flowSubmitWithPolicy(func() error {
+		_, e := mc.SubmitTx(tx, milon.WithRequestID(lib.RequestID(time.Now().UnixMilli())))
+		return e
+	}); err != nil {
 		return "", err
 	}
 	txHash := txHashHex(tx)
@@ -114,6 +123,37 @@ func flowSendTx(mc *milon.Client, tx *lib.Transaction) (string, error) {
 		return txHash, err
 	}
 	return txHash, nil
+}
+
+// flowSubmitPolicy 当前生效的提交重试策略(nil = 单次提交,旧行为)。
+var (
+	flowSubmitPolicyMu sync.RWMutex
+	flowSubmitPolicy   *seedRetryPolicy
+)
+
+// flowSetSubmitPolicy 注入提交重试策略,返回还原函数(调用方 defer 调用)。
+// p 为 nil 表示还原为单次提交。
+func flowSetSubmitPolicy(p *seedRetryPolicy) func() {
+	flowSubmitPolicyMu.Lock()
+	prev := flowSubmitPolicy
+	flowSubmitPolicy = p
+	flowSubmitPolicyMu.Unlock()
+	return func() {
+		flowSubmitPolicyMu.Lock()
+		flowSubmitPolicy = prev
+		flowSubmitPolicyMu.Unlock()
+	}
+}
+
+// flowSubmitWithPolicy 按当前策略提交;无策略时只尝试一次。
+func flowSubmitWithPolicy(submit func() error) (int, error) {
+	flowSubmitPolicyMu.RLock()
+	p := flowSubmitPolicy
+	flowSubmitPolicyMu.RUnlock()
+	if p == nil {
+		return 1, submit()
+	}
+	return seedSubmitRetry(*p, nil, submit)
 }
 
 // flowEnsureFaucet 确保地址有足够 gas:

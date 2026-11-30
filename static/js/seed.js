@@ -302,6 +302,9 @@ function seedRenderSummary(s) {
   var line = '账号 ' + s.accounts + ' · 多签 ' + s.multisig + ' · 代币 ' + s.tokens + '(合规 ' + s.tokensCompliance + ')' +
     ' · SFT ' + s.sftSets + ' 套 / ' + s.sftSlots + ' slot / ' + s.sftTokens + ' 枚 · 预估交易 ≈ ' + s.txEstimate;
   var warns = s.warnings || [];
+  if (seedActionsMode()) {
+    line += '\nℹ 动作模式:上述账号/代币/SFT 数是「模板规模」(由旋钮决定),实际执行以动作清单为准';
+  }
   if (warns.length) line += '\n⚠ ' + warns.join('\n⚠ ');
   sumBox.textContent = line;
 }
@@ -351,7 +354,7 @@ function seedPreviewNow() {
   apiFetch('/api/tool/seed/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ config: cfg }),
+    body: JSON.stringify(seedPlanPayload(cfg)),
   }).then(function (r) { return r.json(); })
     .then(function (body) {
       if (!body.success) {
@@ -362,12 +365,37 @@ function seedPreviewNow() {
       if (box) box.classList.remove('is-error');
       seedRenderSummary(body.data.summary);
       seedRenderPlanTree(body.data.plan);
+      seedRenderActionTrace(body.data.actions);
       // 计划缓存给总览 VC/多签/代币卡补规格信息(seed_overview.js 加载时存在)
       if (typeof seedOverviewState === 'object' && seedOverviewState) {
         seedOverviewState.plan = body.data.plan;
       }
     })
     .catch(function (e) { seedShowErrors('预览请求失败: ' + e, null); });
+}
+
+// 预览/启动共用请求体:动作模式下附带全量动作态与执行策略
+function seedPlanPayload(cfg) {
+  var payload = { config: cfg };
+  var acts = seedCollectActions();
+  if (acts) {
+    payload.actions = acts;
+    payload.runOptions = seedCollectRunOptions();
+  }
+  return payload;
+}
+
+// 服务端回传的「实际会执行」的动作清单(已补前置/已排序),与本地勾选对比后提示差异
+function seedRenderActionTrace(actions) {
+  var box = seedEl('seedActionsStat');
+  if (!box || !Array.isArray(actions)) return;
+  var total = seedCatalog && seedCatalog.actions ? seedCatalog.actions.length : 0;
+  var picked = Object.keys(seedActState).filter(function (k) { return seedActState[k].enabled; }).length;
+  var auto = actions.filter(function (a) { return seedActState[a.id] && !seedActState[a.id].enabled; })
+    .map(function (a) { return a.id; });
+  var line = '实跑 ' + actions.length + ' 项 / 已勾 ' + picked + ' 项 / 共 ' + total + ' 项';
+  if (auto.length) line += ' · 自动补前置 ' + auto.length + ' 项: ' + auto.join(', ');
+  box.textContent = line;
 }
 
 // ---------- 启动 + 轮询 ----------
@@ -380,6 +408,7 @@ function seedBeginJob(jobId) {
   var log = seedEl('seedLog');
   if (log) { log.textContent = ''; log.classList.remove('is-error'); }
   if (seedEl('seedAddrBox')) seedEl('seedAddrBox').style.display = 'none';
+  if (seedEl('seedReport')) seedEl('seedReport').style.display = 'none';
   seedPoll();
 }
 
@@ -410,12 +439,18 @@ function seedPoll() {
           logBox.scrollTop = logBox.scrollHeight;
         }
       }
-      if (d.status === 'completed' || d.status === 'failed') {
+      if (d.status === 'completed' || d.status === 'completed_with_errors' || d.status === 'failed') {
         seedState.jobId = null;
         if (seedEl('seedJobId')) seedEl('seedJobId').textContent = '—';
+        seedRenderReport(d.report, d.assets, d.actions);
         if (d.status === 'failed') {
-          showToast('播种失败: ' + (d.error || ''), 'error');
+          showToast('播种中止: ' + (d.error || ''), 'error');
           if (logBox) logBox.classList.add('is-error');
+        } else if (d.status === 'completed_with_errors') {
+          showToast('播种完成,但有 ' + ((d.report && d.report.counts && d.report.counts.failed) || 0) +
+            ' 项失败(数据已尽量写入,详见报告)', 'warning');
+          seedRenderAddrTable(d.accounts || {});
+          if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
         } else {
           showToast('播种完成 ✓', 'success');
           seedRenderAddrTable(d.accounts || {});
@@ -426,6 +461,53 @@ function seedPoll() {
       seedState.pollTimer = setTimeout(seedPoll, 2000);
     })
     .catch(function () { seedState.pollTimer = setTimeout(seedPoll, 3000); });
+}
+
+// 执行报告 + 链上资产清单(report.json / assets.json 的页面镜像)
+function seedRenderReport(rep, assets, actions) {
+  var box = seedEl('seedReport');
+  if (!box || !rep) return;
+  var L = [];
+  var c = rep.counts || {};
+  var dur = (rep.finishedAt && rep.startedAt) ? Math.round((rep.finishedAt - rep.startedAt) / 1000) : 0;
+  L.push('状态: ' + rep.status + (dur ? '  耗时 ' + dur + 's' : '') + '  configHash ' + (rep.configHash || '-'));
+  L.push('明细: ok ' + (c.ok || 0) + ' · 跳过 ' + (c.skipped || 0) + ' · 延后 ' + (c.deferred || 0) +
+    ' · 预期失败 ' + (c.expected || 0) + ' · 失败 ' + (c.failed || 0) +
+    (c.fatal ? ' · 致命 ' + c.fatal : '') + ' / 共 ' + (c.total || 0) + ' 项');
+
+  var fails = (rep.steps || []).filter(function (s) { return s.status === 'failed' || s.status === 'fatal'; });
+  if (fails.length) {
+    L.push('');
+    L.push('失败条目(其余见 data/seed_report.json):');
+    fails.slice(0, 20).forEach(function (s) {
+      L.push('  ✗ ' + s.action + (s.target ? '(' + s.target + ')' : '') +
+        ' [' + (s['class'] || '-') + (s.attempts > 1 ? ' x' + s.attempts + ' 次' : '') + '] ' +
+        (s.error || ''));
+    });
+    if (fails.length > 20) L.push('  … 另 ' + (fails.length - 20) + ' 条');
+  }
+
+  if (assets) {
+    var slotCount = 0, tokenCount = 0;
+    (assets.sfts || []).forEach(function (s) {
+      slotCount += (s.slots || []).length;
+      (s.slots || []).forEach(function (sl) { tokenCount += (sl.tokenIds || []).length; });
+    });
+    L.push('');
+    L.push('链上资产: 账号 ' + Object.keys(assets.accounts || {}).length +
+      ' · 多签 ' + (assets.multisig || []).length +
+      ' · 代币 ' + (assets.tokens || []).length +
+      ' · SFT ' + (assets.sfts || []).length + ' 套 / ' + slotCount + ' slot / ' + tokenCount + ' 枚' +
+      ' · 计划 ' + (assets.vestings || []).length +
+      ' · 凭证 ' + (assets.credentials || []).length +
+      ' · 合规 ' + (assets.compliance || []).length +
+      ' · 交易 ' + (assets.txCount || 0) + ' 笔');
+  }
+  if (actions && actions.length) L.push('执行动作 ' + actions.length + ' 项');
+  L.push('');
+  L.push('产物: data/seed_report.json · data/seed_assets.json');
+  box.textContent = L.join('\n');
+  box.style.display = '';
 }
 
 function seedRenderAddrTable(accounts) {
@@ -458,7 +540,7 @@ function startSeedJob() {
   apiFetch('/api/tool/seed/plan', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ config: cfg }),
+    body: JSON.stringify(seedPlanPayload(cfg)),
   }).then(function (r) { return r.json(); })
     .then(function (body) {
       if (!body.success) {
@@ -467,13 +549,21 @@ function startSeedJob() {
         return null;
       }
       var summary = (body.data && body.data.summary) || {};
-      if ((summary.txEstimate || 0) > 100 &&
-          !window.confirm('预计 ' + summary.txEstimate + ' 笔链上交易,写入数据量大且耗时较长。确认开始播种?')) {
+      // 动作模式下以「实跑动作数」为准:summary.txEstimate 是按模板规模算的,只作参考,
+      // 拿它当阈值会误拦(只勾 3 个动作却提示 87 笔)。
+      var actMode = !!seedActionsMode();
+      var actCount = ((body.data && body.data.actions) || []).length;
+      var est = actMode ? actCount : (summary.txEstimate || 0);
+      var threshold = actMode ? 20 : 100;
+      if (est > threshold &&
+          !window.confirm(actMode
+            ? '将执行 ' + est + ' 项动作(含自动补前置),确认开始播种?'
+            : '预计 ' + est + ' 笔链上交易,写入数据量大且耗时较长。确认开始播种?')) {
         return null;
       }
-      var reset = seedBool('seedReset');
-      var payload = { config: cfg };
-      if (reset) payload.reset = true;
+      var payload = seedPlanPayload(cfg);
+      if (seedBool('seedReset')) payload.reset = true;
+      if (payload.runOptions) payload.runOptions.reset = payload.runOptions.reset || seedBool('seedReset');
       return apiFetch('/api/tool/seed', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -498,6 +588,280 @@ function startSeedJob() {
     .catch(function (e) { showToast('启动失败: ' + e, 'error'); });
 }
 
+// ==================== 动作编排(有序目录 + 开关 + 参数)====================
+// 数据来源:GET /api/tool/seed/actions → {actions:[spec], defaults:[{id,enabled,params}], ...}
+// 页面只做三件事:按 order 列清单、每行一个开关、参数按 schema 自动长输入框——
+// 新增动作时后端注册一条,前端无需改动。
+// 执行时把全量动作态发给服务端,由 seedNormalizeActions 补前置/校验/排序。
+
+var SEED_ACT_KEY = 'seedV3Actions';
+var seedCatalog = null;   // GET /actions 原始响应
+var seedActState = {};    // id → { enabled:bool, params:object }
+
+function seedActBox() { return seedEl('seedActionList'); }
+
+function seedActionsMode() {
+  var n = seedEl('seedUseActions');
+  return !!(n && n.checked);
+}
+
+// 参数输入框 id(动作 id 含 '.'，换成 '_' 才能当 DOM id)
+function seedParamId(actionId, key) {
+  return 'seedP_' + String(actionId).replace(/[^a-zA-Z0-9]/g, '_') + '_' + key;
+}
+
+function seedLoadCatalog() {
+  return apiFetch('/api/tool/seed/actions')
+    .then(function (r) { return r.json(); })
+    .then(function (body) {
+      if (!body.success) { showToast(body.message || '动作目录拉取失败', 'error'); return null; }
+      seedCatalog = body.data || {};
+      seedInitActState();
+      seedRenderActionList();
+      return seedCatalog;
+    })
+    .catch(function (e) { showToast('动作目录拉取失败: ' + e, 'error'); return null; });
+}
+
+// 初始动作态:优先本地缓存(用户上次的勾选),否则用服务端 defaults(等价于 standard 模板)
+function seedInitActState() {
+  var cached = null;
+  try { cached = JSON.parse(localStorage.getItem(SEED_ACT_KEY) || 'null'); } catch (e) { cached = null; }
+  var defs = {};
+  ((seedCatalog && seedCatalog.defaults) || []).forEach(function (d) { defs[d.id] = d; });
+  seedActState = {};
+  ((seedCatalog && seedCatalog.actions) || []).forEach(function (spec) {
+    var c = cached && cached[spec.id];
+    var d = defs[spec.id] || {};
+    seedActState[spec.id] = {
+      enabled: c && typeof c.enabled === 'boolean' ? c.enabled : !!d.enabled,
+      params: Object.assign({}, d.params || {}, (c && c.params) || {}),
+    };
+  });
+}
+
+function seedSaveActState() {
+  try { localStorage.setItem(SEED_ACT_KEY, JSON.stringify(seedActState)); } catch (e) { /* 存不下不阻塞 */ }
+}
+
+// 勾某动作时递归勾上它的前置(前端即时反馈;服务端 normalize 仍会二次补全并校验)
+function seedCheckWithRequires(id, seen) {
+  if (!seedActState[id] || (seen && seen[id])) return;
+  seen = seen || {};
+  seen[id] = true;
+  (seedCatalog.actions || []).forEach(function (spec) {
+    if (spec.id === id) (spec.requires || []).forEach(function (req) {
+      if (seedActState[req]) { seedActState[req].enabled = true; seedCheckWithRequires(req, seen); }
+    });
+  });
+}
+
+// 参数控件:类型直接决定控件形态(这是「页面难度不大」的实现点——一枚通用渲染器)
+function seedParamInput(spec, p) {
+  var id = seedParamId(spec.id, p.key);
+  var val = seedActState[spec.id].params[p.key];
+  if (val === undefined || val === null) val = p['default'];
+  var attrs = { id: id, 'data-act': spec.id, 'data-key': p.key };
+  if (p.type === 'bool') {
+    var ba = Object.assign({ type: 'checkbox' }, attrs);
+    if (val) ba.checked = 'checked'; // 注意:setAttribute('checked','false') 仍算勾选,只能在真时写
+    return el('input', ba);
+  }
+  if (p.type === 'enum') {
+    var sel = el('select', attrs);
+    (p.enum || []).forEach(function (opt) {
+      var o = el('option', { value: opt, text: opt });
+      if (String(val) === String(opt)) o.selected = true;
+      sel.appendChild(o);
+    });
+    return sel;
+  }
+  if (p.type === 'int' || p.type === 'uint') {
+    return el('input', Object.assign({ type: 'number', step: '1', value: val == null ? '' : val }, attrs,
+      p.min != null ? { min: p.min } : {}, p.max != null ? { max: p.max } : {}));
+  }
+  if (p.type === 'intList' || p.type === 'stringList') {
+    var txt = Array.isArray(val) ? val.join(',') : (val == null ? '' : String(val));
+    return el('input', Object.assign({ type: 'text', value: txt, placeholder: '逗号分隔' }, attrs));
+  }
+  return el('input', Object.assign({ type: 'text', value: val == null ? '' : String(val) }, attrs));
+}
+
+function seedRenderActionList() {
+  var box = seedActBox();
+  if (!box || !seedCatalog) return;
+  box.innerHTML = '';
+  var specs = (seedCatalog.actions || []).slice().sort(function (a, b) { return a.order - b.order; });
+  var moduleLabel = {};
+  ((seedCatalog.modules) || []).forEach(function (m) { moduleLabel[m.key || m] = m.label || m.key || m; });
+
+  specs.forEach(function (spec) {
+    var st = seedActState[spec.id] || { enabled: false, params: {} };
+    var params = spec.params || [];
+
+    var row = el('div', { style: 'padding:2px 0' });
+    var head = el('div', { style: 'display:flex;gap:8px;align-items:center;padding:7px 2px;flex-wrap:wrap' });
+    var chkAttrs = { type: 'checkbox', style: 'width:16px;height:16px;flex:0 0 auto' };
+    if (st.enabled) chkAttrs.checked = 'checked'; // 同上:false 不能写成属性
+    var chk = el('input', chkAttrs);
+    chk.addEventListener('change', function () {
+      seedActState[spec.id].enabled = chk.checked;
+      if (chk.checked) seedCheckWithRequires(spec.id, {});
+      seedSaveActState();
+      seedRenderActionList();
+      refreshSeedPreview();
+    });
+    head.appendChild(chk);
+    head.appendChild(el('span', { text: String(spec.order).padStart(2, '0'), style: 'opacity:.5;font-variant-numeric:tabular-nums;font-size:12px' }));
+    head.appendChild(el('span', {
+      text: (SEED_MODULE_LABELS[spec.module] || spec.module),
+      style: 'font-size:11px;padding:1px 6px;border-radius:9px;background:rgba(120,140,180,.18);flex:0 0 auto',
+    }));
+    head.appendChild(el('span', { text: spec.label, style: 'font-weight:600' + (st.enabled ? '' : ';opacity:.55') }));
+    head.appendChild(el('code', { text: spec.id, style: 'font-size:11px;opacity:.5' }));
+    if ((spec.targetKinds || []).length) {
+      head.appendChild(el('span', { text: '→ ' + spec.targetKinds.join('/'), style: 'font-size:11px;opacity:.6' }));
+    }
+    if (spec.assertion) head.appendChild(el('span', { text: '断言', style: 'font-size:11px;color:#e0a94a' }));
+    if (spec.critical) head.appendChild(el('span', { text: '关键', style: 'font-size:11px;color:#e06c6c' }));
+    row.appendChild(head);
+
+    if (spec.desc) {
+      row.appendChild(el('div', { text: spec.desc, style: 'font-size:11px;opacity:.55;padding:0 2px 0 26px' }));
+    }
+
+    if (params.length) {
+      var grid = el('div', { style: 'display:none;gap:10px;flex-wrap:wrap;padding:4px 2px 8px 26px' });
+      params.forEach(function (p) {
+        var field = el('label', { style: 'display:flex;gap:5px;align-items:center;font-size:12px;opacity:.85' });
+        field.appendChild(el('span', { text: p.label }));
+        var input = seedParamInput(spec, p);
+        input.addEventListener('change', function () {
+          var v = seedReadParamValue(p, input);
+          if (v === undefined) delete seedActState[spec.id].params[p.key];
+          else seedActState[spec.id].params[p.key] = v;
+          seedSaveActState();
+          refreshSeedPreview();
+        });
+        field.appendChild(input);
+        if (p.unit) field.appendChild(el('span', { text: p.unit, style: 'opacity:.6' }));
+        if (p.min != null || p.max != null) {
+          field.appendChild(el('span', {
+            text: '(' + (p.min != null ? p.min : '') + '~' + (p.max != null ? p.max : '') + ')',
+            style: 'font-size:10px;opacity:.45',
+          }));
+        }
+        grid.appendChild(field);
+      });
+      row.appendChild(grid);
+
+      var toggle = el('button', { class: 'btn btn-secondary btn-sm', type: 'button', text: '参数 ' + params.length, style: 'margin-left:auto' });
+      toggle.addEventListener('click', function () {
+        var open = grid.style.display !== 'none' && grid.style.display !== '';
+        grid.style.display = open ? 'none' : 'flex';
+        toggle.textContent = (open ? '参数 ' : '收起参数 ') + params.length;
+      });
+      head.appendChild(toggle);
+    }
+
+    row.appendChild(el('div', { style: 'border-bottom:1px dashed rgba(120,140,180,.18)' }));
+    box.appendChild(row);
+  });
+  seedUpdateActStat();
+}
+
+function seedReadParamValue(p, node) {
+  if (p.type === 'bool') return !!node.checked;
+  if (p.type === 'int' || p.type === 'uint') {
+    var n = parseInt(node.value, 10);
+    return isNaN(n) ? undefined : n;
+  }
+  if (p.type === 'intList') {
+    var il = String(node.value || '').split(/[,，\s]+/).filter(function (s) { return s.length; });
+    var nums = il.map(Number).filter(function (x) { return !isNaN(x); });
+    return nums.length ? nums : undefined;
+  }
+  if (p.type === 'stringList') {
+    var sl = String(node.value || '').split(/[,，\s]+/).filter(function (s) { return s.length; });
+    return sl.length ? sl : undefined;
+  }
+  return String(node.value == null ? '' : node.value);
+}
+
+function seedUpdateActStat() {
+  var box = seedEl('seedActionsStat');
+  if (!box || !seedCatalog) return;
+  var total = (seedCatalog.actions || []).length;
+  var on = Object.keys(seedActState).filter(function (k) { return seedActState[k].enabled; }).length;
+  box.textContent = '已勾 ' + on + ' / ' + total + ' 项' + (on === 0 ? '（全关 = 不会执行任何动作）' : '');
+}
+
+// 本地动作态 → 请求体 actions(全量下发,enabled=false 的由服务端过滤)
+function seedCollectActions() {
+  if (!seedCatalog || !seedActionsMode()) return null;
+  var out = [];
+  ((seedCatalog.actions) || []).forEach(function (spec) {
+    var st = seedActState[spec.id];
+    if (!st) return;
+    var item = { id: spec.id, enabled: !!st.enabled };
+    var keys = Object.keys(st.params || {});
+    if (keys.length) item.params = st.params;
+    if (spec.critical) item.critical = true;
+    out.push(item);
+  });
+  return out;
+}
+
+function seedCollectRunOptions() {
+  var o = {};
+  if (seedEl('seedOnError')) o.onError = seedEl('seedOnError').value === 'stop' ? 'stop' : 'continue';
+  if (seedEl('seedRetries')) o.transientRetries = seedInt('seedRetries', 3);
+  if (seedEl('seedThrottle')) o.throttleMs = seedInt('seedThrottle', 0);
+  if (seedEl('seedDryRun')) o.dryRun = seedBool('seedDryRun');
+  if (seedBool('seedReset')) o.reset = true;
+  return o;
+}
+
+// 快捷操作:全开 / 全关 / 恢复标准预设
+function seedSetAllActions(on) {
+  Object.keys(seedActState).forEach(function (k) { seedActState[k].enabled = !!on; });
+  seedSaveActState();
+  seedRenderActionList();
+  refreshSeedPreview();
+}
+
+function seedResetActionsToDefaults() {
+  seedInitActStateFromDefaults();
+  seedSaveActState();
+  seedRenderActionList();
+  refreshSeedPreview();
+  showToast('已恢复标准预设', 'success');
+}
+
+function seedInitActStateFromDefaults() {
+  var defs = {};
+  ((seedCatalog && seedCatalog.defaults) || []).forEach(function (d) { defs[d.id] = d; });
+  seedActState = {};
+  ((seedCatalog && seedCatalog.actions) || []).forEach(function (spec) {
+    var d = defs[spec.id] || {};
+    seedActState[spec.id] = { enabled: !!d.enabled, params: Object.assign({}, d.params || {}) };
+  });
+}
+
+function seedInitActionPanel() {
+  if (seedEl('seedActionsAll')) seedEl('seedActionsAll').addEventListener('click', function () { seedSetAllActions(true); });
+  if (seedEl('seedActionsNone')) seedEl('seedActionsNone').addEventListener('click', function () { seedSetAllActions(false); });
+  if (seedEl('seedActionsPreset')) seedEl('seedActionsPreset').addEventListener('click', seedResetActionsToDefaults);
+  if (seedEl('seedUseActions')) seedEl('seedUseActions').addEventListener('change', function () {
+    refreshSeedPreview();
+  });
+  ['seedOnError', 'seedRetries', 'seedThrottle', 'seedDryRun'].forEach(function (id) {
+    var n = seedEl(id);
+    if (n) n.addEventListener('change', refreshSeedPreview);
+  });
+  seedLoadCatalog();
+}
+
 // ---------- localStorage 保存/回填 ----------
 
 function seedRestoreLast() {
@@ -519,6 +883,7 @@ function seedRestoreLast() {
 function initSeedView() {
   seedRenderChips();
   if (!seedRestoreLast()) seedFillForm(SEED_DEFAULT_CFG);
+  seedInitActionPanel();
   // 账号固定保护:优先回填上次成功播种的短语(同短语 = 同账号,避免 localStorage 旧旋钮把短语带偏)
   if (typeof seedPreferredPhrase === 'function') {
     var lastPhrase = seedPreferredPhrase();

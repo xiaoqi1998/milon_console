@@ -1,0 +1,489 @@
+// handler/seed_actions_runner.go
+package handler
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// ==================== 动作执行器:有序遍历 + 条目级容错 ====================
+//
+// 与旧实现的根本区别:
+//   旧:任一 step 报错 → 模块 return err → run() 包成「模块 X: …」→ 整个 job failed
+//   新:任一 step 报错 → 按分级落报告 → 继续下一个目标/下一个动作;
+//      只有 fatal(节点不可达、chain id 未配)或动作被标记 critical 时才中止整轮
+//
+// 幂等键从「accounts/faucet 一整块」细化到「<actionID>:<target>」——
+// 10 个账户里挂 1 个,重跑只补那 1 个,其余 9 个直接 skipped。
+
+// seedActionsModule 动作级幂等键在 seed_state 里的模块名(命名空间仍是 <configHash>:actions)。
+const seedActionsModule = "actions"
+
+// seedStepOutcome 动作 handler 的返回:状态 + 产物 + 错误。
+type seedStepOutcome struct {
+	Status string         // 空 = ok
+	TxHash string
+	Detail string
+	Data   map[string]any
+	Err    error
+}
+
+// seedActCtx 传给 handler 的执行上下文。
+type seedActCtx struct {
+	r      *seedRunner
+	spec   SeedActionSpec
+	params seedParams
+	target string // 当前目标名(账户名/代币符号/SFT key/vesting key/tx 描述);非 perTarget 动作为空
+	acct   *SeedPlanAccount
+}
+
+type seedActionFn func(x *seedActCtx) seedStepOutcome
+
+func (x *seedActCtx) ok(detail string, data map[string]any) seedStepOutcome {
+	return seedStepOutcome{Status: seedStepOK, Detail: detail, Data: data}
+}
+func (x *seedActCtx) txOk(txHash, detail string, data map[string]any) seedStepOutcome {
+	return seedStepOutcome{Status: seedStepOK, TxHash: txHash, Detail: detail, Data: data}
+}
+func (x *seedActCtx) skip(reason string) seedStepOutcome {
+	return seedStepOutcome{Status: seedStepSkipped, Detail: reason}
+}
+func (x *seedActCtx) expected(detail string, data map[string]any) seedStepOutcome {
+	return seedStepOutcome{Status: seedStepExpected, Detail: detail, Data: data}
+}
+func (x *seedActCtx) failf(format string, a ...any) seedStepOutcome {
+	return seedStepOutcome{Err: fmt.Errorf(format, a...)}
+}
+
+// account 取运行期账户(不存在返回 nil)。
+func (x *seedActCtx) account(name string) *SeedPlanAccount { return x.r.acct(name) }
+
+// ==================== 执行主循环 ====================
+
+// runActions 按目录顺序执行已解析动作清单。
+func (r *seedRunner) runActions(ap seedActionPlan) error {
+	restore := flowSetSubmitPolicy(&seedRetryPolicy{
+		MaxAttempts: ap.RunOpts.TransientRetries + 1,
+		Base:        msDur(ap.RunOpts.BackoffBaseMs),
+		Max:         msDur(ap.RunOpts.BackoffMaxMs),
+		Throttle:    msDur(ap.RunOpts.ThrottleMs),
+	})
+	defer restore()
+
+	r.rep = newSeedReportCollector(r.jobID, ap.ConfigHash)
+	r.actPlan = ap
+	r.stopOnFail = ap.RunOpts.OnError == "stop"
+
+	if err := r.ensureAccounts(); err != nil {
+		// 派生失败 = 根基级故障:整轮无法进行
+		r.recordFatal("acct.derive", "", err)
+		rep := r.rep.finish(err.Error())
+		r.saveReports(rep)
+		r.report = rep
+		return err
+	}
+	r.recordDerivedAccounts()
+
+	if err := r.preflight(); err != nil {
+		rep := r.rep.finish(err.Error())
+		r.saveReports(rep)
+		r.report = rep
+		return err
+	}
+
+	for _, ra := range ap.Actions {
+		if r.fatal != nil {
+			break
+		}
+		spec := ra.Spec
+		r.logf("───── %s (%s) ─────", spec.Label, spec.ID)
+		targets := r.resolveTargets(ra)
+		if !spec.PerTarget {
+			targets = []string{""}
+		}
+		if len(targets) == 0 {
+			r.logf("  无匹配目标,跳过")
+			continue
+		}
+		for _, t := range targets {
+			if r.fatal != nil {
+				break
+			}
+			r.execStep(ra, t)
+		}
+		r.state.Save()
+	}
+
+	rep := r.rep.finish(r.fatalErrMsg())
+	r.saveReports(rep)
+	r.report = rep
+
+	if r.fatal != nil {
+		return r.fatal
+	}
+	// 有失败但不中止:收尾打印摘要,返回 nil 让 job 落 completed_with_errors
+	if fails := r.rep.failures(); len(fails) > 0 {
+		r.logf("⚠ %d 条失败(未中止,详见 %s):", len(fails), ap.RunOpts.ReportPath)
+		for i, f := range fails {
+			if i >= 10 {
+				r.logf("  … 其余 %d 条见报告", len(fails)-10)
+				break
+			}
+			r.logf("  ✗ %s[%s]: %s", f.Action, f.Target, truncateErr(fmt.Errorf("%s", f.Error)))
+		}
+	}
+	if rep.Counts.Deferred > 0 {
+		r.logf("ℹ %d 条延后(541 cliff 未到 / 513 出资不足),重跑自动重试", rep.Counts.Deferred)
+	}
+	if rep.Status == seedRunFailed {
+		return fmt.Errorf("播种中止: %s", rep.Fatal)
+	}
+	return nil
+}
+
+// preflight 根基级预检:节点可达 + chain id 已配 + admin 账户就绪。
+// 这三样任一不成立,后续所有动作必然连带失败,直接中止比刷一屏错误有用。
+func (r *seedRunner) preflight() error {
+	if r.mc == nil {
+		return fmt.Errorf("no current network: 未选择网络")
+	}
+	admin := r.acct("admin")
+	if admin == nil || admin.ADR == nil {
+		return fmt.Errorf("derive accounts: admin 账户未派生")
+	}
+	if _, err := r.mc.BalanceOf(admin.ADR); err != nil {
+		msg := err.Error()
+		// 账户未上链(全新创世)属正常,不是不可达
+		if !isAccountNotFoundErr(msg) && seedClassifyErr(msg) == seedErrFatal {
+			r.recordFatal("preflight", "admin", err)
+			return fmt.Errorf("节点不可达: %w", err)
+		}
+	}
+	r.logf("预检通过: 网络可达,admin=%s", shortAddr(admin.Address))
+	return nil
+}
+
+// resolveTargets 目标域 → 具体目标名列表(去重、保持目录声明顺序)。
+func (r *seedRunner) resolveTargets(ra seedResolvedAction) []string {
+	spec := ra.Spec
+	out := []string{}
+	seen := map[string]bool{}
+	push := func(name string) {
+		if name == "" || seen[name] {
+			return
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	for _, kind := range ra.Targets {
+		switch kind {
+		case seedTargetAdmin:
+			push(r.plan.Admin.Name)
+		case seedTargetIssuers:
+			for _, s := range r.plan.Issuers {
+				push(s.Name)
+			}
+		case seedTargetUsers:
+			for _, s := range r.plan.Users {
+				push(s.Name)
+			}
+		case seedTargetMultisig:
+			for _, m := range r.plan.Multisig {
+				push(m.Name)
+			}
+		case seedTargetTokens:
+			for _, t := range r.plan.Tokens {
+				push(t.Symbol)
+			}
+		case seedTargetSfts:
+			// sft.create 按集合;槽位与后置动作按「集合|场景」细分——
+			// 一个集合有多个场景,场景级幂等键才能让单条失败不拖累同集合其他场景
+			sceneLevel := spec.ID != "sft.create"
+			for _, s := range r.plan.Sfts {
+				if !sceneLevel {
+					push(s.Key)
+					continue
+				}
+				for _, sc := range s.Scenarios {
+					push(s.Key + "|" + sc.Key)
+				}
+			}
+		case seedTargetVestings:
+			for _, v := range r.plan.Vestings {
+				if spec.ID != "vest.claim" {
+					push(v.Key)
+					continue
+				}
+				if !v.Claim {
+					continue
+				}
+				// 领取按人细分:部分领取成功后重跑只补没领到的
+				for _, rr := range v.Recipients {
+					push(v.Key + "|" + rr.Name)
+				}
+			}
+		case seedTargetCompliance:
+			for _, c := range r.plan.Compliance {
+				push(c.Symbol)
+			}
+		case seedTargetCreds:
+			// 凭证生命周期目标 = issuer|user 对,按动作类型筛选
+			want := ""
+			switch ra.Spec.ID {
+			case "vc.freeze":
+				want = "freeze"
+			case "vc.revoke":
+				want = "revoke"
+			}
+			for _, op := range r.plan.VcLifecycle {
+				if want == "" || op.Kind == want {
+					push(op.IssuerName + "|" + op.User)
+				}
+			}
+		case seedTargetTxs:
+			switch ra.Spec.ID {
+			case "tx.mil_transfer":
+				for _, tr := range r.plan.Txs.MilTransfers {
+					push(tr.From + ">" + tr.To)
+				}
+			case "tx.batch_transfer":
+				if r.plan.Txs.BatchFrom != "" {
+					push("batch")
+				}
+			case "tx.expect_fail":
+				for i, f := range r.plan.Txs.Failures {
+					push(fmt.Sprintf("%s:%d", f.Kind, i))
+				}
+			}
+		}
+	}
+	return out
+}
+
+// execStep 执行单个(动作 × 目标),负责幂等、dry-run、分级、记录与落盘。
+func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
+	spec := ra.Spec
+	stageKey := spec.ID
+	if target != "" {
+		stageKey = spec.ID + ":" + target
+	}
+	start := time.Now()
+
+	// 幂等命中:直接记 skipped 并复用已落盘产物(资产清单靠它汇总)
+	if r.state.IsDone(seedActionsModule, stageKey) {
+		data, _ := r.state.Get(seedActionsModule, stageKey).(map[string]any)
+		r.rep.add(SeedStepResult{
+			Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
+			Status: seedStepSkipped, Detail: "幂等命中(已完成)", Data: data,
+			Ms: time.Since(start).Milliseconds(),
+		})
+		r.logf("  = %s 已完成,跳过", seedStepLabel(spec, target))
+		return
+	}
+
+	if r.actPlan.RunOpts.DryRun {
+		r.rep.add(SeedStepResult{
+			Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
+			Status: seedStepSkipped, Detail: "dry-run(未上链)",
+			Ms: time.Since(start).Milliseconds(),
+		})
+		r.logf("  ○ %s dry-run", seedStepLabel(spec, target))
+		return
+	}
+
+	fn, ok := seedActionHandlers[spec.ID]
+	if !ok {
+		r.recordFailure(ra, target, seedStepFailed, seedErrBusiness, 0,
+			fmt.Errorf("动作 %s 尚未接入执行器", spec.ID), "", nil, start)
+		return
+	}
+
+	x := &seedActCtx{r: r, spec: spec, params: ra.Params, target: target}
+	if target != "" {
+		x.acct = r.acct(target)
+	}
+	var out seedStepOutcome
+	func() {
+		// 单个动作 panic 不得拖崩整轮播种
+		defer func() {
+			if rec := recover(); rec != nil {
+				out = seedStepOutcome{Err: fmt.Errorf("panic: %v", rec)}
+			}
+		}()
+		out = fn(x)
+	}()
+
+	if out.Err != nil {
+		class := seedClassifyErr(out.Err.Error())
+		code := 0
+		if codes := seedCodesIn(out.Err.Error()); len(codes) > 0 {
+			code = codes[0]
+		}
+		switch class {
+		case seedErrFatal:
+			r.recordFailure(ra, target, seedStepFatal, class, code, out.Err, out.TxHash, out.Data, start)
+			return
+		case seedErrIdempotent:
+			// 链端幂等:目标状态已达成,落幂等键,记 skipped
+			r.recordSuccess(ra, target, seedStepSkipped, out.TxHash,
+				seedOr(out.Detail, "链端幂等命中"), out.Data, start)
+			return
+		case seedErrDeferred:
+			// 当下做不了(cliff 未到 / 出资不足):不落幂等键,重跑自动重试
+			r.recordFailure(ra, target, seedStepDeferred, class, code, out.Err, out.TxHash, out.Data, start)
+			return
+		default:
+			r.recordFailure(ra, target, seedStepFailed, class, code, out.Err, out.TxHash, out.Data, start)
+			return
+		}
+	}
+
+	status := out.Status
+	if status == "" {
+		status = seedStepOK
+	}
+	r.recordSuccess(ra, target, status, out.TxHash, out.Detail, out.Data, start)
+}
+
+// recordSuccess 成功/跳过/断言命中:落幂等键 + 记报告。
+func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash, detail string,
+	data map[string]any, start time.Time) {
+	spec := ra.Spec
+	stageKey := spec.ID
+	if target != "" {
+		stageKey = spec.ID + ":" + target
+	}
+	store := map[string]any{"status": status}
+	if txHash != "" {
+		store["txHash"] = txHash
+	}
+	if detail != "" {
+		store["detail"] = detail
+	}
+	for k, v := range data {
+		store[k] = v
+	}
+	r.state.Mark(seedActionsModule, stageKey, store)
+	r.state.Save()
+	r.rep.add(SeedStepResult{
+		Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
+		Status: status, TxHash: txHash, Detail: detail, Data: data,
+		Ms: time.Since(start).Milliseconds(), At: time.Now().UnixMilli(),
+	})
+	r.logf("  %s %s%s", seedStatusIcon(status), seedStepLabel(spec, target),
+		seedDetailSuffix(detail, txHash))
+}
+
+// recordFailure 失败/延后:记报告;critical 或 onError=stop 时置 fatal 中止整轮。
+func (r *seedRunner) recordFailure(ra seedResolvedAction, target, status string, class seedErrClass,
+	code int, err error, txHash string, data map[string]any, start time.Time) {
+	spec := ra.Spec
+	msg := ""
+	if err != nil {
+		msg = err.Error()
+	}
+	r.rep.add(SeedStepResult{
+		Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
+		Status: status, Class: string(class), Code: code, Error: msg, TxHash: txHash, Data: data,
+		Ms: time.Since(start).Milliseconds(), At: time.Now().UnixMilli(),
+	})
+	icon := "✗"
+	if status == seedStepDeferred {
+		icon = "⏸"
+	}
+	r.logf("  %s %s: %s", icon, seedStepLabel(spec, target), truncateErr(err))
+
+	// 延后不算失败,不触发中止
+	if status == seedStepDeferred {
+		return
+	}
+	if status == seedStepFatal || ra.Critical || r.stopOnFail {
+		r.fatal = err
+		if r.fatal == nil {
+			r.fatal = fmt.Errorf("%s[%s] 失败(critical)", spec.ID, target)
+		}
+	}
+}
+
+// recordFatal 预检级致命错误。
+func (r *seedRunner) recordFatal(action, target string, err error) {
+	r.rep.add(SeedStepResult{
+		Action: action, Target: target, Status: seedStepFatal, Class: string(seedErrFatal),
+		Error: err.Error(), At: time.Now().UnixMilli(),
+	})
+	r.fatal = err
+}
+
+func (r *seedRunner) fatalErrMsg() string {
+	if r.fatal == nil {
+		return ""
+	}
+	return r.fatal.Error()
+}
+
+// saveReports 落 report.json 与 assets.json(失败只记日志,不影响任务结果)。
+func (r *seedRunner) saveReports(rep SeedReport) {
+	opts := r.actPlan.RunOpts
+	if err := seedWriteJSON(opts.ReportPath, rep); err != nil {
+		r.logf("⚠ 报告写入失败(%s): %v", opts.ReportPath, err)
+	} else {
+		r.logf("报告已写入 %s(ok=%d skipped=%d deferred=%d expected=%d failed=%d)",
+			opts.ReportPath, rep.Counts.Ok, rep.Counts.Skipped, rep.Counts.Deferred,
+			rep.Counts.Expected, rep.Counts.Failed)
+	}
+	assets := seedBuildAssets(rep.ConfigHash, rep.Steps)
+	r.assets = &assets
+	if err := seedWriteJSON(opts.AssetsPath, assets); err != nil {
+		r.logf("⚠ 资产清单写入失败(%s): %v", opts.AssetsPath, err)
+	} else {
+		r.logf("链上资产清单已写入 %s(账户 %d / 代币 %d / SFT %d / 计划 %d / 凭证 %d)",
+			opts.AssetsPath, len(assets.Accounts), len(assets.Tokens), len(assets.Sfts),
+			len(assets.Vestings), len(assets.Creds))
+	}
+}
+
+// ==================== 小工具 ====================
+
+func seedStepLabel(spec SeedActionSpec, target string) string {
+	if target == "" {
+		return spec.Label
+	}
+	return fmt.Sprintf("%s[%s]", spec.Label, target)
+}
+
+func seedStatusIcon(status string) string {
+	switch status {
+	case seedStepOK:
+		return "✓"
+	case seedStepSkipped:
+		return "="
+	case seedStepExpected:
+		return "☑"
+	case seedStepDeferred:
+		return "⏸"
+	default:
+		return "✗"
+	}
+}
+
+func seedDetailSuffix(detail, txHash string) string {
+	parts := []string{}
+	if d := strings.TrimSpace(detail); d != "" {
+		parts = append(parts, d)
+	}
+	if txHash != "" {
+		parts = append(parts, "tx="+shortHash(txHash))
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	return " " + strings.Join(parts, " ")
+}
+
+func seedOr(s, def string) string {
+	if strings.TrimSpace(s) == "" {
+		return def
+	}
+	return s
+}

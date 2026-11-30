@@ -17,7 +17,7 @@ import (
 func main() {
 	cfg := config.LoadConfig()
 
-	nm := client.NewNetworkManager(cfg.DefaultNetwork, cfg.RpcUrl)
+	nm := client.NewNetworkManager(cfg.DefaultNetwork, cfg.RpcUrl, cfg.DevNodeUrls)
 
 	r := gin.New()
 	r.Use(gin.Recovery())
@@ -155,6 +155,7 @@ func main() {
 
 		// Seed v2 (一键测试数据构造:模板+旋钮参数化, 异步任务)
 		api.GET("/tool/seed/templates", seedJobHandler.SeedTemplatesList)
+		api.GET("/tool/seed/actions", seedJobHandler.SeedActionsList)
 		api.POST("/tool/seed/plan", seedJobHandler.SeedPlanV2)
 		api.POST("/tool/seed/accounts", seedJobHandler.SeedAccounts)
 		api.GET("/tool/seed/dataset", seedJobHandler.SeedDataset)
@@ -276,7 +277,8 @@ func main() {
 	fmt.Println("    GET  /api/idl/apps                - IDL app 轻量清单（名称/简介/方法数）")
 	fmt.Println("    GET  /api/idl/apps/:app/methods   - 单 app 全量方法明细")
 	fmt.Println("    GET  /api/tool/seed/templates   - 播种模板列表(minimal/standard/full)")
-	fmt.Println("    POST /api/tool/seed/plan        - 计划预览(不上链;config/preset+overrides)")
+	fmt.Println("    GET  /api/tool/seed/actions     - 动作目录(34 个可开关原子动作 + 参数 schema)")
+	fmt.Println("    POST /api/tool/seed/plan        - 计划预览(不上链;config/preset+overrides+actions)")
 	fmt.Println("    POST /api/tool/seed             - 启动播种任务(异步;同刻仅一个)")
 	fmt.Println("    GET  /api/tool/seed/status/:id  - 播种任务进度(configHash 命名空间断点续跑)")
 	fmt.Println("    GET  /api/tool/seed/plan?scale= - 旧接口兼容(full/small → 模板映射)")

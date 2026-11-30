@@ -2736,11 +2736,12 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 | 端点 | 方法 | 说明 |
 | --- | --- | --- |
 | `/api/tool/seed/templates` | `GET` | 内置模板列表（minimal/standard/full） |
-| `/api/tool/seed/plan` | `POST` | 计划预览，不上链；body 支持 `config` 直传 / `preset`+`overrides` 深合并 / `scale`（兼容） |
+| `/api/tool/seed/actions` | `GET` | 动作目录：34 个有序原子动作（开关/前置/参数 schema/幂等码），前端据此自动渲染表单 |
+| `/api/tool/seed/plan` | `POST` | 计划预览，不上链；body 支持 `config` 直传 / `preset`+`overrides` 深合并 / `scale`（兼容）/ `actions`+`runOptions`（动作清单） |
 | `/api/tool/seed/accounts` | `POST` | 派生账户总表（不上链）：名称/角色/曲线/地址/公钥，**不含私钥**——总览页私钥列由前端本地 sha256(短语:角色:名字) 得出 |
 | `/api/tool/seed/dataset` | `GET` | 断点状态文件只读视图：按 configHash 命名空间汇总各模块阶段产物（代币/SFT 地址等） |
 | `/api/tool/seed` | `POST` | 启动播种任务（异步，202 返回 `jobId`；**同刻仅一个**，重复返回 409） |
-| `/api/tool/seed/status/:id` | `GET` | 任务进度快照（模块阶段/日志 tail/完成后关键地址表） |
+| `/api/tool/seed/status/:id` | `GET` | 任务进度快照（模块阶段/日志 tail/动作清单/执行报告/链上资产） |
 
 #### 71. GET /api/tool/seed/templates
 
@@ -2764,6 +2765,119 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 
 > 场景五键：`transferable`（可转+后置互转）/ `frozen`（铸后冻结）/ `merge`（两枚合一）/ `burn`（销毁一枚）/ `reject_transfer`（不可转 slot，转账预期被拒）。
 
+#### 71a. GET /api/tool/seed/actions（动作目录）
+
+把原先写死在六大模块里的「造什么数据」拆成 **34 个有序、可开关、可配参数的原子动作**。目录是唯一真相源：前端按 `order` 渲染列表 + 每行一个开关 + 按 `params` schema 自动长输入框，**新增动作只需后端注册一条，页面自动长出该项**。
+
+响应 `data`：
+
+| 字段 | 说明 |
+| --- | --- |
+| `actions` | 有序动作数组（按 `order` 升序），见下表 |
+| `defaults` | 旧口径 `standard` 模板转译出的默认清单 `[{id, enabled, targets, params}]`，前端「恢复标准预设」用 |
+| `presets` | 三内置模板（同 `/templates`） |
+| `runOptions` | 执行旋钮默认值（同 `SeedRunOptions`） |
+| `modules` | 模块执行顺序 `accounts/multisig/tokens/vesting/sft/vc/compliance/txs` |
+| `targetKinds` | 目标域枚举：`admin/issuers/users/multisig/tokens/sfts/vestings/compliance/credentials/txs` |
+
+单个动作条目：
+
+| 字段 | 说明 |
+| --- | --- |
+| `id` / `order` / `module` / `label` / `desc` | 标识、执行序（10/20/30… 留空档便于插新）、所属模块、中文名与说明 |
+| `requires` | 前置动作 id：勾选后置动作时前端联动勾上、服务端 `normalize` 二次补全（双保险） |
+| `targetKinds` | 作用目标域，决定「逐目标执行」的对象集合 |
+| `perTarget` | true = 每个目标一条结果（条目级容错，单条失败不拖累同动作其他目标） |
+| `assertion` / `expectCode` | 断言型动作：命中预期错误码才算通过，竟然成功则记环境异常 |
+| `critical` | true = 失败即中止整轮（如 `acct.faucet`，admin 没 gas 后续全废） |
+| `params` | 参数 schema 数组 `{key,type,label,desc,scope,default,enum,min,max,unit}`；`type` ∈ `int/uint/string/bool/enum/stringList/intList`；`scope` ∈ `plan`（改它会重建计划）/ `run`（执行期直接读） |
+| `defaults` | 由 `params` 派生的默认值表，便于前端一次取全 |
+| `tolerableCodes` | 链端幂等码，命中记 `skipped` 不算失败 |
+
+34 个动作按模块分组（`handler/seed_actions_catalog.go`）：
+
+| order | id | 模块 | 说明 |
+| --- | --- | --- | --- |
+| 10 | `acct.faucet` | accounts | 领水（gas），关键动作；2026-11-25 起水龙头单次仅 1 MIL |
+| 11 | `acct.did` | accounts | 创建 DID（别名/头像/主体类型） |
+| 12 | `acct.balance_tiers` | accounts | 余额档位补差（`sequential`/`even` 策略、`warn_skip`/`fail` 短缺处理） |
+| 20 | `ms.pq_owner` | multisig | 多签账户 PQ 密钥准备（链端 2026-11-12 起多签授权全 PQ 化） |
+| 21 | `ms.faucet` | multisig | 多签账户领水 |
+| 22 | `ms.did` | multisig | 多签账户 DID（必须在 `ms.create` 前，否则链端拒单公钥签名 285） |
+| 23 | `ms.create` | multisig | 注册多签（signers/threshold/权重） |
+| 30 | `tok.create` | tokens | 创建代币（数量/精度轮转/符号前缀） |
+| 31 | `tok.mint` | tokens | 铸造分发（`matrix`/`equal`/`total` 三种分配方式） |
+| 32 | `tok.freeze_demo` | tokens | 冻结演示 |
+| 40 | `sft.create` | sft | 创建 SFT 集合 |
+| 41 | `sft.slot` | sft | 建槽位并分发（五场景） |
+| 42 | `sft.post_burn` | sft | 后置：烧卡 |
+| 43 | `sft.post_transfer` | sft | 后置：转移（持有人签名） |
+| 44 | `sft.post_reject_transfer` | sft | 后置：不可转移拦截实测（断言型） |
+| 45 | `sft.post_freeze` | sft | 后置：冻结 |
+| 46 | `sft.post_merge` | sft | 后置：合并 |
+| 50 | `vest.mint_escrow` | vesting | 托管出资补铸 |
+| 51 | `vest.create` | vesting | 创建分配计划（`plans:0` = 整块关闭；`reuseTokens` 关则每计划独立建代币） |
+| 52 | `vest.claim` | vesting | 领取释放（541 cliff 未到记 `deferred`，不落幂等键） |
+| 60 | `vc.issue` | vc | 签发凭证（含建 schema 七步） |
+| 61 | `vc.freeze` | vc | 冻结凭证 |
+| 62 | `vc.revoke` | vc | 撤销凭证 |
+| 70 | `cmp.credential_id` | compliance | 取合规凭证 ID |
+| 71 | `cmp.create_token` | compliance | 创建合规代币 |
+| 72 | `cmp.set_mode` | compliance | 设置合规模式 |
+| 73 | `cmp.add_requirement` | compliance | 添加凭证要求 |
+| 74 | `cmp.mint_to_minter` | compliance | 铸给 minter |
+| 75 | `cmp.accept_transfer` | compliance | 持证用户转账（应成功） |
+| 76 | `cmp.reject_uncertified` | compliance | 无证用户拦截实测（断言型，521/522） |
+| 77 | `cmp.verify_config` | compliance | 回读链上合规配置 |
+| 80 | `tx.mil_transfer` | txs | MIL 互转 |
+| 81 | `tx.batch_transfer` | txs | MIL 批量转账 |
+| 82 | `tx.expect_fail` | txs | 预期失败实测（断言型，默认 513） |
+
+#### 71b. 动作清单请求字段（`/plan` 与 `/seed` 共用）
+
+| 字段 | 类型 | 说明 |
+| --- | --- | --- |
+| `actions` | `[{id, enabled, params?, targets?, critical?}]` | 动作清单。只覆盖个别动作的 `enabled`/`params`/`targets`/`critical`，**未出现的动作沿用旧 config 转译结果**。`enabled=false` 的动作由服务端过滤掉 |
+| `runOptions` | object | 执行旋钮，见下表 |
+
+`runOptions`（`SeedRunOptions`）：
+
+| 字段 | 类型 | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `onError` | string | `continue` | `continue` = 记错继续；`stop` = 任一失败即中止（等价把所有动作标 critical） |
+| `transientRetries` | int | 3 | 瞬态背压重试次数（不含首次），夹在 0..10；治 `verify queue full` status 4 |
+| `backoffBaseMs` / `backoffMaxMs` | int | 800 / 8000 | 指数退避基数与封顶 |
+| `throttleMs` | int | 0 | 每笔提交后固定间隔，夹在 0..60000 |
+| `dryRun` | bool | false | 只解析/校验/出报告，**不提交任何交易** |
+| `reset` | bool | false | 清空本 configHash 命名空间幂等状态后重跑 |
+| `modules` | string[] | — | 兼容旧 modules 过滤 |
+| `reportPath` / `assetsPath` | string | `data/seed_report.json` / `data/seed_assets.json` | 产物落盘路径 |
+
+示例（只跑领水 + 建代币，干跑）：
+
+```bash
+curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/json' -d '{
+  "preset": "minimal",
+  "runOptions": {"dryRun": true, "onError": "continue"},
+  "actions": [
+    {"id":"acct.faucet","enabled":true},
+    {"id":"acct.did","enabled":true},
+    {"id":"tok.create","enabled":true,"params":{"count":1}}
+  ]
+}'
+```
+
+响应额外带 `actions`（已解析清单，含自动补的前置与合并后的参数）与 `configHash`。
+
+#### 71c. 执行产物：报告与链上资产
+
+执行器按目录顺序跑动作，逐条记录结果，收尾落两个文件：
+
+- **`data/seed_report.json`**（`SeedReport`）：`{jobId, configHash, status, startedAt, finishedAt, fatal?, counts{total,ok,skipped,deferred,expected,failed,fatal}, steps[]}`。`steps[]` 每项 `{action,label,module,target,status,class,code,error?,txHash?,data?,ms,at}`；`status` ∈ `ok/skipped/deferred/expected/failed/fatal`，`class` 为错误分类（`business/transient/idempotent/deferred/fatal/ambiguous`）。
+- **`data/seed_assets.json`**（`SeedAssets`）：按报告汇总的链上资产清单 `{configHash, generatedAt, accounts, multisig, tokens, sfts, vestings, credentials, compliance, txCount}`。**只出地址/公钥/别名，私钥永不入报告**（有单测 `TestSeedAssetsExcludePrivateKeys` 钉死）。
+
+任务状态新增 `completed_with_errors`：有失败条目但 `onError=continue` 未中止时落该状态，前端据此区分「全绿」与「部分失败」。
+
 #### 72. POST /api/tool/seed 与 POST /api/tool/seed/plan
 
 两端点共用同一请求体，配置解析优先级：**`config` 直传 > `preset`+`overrides` 深合并 > `scale` 映射 > 默认 standard**。`overrides` 为对 base 配置的 JSON 深合并（未提及字段保留 base 值；显式 `0`/`false`/`null` 即覆盖为零值）。
@@ -2777,10 +2891,12 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 | `seedPhrase` | string | 否 | 种子短语，缺省 `milon-devnet-seed-v1` |
 | `modules` | string[] | 否 | 要执行的模块（缺省全序 accounts/multisig/tokens/vesting/sft/vc/compliance/txs；选 compliance 自动补 vc，选 vesting 自动补 tokens——复用其代币） |
 | `reset` | bool | 否 | true 时清空 seed_state 后再跑（仅 POST /api/tool/seed 生效） |
+| `actions` | `[{id,enabled,params?,targets?,critical?}]` | 否 | 动作清单，只覆盖个别动作；未出现的沿用旧 config 转译结果（详见 §71b） |
+| `runOptions` | object | 否 | 执行旋钮：`onError`/`transientRetries`/`backoffBaseMs`/`backoffMaxMs`/`throttleMs`/`dryRun`/`reset`（详见 §71b） |
 
 校验失败返回 400，`data` 为带字段路径的错误数组（如 `accounts.count: 须在 1..200, got 0`）；`/plan` 预览与 `/seed` 启动共享同一校验。校验通过时 `/plan` 返回 `{plan, summary}`：`plan` 为确定性播种计划（scale=custom/configHash/seedPhrase/admin/users/issuers/multisig/tokens/sfts/vcIssuers/vcLifecycle/compliance/vestings/txs；`vestings` 每项 `{key, symbol, reuseToken?, startDelaySeconds, recipients[{name,total,initial,initialPeriodSeconds,periodSeconds,periods}], claim?}`——每计划绑定独立代币，非合规代币池不足时补建 `VT01..` 并入 `plan.tokens`（admin 铸额=Σ托管）），`summary` 为 `{accounts, multisig, tokens, tokensCompliance, sftSets, sftSlots, sftTokens, vestings, txEstimate, warnings?}`。
 
-`POST /api/tool/seed` 校验通过后立即返回 202 `{jobId, status:"running", preset, scale, modules}`；已有任务在运行时返回 409（message 附运行中任务的 id 与状态）。执行器任何 panic 转为任务失败，不拖垮进程。
+`POST /api/tool/seed` 校验通过后立即返回 202 `{jobId, status:"running", preset, scale, modules, actions, configHash}`（`actions` 为已解析动作清单摘要，含自动补的前置与合并后参数）；已有任务在运行时返回 409（message 附运行中任务的 id 与状态）。执行器任何 panic 转为任务失败，不拖垮进程。
 
 #### 73. GET /api/tool/seed/status/:id
 
@@ -2788,7 +2904,7 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` / `status` | 任务 id；`running` / `completed` / `failed` |
+| `id` / `status` | 任务 id；`running` / `completed` / `completed_with_errors` / `failed` |
 | `error` | 失败原因（仅 failed） |
 | `preset` / `configHash` | 模板键；配置命名空间哈希（sha256(seedPhrase+规范 JSON) 前 16 hex，同配置同哈希→断点续跑，改任一旋钮→新命名空间） |
 | `modules` / `startedAt` / `finishedAt` | 模块列表与毫秒时间戳 |
@@ -2796,6 +2912,11 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 | `stages` | 模块 → 已完成阶段名列表（剥 configHash 前缀显示；仅本任务命名空间） |
 | `logs` | 日志 tail（最多 120 行） |
 | `accounts` | completed 后的关键地址表（admin/用户/代币符号/SFT，仅展示，**私钥永不返回**） |
+| `actions` | 本次执行的动作清单摘要 `[{id,label,module,targets,critical,params}]` |
+| `report` | 执行报告（同 `data/seed_report.json`，见 §71c） |
+| `assets` | 链上资产清单（同 `data/seed_assets.json`，见 §71c） |
+
+> `completed_with_errors`：有失败条目但 `onError=continue` 未中止。前端据此区分「全绿」与「部分失败」，并展示失败条目摘要（最多 20 条，其余提示查 `data/seed_report.json`）。
 
 #### 74. POST /api/tool/seed/accounts
 
@@ -3231,5 +3352,6 @@ ZCode / Claude 通用片段：
 | 66 | POST | `/api/tool/account-book` | 账号本批量/单条 upsert（name 为 ID；仅私钥条目自动补地址） |
 | 67 | DELETE | `/api/tool/account-book/:name` | 账号本删除条目 |
 | 68 | POST | `/api/tool/vc-issue` | 给派生账户发证书（幂等七步复用；响应不含私钥） |
+| 69 | GET | `/api/tool/seed/actions` | 播种动作目录（34 个可开关原子动作 + 参数 schema + 幂等码） |
 
-**统计**：共 68 个端点，分布于 14 个功能组（网络管理 3、系统 4、账户 5、交易 8、合约 10、RPC 4、水龙头 2、工具 20、IDL 元数据 3、VC 全流程 1、SFT 全流程 1、DID 12、AI 辅助 8、账号本 3；另有播种器 6 端点与发证书 1 端点见第十四/十五章）。此外提供 Web 控制台（`GET /`）与静态资源（`GET /static/*`）。
+**统计**：共 69 个端点，分布于 14 个功能组（网络管理 3、系统 4、账户 5、交易 8、合约 10、RPC 4、水龙头 2、工具 21、IDL 元数据 3、VC 全流程 1、SFT 全流程 1、DID 12、AI 辅助 8、账号本 3；另有播种器 7 端点与发证书 1 端点见第十四/十五章）。此外提供 Web 控制台（`GET /`）与静态资源（`GET /static/*`）。

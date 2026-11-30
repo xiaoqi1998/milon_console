@@ -611,6 +611,43 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
           <textarea id="accountBookImportArea" class="vc-result" style="display:none;min-height:120px" placeholder='粘贴 JSON:数组 / {accounts:[…]} / {owner,users,newUsers}(sft_1000_testdata.json 可直接粘贴)'></textarea>
           <div id="accountBookCards"></div>
         </div>
+
+        <div class="vc-card" id="seedActionBox">
+          <div class="vc-card-header">
+            <h3>动作编排(有序目录)</h3>
+            <span class="vc-card-desc">34 个原子动作按链上依赖排序:逐个可开关、参数可改;勾后置会自动补前置。开启后下方旋钮只决定「规模」(账号/代币数量、精度),动作清单决定「做哪些事」</span>
+          </div>
+          <div style="display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap">
+            <label style="display:flex;gap:6px;align-items:center;font-weight:600">
+              <input type="checkbox" id="seedUseActions"> 用动作清单执行
+            </label>
+            <button class="btn btn-secondary btn-sm" id="seedActionsAll" type="button">全开</button>
+            <button class="btn btn-secondary btn-sm" id="seedActionsNone" type="button">全关</button>
+            <button class="btn btn-secondary btn-sm" id="seedActionsPreset" type="button">恢复标准预设</button>
+            <span id="seedActionsStat" class="vc-card-desc">加载目录中…</span>
+          </div>
+          <div id="seedActionList" style="max-height:560px;overflow:auto;border:1px solid var(--border,#2a3140);border-radius:8px;padding:4px 8px"></div>
+          <div class="vc-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border,#2a3140)">
+            <label>执行策略(开启动作清单时生效)</label>
+            <div class="vc-pair" style="flex-wrap:wrap;gap:10px;align-items:center">
+              <label style="display:flex;gap:6px;align-items:center">失败时
+                <select id="seedOnError">
+                  <option value="continue">继续(记错不中止)</option>
+                  <option value="stop">中止(一步失败即停)</option>
+                </select>
+              </label>
+              <label style="display:flex;gap:6px;align-items:center">瞬态重试
+                <input type="number" id="seedRetries" min="0" max="10" value="3" style="width:70px"> 次
+              </label>
+              <label style="display:flex;gap:6px;align-items:center">每笔间隔
+                <input type="number" id="seedThrottle" min="0" max="5000" step="100" value="0" style="width:80px"> ms
+              </label>
+              <label style="display:flex;gap:6px;align-items:center" title="只解析、校验、生成报告,不提交任何交易">
+                <input type="checkbox" id="seedDryRun"> 干跑(不上链)
+              </label>
+            </div>
+          </div>
+        </div>
         <div class="vc-grid">
           <div class="vc-card">
             <div class="vc-card-header">
@@ -801,6 +838,7 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
             </div>
             <pre class="vc-result" id="seedStages" style="min-height:0">尚未启动</pre>
             <pre class="vc-result" id="seedLog" style="max-height:360px">尚未启动</pre>
+            <pre class="vc-result" id="seedReport" style="display:none;max-height:320px"></pre>
           </div>
 
           <div class="vc-card" id="seedAddrBox" style="display:none">
@@ -933,7 +971,7 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
 </div>
 <script src="/static/js/app.js?v=20261015a"></script>
 <script src="/static/js/saved-instructions.js?v=20261013"></script>
-<script src="/static/js/seed.js?v=20261120"></script>
+<script src="/static/js/seed.js?v=20261127"></script>
 <script src="/static/js/seed_overview.js?v=20261124"></script>
 <script src="/static/js/account_book.js?v=20261124"></script>
 </body>

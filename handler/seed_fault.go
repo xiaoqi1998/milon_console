@@ -1,0 +1,238 @@
+// handler/seed_fault.go
+package handler
+
+import (
+	"strings"
+	"time"
+)
+
+// ==================== 播种器容错内核:错误分级 + 安全重试 ====================
+//
+// 旧行为(2026-11-27 前):任何一步 error 都冒泡终止整个 job——领水第 3 个账户撞上
+// 节点 "verify queue full"(status 4 Unavailable)就让整轮播种 failed。
+// 新行为:错误分级 + 提交层安全重试 + 条目级隔离(见 seed_actions_runner.go)。
+//
+// 分级语义(「分级默认」策略):
+//
+//	fatal       根基级故障 → 立即中止整个任务(节点不可达 / chain id 未配 / 派生失败)
+//	transient   节点瞬态背压且**确定未被受理** → 退避重试(status 4 / verify queue full / 429)
+//	ambiguous   可能已上链的模糊错(超时 / EOF / 连接重置 / status 5) → **不自动重试**,
+//	            记录后继续。自动重试会让 MintBatch 这类非幂等指令重复执行,污染测试数据;
+//	            重跑时由各动作的余额对账 / 存在性预读补齐。
+//	idempotent  链端幂等(已存在 / 冷却中 / 别名占用 / 已冻结已撤销) → 记 skipped,不算失败
+//	deferred    当下做不了但重跑可继续(541 cliff 未到 / 513 出资方余额不足) → 不落幂等键
+//	business    单条业务失败 → 记 failed,继续下一条
+
+type seedErrClass string
+
+const (
+	seedErrFatal      seedErrClass = "fatal"
+	seedErrTransient  seedErrClass = "transient"
+	seedErrAmbiguous  seedErrClass = "ambiguous"
+	seedErrIdempotent seedErrClass = "idempotent"
+	seedErrDeferred   seedErrClass = "deferred"
+	seedErrBusiness   seedErrClass = "business"
+)
+
+// seedFatalNeedles 根基级故障:整轮播种已无意义,继续只会刷一屏连带失败。
+var seedFatalNeedles = []string{
+	"chain id is not set",
+	"no current network",
+	"connection refused",
+	"no such host",
+	"dial tcp",
+	"network is unreachable",
+	"tls handshake",
+	"derive accounts",
+	"账户派生",
+}
+
+// seedTransientNeedles 确定「未被受理」的瞬态错:节点在入队前就拒绝了,重发不会重复执行。
+// status 4 = lib.RpcResponseStatusUnavailable(gosdk lib/rpcResponse.go)。
+var seedTransientNeedles = []string{
+	"verify queue full",
+	"queue full",
+	"error status 4",
+	"too many requests",
+	"rate limit",
+	"service unavailable",
+	"status 429",
+	"status 503",
+	"node is busy",
+	"mempool full",
+}
+
+// seedAmbiguousNeedles 可能已被受理:响应丢失 ≠ 交易没上链,一律不自动重试。
+var seedAmbiguousNeedles = []string{
+	"i/o timeout",
+	"context deadline exceeded",
+	"timeout",
+	"unexpected eof",
+	"eof",
+	"connection reset",
+	"broken pipe",
+	"error status 5",
+}
+
+// seedDeferredCodes 当下做不了、重跑可继续的链端码:541 无可领(cliff 未到)、
+// 513 出资方余额不足。这两类不落幂等键,续跑自动重试。
+var seedDeferredCodes = []int{541, 513}
+
+// seedIdempotentCodes 链端幂等码:重复执行被拒但目标状态已达成。
+// 1059/1064 identity 域已存在;1073/1074/1033 已冻结/已撤销;
+// 1282/1283 SFT token 已烧/不存在;1290 已冻结;520 要求已存在。
+var seedIdempotentCodes = []int{1059, 1064, 1073, 1074, 1033, 1282, 1283, 1290, 520}
+
+// seedIdempotentNeedles 无码可读时的文案兜底(新版 SDK 的 simulate 错误只回 Message)。
+var seedIdempotentNeedles = []string{
+	"cooldown",
+	"alias occupied",
+	"alreadyexist",
+	"already exists",
+	"already registered",
+	"duplicate",
+	"frozen",
+	"revoked",
+}
+
+// seedClassifyErr 错误文案 → 分级。判定顺序即优先级:fatal 最先(不可达时其余判定无意义),
+// 其后 deferred / idempotent(链端语义明确)→ transient → ambiguous → business 兜底。
+func seedClassifyErr(msg string) seedErrClass {
+	if msg == "" {
+		return seedErrBusiness
+	}
+	if seedIsFatalErr(msg) {
+		return seedErrFatal
+	}
+	if seedHasCode(msg, seedDeferredCodes...) {
+		return seedErrDeferred
+	}
+	if seedIsIdempotentErr(msg) {
+		return seedErrIdempotent
+	}
+	if seedIsTransientErr(msg) {
+		return seedErrTransient
+	}
+	if seedIsAmbiguousErr(msg) {
+		return seedErrAmbiguous
+	}
+	return seedErrBusiness
+}
+
+func seedMatchAny(msg string, needles []string) bool {
+	for _, n := range needles {
+		if strings.Contains(msg, n) {
+			return true
+		}
+	}
+	return false
+}
+
+// seedIsFatalErr 是否根基级故障(大小写不敏感)。
+func seedIsFatalErr(msg string) bool {
+	return seedMatchAny(strings.ToLower(msg), seedFatalNeedles)
+}
+
+// seedIsTransientErr 是否可安全重试的瞬态背压(大小写不敏感)。
+func seedIsTransientErr(msg string) bool {
+	return seedMatchAny(strings.ToLower(msg), seedTransientNeedles)
+}
+
+// seedIsAmbiguousErr 是否「可能已上链」的模糊错——禁止自动重试。
+func seedIsAmbiguousErr(msg string) bool {
+	lower := strings.ToLower(msg)
+	// 先排除已判定为瞬态的文案(如 "503 service unavailable" 不含模糊词,顺序无冲突),
+	// 但 "connection refused" 属 fatal、"connection reset" 属模糊,两者字面不同不会互串。
+	return seedMatchAny(lower, seedAmbiguousNeedles)
+}
+
+// seedIsIdempotentErr 是否链端幂等(目标状态已达成,视为 skipped)。
+// 复用既有判定器,保证与旧路径同一套口径。
+func seedIsIdempotentErr(msg string) bool {
+	if seedTokenAlreadyExists(msg) || seedSftAlreadyExists(msg) ||
+		seedVestingAlreadyExists(msg) || seedMultisigSigForbidden(msg) {
+		return true
+	}
+	if seedHasCode(msg, seedIdempotentCodes...) {
+		return true
+	}
+	return seedMatchAny(strings.ToLower(msg), seedIdempotentNeedles)
+}
+
+// ==================== 重试策略 ====================
+
+// seedRetryPolicy 瞬态重试与节流旋钮。Throttle 用于给节点减压:每笔成功提交后固定间隔,
+// 直接治 "verify queue full"(播种器旧实现是零间隔连发)。
+type seedRetryPolicy struct {
+	MaxAttempts int           // 含首次;1 = 不重试
+	Base        time.Duration // 退避基数
+	Max         time.Duration // 退避封顶
+	Throttle    time.Duration // 每笔成功提交后的固定间隔(0 = 不节流)
+	Sleep       func(time.Duration)
+}
+
+func seedDefaultRetryPolicy() seedRetryPolicy {
+	return seedRetryPolicy{
+		MaxAttempts: 4,
+		Base:        800 * time.Millisecond,
+		Max:         8 * time.Second,
+	}
+}
+
+// backoff 第 attempt 次尝试前的等待:800ms → 1.6s → 3.2s …(封顶 Max)。
+func (p seedRetryPolicy) backoff(attempt int) time.Duration {
+	d := p.Base
+	if d <= 0 {
+		d = 800 * time.Millisecond
+	}
+	for i := 2; i < attempt; i++ {
+		d *= 2
+		if d > p.Max {
+			return p.Max
+		}
+	}
+	if p.Max > 0 && d > p.Max {
+		return p.Max
+	}
+	return d
+}
+
+func (p seedRetryPolicy) sleep(d time.Duration) {
+	if d <= 0 {
+		return
+	}
+	if p.Sleep != nil {
+		p.Sleep(d)
+		return
+	}
+	time.Sleep(d)
+}
+
+// seedSubmitRetry 执行 submit 并对 transient 退避重试,返回尝试次数与最终错误。
+//
+// 契约:submit 每次调用都必须**重新构造并签名交易**(交易含 Stamp,重放旧签名不安全);
+// 且只有 seedClassifyErr == transient 才重试——ambiguous(可能已上链)绝不重发。
+func seedSubmitRetry(p seedRetryPolicy, logf func(format string, a ...any), submit func() error) (int, error) {
+	if p.MaxAttempts < 1 {
+		p.MaxAttempts = 1
+	}
+	var err error
+	for attempt := 1; attempt <= p.MaxAttempts; attempt++ {
+		if attempt > 1 {
+			wait := p.backoff(attempt)
+			if logf != nil {
+				logf("    ⚠ 节点繁忙,退避 %s 后重试(%d/%d)", wait, attempt, p.MaxAttempts)
+			}
+			p.sleep(wait)
+		}
+		err = submit()
+		if err == nil {
+			p.sleep(p.Throttle)
+			return attempt, nil
+		}
+		if seedClassifyErr(err.Error()) != seedErrTransient {
+			return attempt, err
+		}
+	}
+	return p.MaxAttempts, err
+}

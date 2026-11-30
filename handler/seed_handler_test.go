@@ -2,10 +2,12 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -149,5 +151,83 @@ func TestSeedJobLogRing(t *testing.T) {
 	}
 	if tail[len(tail)-1] == "" {
 		t.Fatal("最新日志不应为空")
+	}
+}
+
+// TestSeedJobFinishUnderLock 回归:finish 内部持 job.mu 时补日志不得死锁。
+// 旧实现 job.mu.Lock() 后调 job.addLog(),而 addLog 内部再次 Lock 同一把
+// 非重入 mutex → 任务收尾永久自锁,status 端点随之卡死。
+func TestSeedJobFinishUnderLock(t *testing.T) {
+	j := &seedJob{ID: "t"}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		j.finish(false, SeedReport{}, nil, nil)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("finish 死锁:收尾段不得在持锁临界区内调用会二次取锁的 addLog")
+	}
+
+	if j.Status != "completed" {
+		t.Fatalf("status = %q, want completed", j.Status)
+	}
+	if j.FinishedAt == 0 {
+		t.Fatal("FinishedAt 未落定")
+	}
+	tail := j.logTail()
+	if len(tail) == 0 || !strings.Contains(tail[len(tail)-1], "播种完成") {
+		t.Fatalf("收尾日志未写入: %v", tail)
+	}
+}
+
+// TestSeedJobFinishNoDeadlockWithReport 回归:带失败条目的报告收尾,同样不得死锁且状态正确。
+func TestSeedJobFinishNoDeadlockWithReport(t *testing.T) {
+	j := &seedJob{ID: "t"}
+	rep := &SeedReport{Status: seedRunCompletedErrors, Counts: SeedReportCounts{Failed: 2}}
+	assets := &SeedAssets{Accounts: map[string]SeedAssetAccount{}}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		j.finish(true, *rep, assets, nil)
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("带报告收尾时 addLog 死锁")
+	}
+	if j.Status != seedRunCompletedErrors {
+		t.Fatalf("status = %q, want %q", j.Status, seedRunCompletedErrors)
+	}
+	if j.report == nil || j.report.Counts.Failed != 2 {
+		t.Fatal("report 未回显")
+	}
+	if j.assets == nil {
+		t.Fatal("assets 未回显")
+	}
+}
+
+// TestSeedJobFinishFailure 失败收尾:状态 failed、Error 落定、仍不死锁。
+func TestSeedJobFinishFailure(t *testing.T) {
+	j := &seedJob{ID: "t"}
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		j.finish(false, SeedReport{}, nil, fmt.Errorf("boom"))
+	}()
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("失败收尾死锁")
+	}
+	if j.Status != "failed" || j.Error != "boom" {
+		t.Fatalf("status=%q error=%q", j.Status, j.Error)
 	}
 }
