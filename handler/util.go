@@ -312,17 +312,21 @@ func hexEncodeRaw(b []byte) string {
 
 // deriveOrLookupPublicKey 取「私钥对应的公钥」（2026-11-30 批一）。
 //
-// 分两条路：
+// 分三条路，按可靠性排序：
 //   - 经典曲线（secp256k1/ed25519/bls12381）：直接从私钥派生；
 //   - fndsa512：Go SDK 的 FnDsa512Public 未实现（见 derivePublicKeyByType），
-//     无法从私钥派生，改为**从链上签名者列表回查**——账户已上链才有公钥可查。
+//     无法从私钥派生，依次尝试：
+//     1. 链上签名者列表回查（账户已上链才有）；
+//     2. 服务端账户缓存（account_generate 时登记过才有）；
+//     3. 都查不到 → 可自纠错误。
 //
-// 回查策略（对应第三方评测「已上链账户却报未上链」的时序问题）：
-//  1. 先走带缓存查询；未命中则用 listOnchainSignersFresh 绕过缓存直查一次，
-//     避免刚领水（刚上链）的账户在 60s TTL 内被误判为未上链；
-//  2. 查到 1 个签名者 → 返回该公钥；
-//  3. 查到多个 → 返回错误并列出可选 index（多签账户无法替调用方决定）；
-//  4. 查不到 → 返回**可自纠错误**，给出可复制的 signatureMode 示例。
+// 为什么需要第 2 条：devNet 的 account.ListSigners 对任意地址一律返回
+// status 6 not found（SDK 原生直连同样失败），链上回查在当前环境不可用。
+// 缓存是 fndsa512 唯一能"自动补公钥"的路径。
+//
+// 回查策略（对应评测「已上链账户却报未上链」的时序问题）：
+// 先走带缓存查询，未命中再用 listOnchainSignersFresh 绕过缓存直查一次，
+// 避免刚领水（刚上链）的账户在 60s TTL 内被误判为未上链。
 //
 // 错误文案纪律：绝不出现「可自动派生」这类会误导的措辞——fndsa512 恰恰
 // 派生不出来，正是评测者被引向错误方向的原因。
@@ -333,7 +337,7 @@ func deriveOrLookupPublicKey(mc *milon.Client, sk crypto.SecretKeyer, keyType st
 		return derivePublicKeyByType(sk, keyType)
 	}
 
-	// fndsa512：从链上回查
+	// fndsa512 第 1 路：链上回查
 	if mc != nil {
 		keys, ok := listOnchainSigners(mc, addr)
 		if !ok {
@@ -355,10 +359,22 @@ func deriveOrLookupPublicKey(mc *milon.Client, sk crypto.SecretKeyer, keyType st
 		}
 	}
 
-	// 查不到：可自纠错误
+	// fndsa512 第 2 路：服务端账户缓存（account_generate 登记过的产物）
+	if sk != nil {
+		if pkB58, _, ok := lookupAccountKey(sk.ToHex()); ok {
+			pk, err := crypto.NewPublicKeyFromStringRelaxed(pkB58)
+			if err == nil {
+				return pk, nil
+			}
+			// 缓存值解析失败不阻断，继续走错误路径（说明缓存被污染）
+		}
+	}
+
+	// 两路都落空：可自纠错误
 	return nil, fmt.Errorf(
-		"fndsa512 无法从私钥派生公钥（Go SDK 未实现 FnDsa512Public），且账户 %s 链上查不到签名者（可能尚未上链）。"+
-			"请显式传 signatureMode：{\"type\":\"pubkey\",\"publicKey\":\"<account_generate 返回的 publicKey>\"}",
+		"fndsa512 无法从私钥派生公钥（Go SDK 未实现 FnDsa512Public），链上回查与账户缓存均未命中账户 %s。"+
+			"请显式传 signatureMode：{\"type\":\"pubkey\",\"publicKey\":\"<account_generate 返回的 publicKey>\"}；"+
+			"若账户由本服务生成过，也可直接传 account_generate 返回的 publicKey 字段",
 		addr)
 }
 func derivePublicKeyByType(sk crypto.SecretKeyer, keyType string) (*crypto.PublicKey, error) {

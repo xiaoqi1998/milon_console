@@ -489,9 +489,11 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 		return simulateAndReturn(mc, tx, requestId)
 
 	case PaymentModeMultiSigner:
-		// 2026-11-30 批一：signers 自带私钥时，ParseSignerList(derive=true)
-		// 会从私钥派生签名模式；此前 allowDerive 传 false，私钥等于被忽略。
-		signerAddrs, signerSks, signerModes, err := types.ParseSignerList(req.Signers, true)
+		// 2026-11-30 批一自查修正：ParseSignerList 第二参是 requirePrivateKey
+		// （是否**强制**要求私钥），不是"是否允许派生"。传 true 会拒绝
+		// "不带私钥、只传 signatureMode" 的合法模拟用法，破坏免私钥试跑。
+		// 保持 false：有私钥则自动派生，无私钥则要求显式 signatureMode。
+		signerAddrs, signerSks, signerModes, err := types.ParseSignerList(req.Signers, false)
 		if err != nil {
 			return nil, nil, fmt.Errorf("invalid signers: %w", err)
 		}
@@ -1680,7 +1682,8 @@ func (h *ContractHandler) dispatchSimulateMulti(mc *milon.Client, req *multiCont
 			Build())
 
 	case PaymentModeMultiSigner:
-		signerAddrs, _, signerModes, err := types.ParseSignerList(req.Signers, true)
+		// 同上：requirePrivateKey=false，保留"无私钥 + 显式 signatureMode"的模拟用法。
+		signerAddrs, _, signerModes, err := types.ParseSignerList(req.Signers, false)
 		if err != nil {
 			return nil, nil, fmt.Errorf("invalid signers: %w", err)
 		}

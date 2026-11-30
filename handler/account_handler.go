@@ -167,6 +167,12 @@ func (h *AccountHandler) GenerateAccount(c *gin.Context) {
 		KeyType:    keyType,
 	}
 
+	// 2026-11-30 批一：登记产物供后续写操作自动补公钥。
+	// 只存 sha256(私钥) → 公钥/地址，**不存私钥**（见 account_key_cache.go）。
+	// 动机：devNet 的 ListSigners 一律 not found，链上回查不可用；
+	// fndsa512 又无法从私钥派生公钥，缓存是唯一的自动补全路径。
+	registerAccountKey(resp.PrivateKey, resp.PublicKey, resp.Address, keyType)
+
 	logBusinessInfo(c, "GenerateAccount", "keyType", keyType, "address", resp.Address)
 	c.JSON(http.StatusOK, types.SuccessResponse(resp, "ok"))
 }

@@ -20,6 +20,7 @@ package handler
 //  3. deriveOrLookupPublicKey 对 fndsa512 走链上回查，查不到时报可自纠错误。
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -29,6 +30,7 @@ import (
 	"milon-api-server/types"
 
 	"github.com/milon-labs/milon-go-sdk/crypto"
+	"github.com/milon-labs/milon-go-sdk/lib"
 )
 
 // TestWriteSafeCarriesPrivateKey：WriteSafe 转成模拟请求时不得丢弃私钥。
@@ -232,5 +234,53 @@ func TestDispatchSimulateMultiPassesSecretKey(t *testing.T) {
 	}
 	if err != nil && strings.Contains(err.Error(), "无私钥可自动派生") {
 		t.Fatalf("contract_multi 私钥丢失（同构 bug）: %v", err)
+	}
+}
+
+// TestDispatchSimulateMultiSignerWithoutKey：multi_signer 模拟允许不带私钥。
+//
+// 2026-11-30 自查回归：批一曾把 ParseSignerList 的第二参从 false 改成 true，
+// 而该参是 requirePrivateKey（强制要求私钥），不是"允许派生"。改动后
+// 不带私钥、仅传 signatureMode 的合法模拟用法会被直接拒绝——破坏了
+// contract_simulate 的"免私钥试跑"卖点。本用例锁住该语义。
+func TestDispatchSimulateMultiSignerWithoutKey(t *testing.T) {
+	sk, err := crypto.SecretKeyerFromStringRelaxed(testSeedHex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, _ := derivePublicKeyByType(sk, "secp256k1")
+	addr, _ := crypto.NewAddressFromPublicKey(pk)
+
+	// 不带 privateKey，只给 signatureMode —— 模拟阶段的合法用法
+	signers := []types.SignerEntry{{
+		Address:       addr.ToBase58(),
+		SignatureMode: json.RawMessage(`{"type":"pubkey","publicKey":"` + pk.ToBase58() + `"}`),
+	}}
+	if _, _, _, err := types.ParseSignerList(signers, false); err != nil {
+		t.Fatalf("无签名私钥但显式传 signatureMode 应被接受: %v", err)
+	}
+}
+
+// TestDispatchSimulateMultiSignerDerivesFromKey：signers 带私钥时应自动派生模式。
+func TestDispatchSimulateMultiSignerDerivesFromKey(t *testing.T) {
+	sk, err := crypto.SecretKeyerFromStringRelaxed(testSeedHex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pk, _ := derivePublicKeyByType(sk, "secp256k1")
+	addr, _ := crypto.NewAddressFromPublicKey(pk)
+
+	signers := []types.SignerEntry{{
+		Address:    addr.ToBase58(),
+		PrivateKey: testSeedHex,
+		KeyType:    "secp256k1",
+	}}
+	_, _, modes, err := types.ParseSignerList(signers, false)
+	if err != nil {
+		t.Fatalf("带私钥应可派生签名模式: %v", err)
+	}
+	pub, ok := modes[0].(lib.PubKeySignatureMode)
+	if !ok || pub.PublicKey.ToBase58() != pk.ToBase58() {
+		t.Fatalf("应从私钥派生公钥模式, got %T", modes[0])
 	}
 }

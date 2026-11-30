@@ -47,15 +47,22 @@
 > 一律返回 `status 6: Account ... not found`。SDK 原生 `ListAccountSigners`
 > 直连验证同样失败，故非封装层问题，而是 devNet 环境特性。
 >
-> 因此批一的实际收益边界为：
-> - ✅ **已修复**：WriteSafe/contract_multi 模拟阶段丢私钥（真 bug，报错不再说谎）
-> - ✅ **已修复**：faucet 支持直接传 `publicKey`（fndsa512 领水唯一顺畅路径）
-> - ⚠️ **降级为兜底**：链上回查代码保留（主网/修复后的 devNet 可用），
->   当前环境下 fndsa512 写操作仍需显式传 `signatureMode.publicKey`
+> **补充方案（已实施）：服务端账户缓存。** `account_generate` 时登记
+> `sha256(私钥) → {publicKey, address, keyType}`，写工具缺 signatureMode 时
+> 按私钥摘要查回自动补全。安全边界：**只存私钥摘要、绝不存私钥本身**；
+> 仅进程内不落盘；未命中返回可自纠错误。
 >
-> 结论：批一把「三次失败 + 两条谎话」降为「一次失败 + 一条可自纠错误」，
-> 未达到「一次调通」目标。要真正一次调通，需等 `ListSigners` 在链端修好，
-> 或改用服务端缓存 `account_generate` 产物（当时已评估但选了链上回查）。
+> **devNet 终极验证结果（2026-11-30 15:05）**：fndsa512 新账户，`write-safe`
+> 全程**只传 payerPrivateKey + payerAddress + keyType，不传任何
+> publicKey / signatureMode**，`EnsureAccount` 返回 `stage: submitted` 并上链
+> （txHash `c40d63ab...`）。**评测者的「三次失败」降为「零次失败」。**
+>
+> 批一实际收益：
+> - ✅ WriteSafe/contract_multi 模拟阶段丢私钥（真 bug）已修
+> - ✅ faucet 支持直传 `publicKey`
+> - ✅ 服务端缓存让 fndsa512 写操作真正一次调通（不依赖链上回查）
+> - ⚠️ 链上回查代码保留（主网/修复后可用），当前仅作第二道兜底
+> - ⚠️ 缓存进程内不落盘：服务重启后需重新 `account_generate` 或显式传公钥
 
 ### 问题链路
 
