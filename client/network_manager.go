@@ -2,6 +2,7 @@ package client
 
 import (
 	"fmt"
+	neturl "net/url"
 	"sync"
 
 	milon "github.com/milon-labs/milon-go-sdk"
@@ -24,21 +25,36 @@ type NetworkManager struct {
 	clients        map[string]*milon.Client
 }
 
-// NewNetworkManager creates a NetworkManager with localNet and devNet pre-configured,
-// then creates a client for the default network.
-// If rpcUrl is non-empty, it overrides the devNet RPC endpoint (from MILON_RPC_URL).
-func NewNetworkManager(defaultNetwork string, rpcUrl string) *NetworkManager {
+// NewNetworkManager creates a NetworkManager with the development cluster
+// endpoints pre-configured, then creates a client for the default network.
+//
+// The registry holds the proxied endpoint (devNet) plus the directly
+// reachable cluster nodes (dev-node1..4). All of them belong to the same
+// chain, so they share a chain id and can be switched between freely.
+//
+// Overrides:
+//   - rpcUrl, when non-empty, replaces the devNet (proxied) endpoint.
+//   - devNodeUrls, when non-empty, replaces the whole built-in direct node
+//     list: the i-th URL becomes the network "dev-node(i+1)", so the number
+//     of registered direct nodes follows the list length.
+//
+// devNodeUrls is variadic so callers that do not override the node list keep
+// the two-argument form.
+func NewNetworkManager(defaultNetwork string, rpcUrl string, devNodeUrls ...string) *NetworkManager {
 	nm := &NetworkManager{
 		networks: make(map[string]milon.Network),
 		clients:  make(map[string]*milon.Client),
 	}
 
-	nm.networks[milon.LocalNet.Name] = milon.LocalNet
 	devNet := milon.DevNet
 	if rpcUrl != "" {
 		devNet.RpcUrl = rpcUrl
 	}
 	nm.networks[devNet.Name] = devNet
+
+	for _, node := range buildDevNodes(devNodeUrls) {
+		nm.networks[node.Name] = node
+	}
 
 	if _, ok := nm.networks[defaultNetwork]; !ok {
 		defaultNetwork = milon.DevNet.Name
@@ -50,6 +66,42 @@ func NewNetworkManager(defaultNetwork string, rpcUrl string) *NetworkManager {
 	}
 
 	return nm
+}
+
+// buildDevNodes returns the direct cluster nodes to register.
+//
+// With no override the built-in list is used verbatim. With an override the
+// list is rebuilt from the given URLs: names stay dev-node1, dev-node2, … and
+// the gRPC address is derived from the URL host (direct nodes serve the
+// block stream on 50051).
+func buildDevNodes(override []string) []milon.Network {
+	if len(override) == 0 {
+		return milon.DevNodes
+	}
+
+	nodes := make([]milon.Network, 0, len(override))
+	for i, url := range override {
+		node := milon.Network{
+			Name:     fmt.Sprintf("dev-node%d", i+1),
+			ChainId:  milon.DevNetChainId,
+			RpcUrl:   url,
+			GrpcAddr: devNodeGrpcAddr(url),
+		}
+		nodes = append(nodes, node)
+	}
+	return nodes
+}
+
+// devNodeGrpcAddr derives the block stream address for an overridden node
+// URL. The host is always taken from the URL: the override may point at a
+// different host than the built-in node of the same index, and reusing the
+// built-in gRPC address would send the block stream to the wrong machine.
+func devNodeGrpcAddr(url string) string {
+	host := url
+	if parsed, err := neturl.Parse(url); err == nil && parsed.Hostname() != "" {
+		host = parsed.Hostname()
+	}
+	return host + ":50051"
 }
 
 // ListNetworks returns all available networks, marking the current one.

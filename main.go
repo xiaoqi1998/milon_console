@@ -17,7 +17,7 @@ import (
 func main() {
 	cfg := config.LoadConfig()
 
-	nm := client.NewNetworkManager(cfg.DefaultNetwork, cfg.RpcUrl, cfg.DevNodeUrls)
+	nm := client.NewNetworkManager(cfg.DefaultNetwork, cfg.RpcUrl, cfg.DevNodeUrls...)
 
 	r := gin.New()
 	r.Use(gin.Recovery())

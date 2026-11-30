@@ -3079,17 +3079,17 @@ var API_DOCS = {
   'net-list': {
     desc: '获取所有可用网络列表，返回每个网络的名称、链 ID、RPC 地址及是否为当前网络。',
     params: [],
-    response: { success: true, code: 0, message: 'ok', data: [{ name: 'devNet', chainId: 900000001, rpcUrl: 'http://...', current: true }] },
+    response: { success: true, code: 0, message: 'ok', data: [{ name: 'devNet', chainId: 10010, rpcUrl: 'http://...', current: true }] },
   },
   'net-current': {
     desc: '获取当前正在使用的网络配置。',
     params: [],
-    response: { success: true, code: 0, message: 'ok', data: { name: 'devNet', chainId: 900000001, rpcUrl: 'http://...', current: true } },
+    response: { success: true, code: 0, message: 'ok', data: { name: 'devNet', chainId: 10010, rpcUrl: 'http://...', current: true } },
   },
   'net-switch': {
-    desc: '切换当前网络。支持 devNet、localNet。',
-    params: [{ name: 'network', type: 'string', required: true, desc: '目标网络名称（devNet / localNet）' }],
-    response: { success: true, code: 0, message: 'ok', data: { name: 'devNet', chainId: 900000001, current: true } },
+    desc: '切换当前网络。支持 devNet（走代理）与 dev-node1..dev-node4（直连节点，同一开发集群）。',
+    params: [{ name: 'network', type: 'string', required: true, desc: '目标网络名称（devNet / dev-node1..dev-node4）' }],
+    response: { success: true, code: 0, message: 'ok', data: { name: 'devNet', chainId: 10010, current: true } },
   },
   'health': {
     desc: '健康检查，返回当前链的最新区块高度与链 ID，可用于探活。',

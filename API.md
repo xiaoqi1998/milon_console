@@ -6,7 +6,7 @@ Milon API Server 将 Milon Go SDK 封装为一组 RESTful HTTP 接口，提供�
 
 - **Base URL**: `http://localhost:8080`
 - **默认端口**: `8080`（可通过环境变量 `SERVER_PORT` 修改）
-- **默认网络**: `devNet`（可通过环境变量 `DEFAULT_NETWORK` 修改，支持 `devNet`、`localNet`）
+- **默认网络**: `devNet`（可通过环境变量 `DEFAULT_NETWORK` 修改，支持 `devNet`、`dev-node1`..`dev-node4`）
 - **Content-Type**: `application/json`（POST 请求需携带）
 - **CORS**: 默认允许所有来源（可通过环境变量 `ALLOWED_ORIGINS` 配置）
 
@@ -35,7 +35,7 @@ curl -H 'X-Milon-Network: devNet' http://localhost:8080/api/chain-head
 ```
 
 - 头缺失：走**服务端默认网络**（启动配置，或 `POST /api/network/switch` 最近所设）——与历史行为一致。
-- 头为已知网络名（`localNet` / `devNet`，未来 `mainNet`）：该次请求路由到对应网络，client 按网缓存复用。
+- 头为已知网络名（`devNet` / `dev-node1`..`dev-node4`，未来 `mainNet`）：该次请求路由到对应网络，client 按网缓存复用。
 - 头为未知网络名：返回 400（`ERR_INVALID_PARAMETER`），message 指明未知名。
 - 多用户共享同一 server 时各带各的头，互不影响；`network_switch` 只改默认网络，不再影响显式指定网络的请求。
 - MCP 侧等价能力：对 /mcp 请求携带 X-Milon-Network 头（客户端在 mcpServers 配置的 headers 中设置），效果与 REST 相同。
@@ -321,16 +321,32 @@ curl http://localhost:8080/api/network/list
   "data": [
     {
       "name": "devNet",
-      "chainId": 2,
-      "rpcUrl": "https://devnet-rpc.milon.io",
-      "inxUrl": "https://devnet-inx.milon.io",
+      "chainId": 10010,
+      "rpcUrl": "https://dev-api.milonlabs.com/v1/rpc",
       "current": true
     },
     {
-      "name": "localNet",
-      "chainId": 0,
-      "rpcUrl": "http://127.0.0.1:8080",
-      "inxUrl": "http://127.0.0.1:8081",
+      "name": "dev-node1",
+      "chainId": 10010,
+      "rpcUrl": "http://dev-node1.milonlabs.com:6280/v1/rpc",
+      "current": false
+    },
+    {
+      "name": "dev-node2",
+      "chainId": 10010,
+      "rpcUrl": "http://dev-node2.milonlabs.com:6280/v1/rpc",
+      "current": false
+    },
+    {
+      "name": "dev-node3",
+      "chainId": 10010,
+      "rpcUrl": "http://dev-node3.milonlabs.com:6280/v1/rpc",
+      "current": false
+    },
+    {
+      "name": "dev-node4",
+      "chainId": 10010,
+      "rpcUrl": "http://dev-node4.milonlabs.com:6280/v1/rpc",
       "current": false
     }
   ],
@@ -380,7 +396,7 @@ curl http://localhost:8080/api/network/current
 
 - **方法**: `POST`
 - **路径**: `/api/network/switch`
-- **说明**: 切换当前激活的网络。支持 `devNet`、`localNet`。方案 A 后语义为设置服务端默认网络——仅影响未携带 `X-Milon-Network` 头的请求。
+- **说明**: 切换当前激活的网络。支持 `devNet`（走代理）与 `dev-node1`..`dev-node4`（直连开发节点，同一集群）。方案 A 后语义为设置服务端默认网络——仅影响未携带 `X-Milon-Network` 头的请求。
 
 **请求参数**
 
@@ -508,7 +524,7 @@ curl http://localhost:8080/api/mcp/tools
   "data": [
     {
       "name": "network_list",
-      "description": "列出内置网络（devNet/localNet）及当前网络",
+      "description": "列出内置网络（devNet 走代理，dev-node1..dev-node4 直连节点）及当前网络",
       "group": "网络",
       "method": "GET",
       "path": "/api/network/list"

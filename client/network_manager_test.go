@@ -6,8 +6,8 @@ import (
 )
 
 // TestClientFor 锁定请求级网络解析的三态 + 缓存复用 + RPC 覆盖。
-// 注意 milon.NewClient 只加载 IDL 不拨号，localNet(127.0.0.1:6280 无服务)
-// 也能创建成功，后续请求才失败——测试环境安全。
+// 注意 milon.NewClient 只加载 IDL 不拨号，节点地址不可达也能创建成功，
+// 后续请求才失败——测试环境安全。
 func TestClientFor(t *testing.T) {
 	nm := NewNetworkManager("devNet", "")
 
@@ -21,12 +21,12 @@ func TestClientFor(t *testing.T) {
 	}
 
 	// 合法名 → 对应网络
-	_, cfg2, err := nm.ClientFor("localNet")
+	_, cfg2, err := nm.ClientFor("dev-node1")
 	if err != nil {
-		t.Fatalf("localNet 不应报错: %v", err)
+		t.Fatalf("dev-node1 不应报错: %v", err)
 	}
-	if cfg2.Name != "localNet" {
-		t.Fatalf("应返回 localNet, got %q", cfg2.Name)
+	if cfg2.Name != "dev-node1" {
+		t.Fatalf("应返回 dev-node1, got %q", cfg2.Name)
 	}
 
 	// 同网复用同一 client 实例（缓存）
@@ -45,5 +45,103 @@ func TestClientFor(t *testing.T) {
 	_, cfg3, _ := nm2.ClientFor("devNet")
 	if cfg3.RpcUrl != "http://127.0.0.1:19999" {
 		t.Fatalf("devNet RpcUrl 应被覆盖, got %q", cfg3.RpcUrl)
+	}
+}
+
+// TestNetworkRegistry 锁定内置网络表：代理端点 + 四个直连节点，全部同属
+// 一个链（chain id 相同），且不再有 localNet。
+func TestNetworkRegistry(t *testing.T) {
+	nm := NewNetworkManager("devNet", "")
+
+	list := nm.ListNetworks()
+	names := make(map[string]NetworkInfo, len(list))
+	for _, n := range list {
+		names[n.Name] = n
+	}
+
+	want := []string{"devNet", "dev-node1", "dev-node2", "dev-node3", "dev-node4"}
+	for _, name := range want {
+		info, ok := names[name]
+		if !ok {
+			t.Fatalf("网络表应包含 %q, 实际: %v", name, names)
+		}
+		if info.ChainId != 10010 {
+			t.Fatalf("%s 的 chainId 应为 10010, got %d", name, info.ChainId)
+		}
+		if info.RpcUrl == "" {
+			t.Fatalf("%s 的 RpcUrl 不应为空", name)
+		}
+	}
+
+	if _, ok := names["localNet"]; ok {
+		t.Fatal("localNet 已下线, 网络表不应再包含它")
+	}
+
+	// 默认网络应被标记为 current
+	current := 0
+	for _, n := range list {
+		if n.Current {
+			current++
+		}
+	}
+	if current != 1 {
+		t.Fatalf("应恰有 1 个 current 网络, got %d", current)
+	}
+}
+
+// TestDevNodesOverride 锁定 MILON_DEV_NODES 覆盖：给定 URL 列表后，直连
+// 节点的 RpcUrl 全部换成该列表，条目数量随列表变化。
+func TestDevNodesOverride(t *testing.T) {
+	override := []string{"http://10.0.0.1:6280/v1/rpc", "http://10.0.0.2:6280/v1/rpc"}
+
+	nm := NewNetworkManager("devNet", "", override...)
+
+	names := map[string]string{}
+	for _, n := range nm.ListNetworks() {
+		names[n.Name] = n.RpcUrl
+	}
+
+	if got := names["dev-node1"]; got != override[0] {
+		t.Fatalf("dev-node1 应被覆盖为 %q, got %q", override[0], got)
+	}
+	if got := names["dev-node2"]; got != override[1] {
+		t.Fatalf("dev-node2 应被覆盖为 %q, got %q", override[1], got)
+	}
+	// 覆盖列表只有 2 项 → 只注册 2 个直连节点
+	if _, ok := names["dev-node3"]; ok {
+		t.Fatal("覆盖列表只有 2 项, 不应注册 dev-node3")
+	}
+	// 代理端点不受直连节点覆盖影响
+	if got := names["devNet"]; got != "https://dev-api.milonlabs.com/v1/rpc" {
+		t.Fatalf("devNet 应保持代理端点, got %q", got)
+	}
+}
+
+// TestDevNodesOverrideGrpcAddr 锁定覆盖时的 gRPC 地址推导：地址必须来自
+// 覆盖 URL 的主机名，不能沿用内置列表——覆盖可能指向另一台机器。
+func TestDevNodesOverrideGrpcAddr(t *testing.T) {
+	nm := NewNetworkManager("devNet", "", "http://10.9.9.9:6280/v1/rpc")
+
+	_, cfg, err := nm.ClientFor("dev-node1")
+	if err != nil {
+		t.Fatalf("不应报错: %v", err)
+	}
+	if cfg.GrpcAddr != "10.9.9.9:50051" {
+		t.Fatalf("gRPC 地址应由覆盖 URL 的主机名推导, got %q", cfg.GrpcAddr)
+	}
+	if cfg.ChainId != 10010 {
+		t.Fatalf("覆盖后 chainId 应仍为 10010, got %d", cfg.ChainId)
+	}
+}
+
+// TestDefaultNetworkFallback 锁定默认网络名非法时回落 devNet。
+func TestDefaultNetworkFallback(t *testing.T) {
+	nm := NewNetworkManager("not-a-network", "")
+	_, cfg, err := nm.ClientFor("")
+	if err != nil {
+		t.Fatalf("不应报错: %v", err)
+	}
+	if cfg.Name != "devNet" {
+		t.Fatalf("非法默认网络应回落 devNet, got %q", cfg.Name)
 	}
 }

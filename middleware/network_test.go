@@ -44,9 +44,9 @@ func TestResolveNetwork(t *testing.T) {
 		header string
 		want   string
 	}{
-		{"", "devNet"},           // 不带 → 默认网络
-		{"devNet", "devNet"},     // 显式 devNet
-		{"localNet", "localNet"}, // 显式 localNet
+		{"", "devNet"},             // 不带 → 默认网络
+		{"devNet", "devNet"},       // 显式 devNet
+		{"dev-node1", "dev-node1"}, // 显式直连节点
 	}
 	for _, tc := range cases {
 		w := httptest.NewRecorder()

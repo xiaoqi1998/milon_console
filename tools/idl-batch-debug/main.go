@@ -67,7 +67,7 @@ type result struct {
 }
 
 func main() {
-	networkFlag := flag.String("network", "devNet", "network: localNet | devNet")
+	networkFlag := flag.String("network", "devNet", "network: devNet | dev-node1..dev-node4")
 	appFlag := flag.String("app", "", "only run this app (e.g. token)")
 	methodFlag := flag.String("method", "", "only run this method (with -app)")
 	jsonFlag := flag.Bool("json", false, "output JSON")
@@ -75,13 +75,21 @@ func main() {
 
 	var network milon.Network
 	switch *networkFlag {
-	case "localNet", "LocalNet":
-		network = milon.LocalNet
 	case "devNet", "DevNet":
 		network = milon.DevNet
 	default:
-		fmt.Printf("unknown network %q (use localNet|devNet)\n", *networkFlag)
-		os.Exit(1)
+		found := false
+		for _, n := range milon.DevNodes {
+			if n.Name == *networkFlag {
+				network = n
+				found = true
+				break
+			}
+		}
+		if !found {
+			fmt.Printf("unknown network %q (use devNet or one of dev-node1..dev-node4)\n", *networkFlag)
+			os.Exit(1)
+		}
 	}
 
 	client, err := milon.NewClient(network)

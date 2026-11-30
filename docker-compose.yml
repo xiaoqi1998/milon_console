@@ -20,6 +20,9 @@ services:
       # 忘了同步就会把流量指回废弃节点(2026-11-20 devnet.milonlabs.com 停摆教训),
       # 缺省不设、跟随 gosdk 内置值即可;确需临时覆盖再解开:
       # - MILON_RPC_URL=https://dev-api.milonlabs.com/v1/rpc
+      # MILON_DEV_NODES 覆盖直连节点列表(逗号分隔),第 i 项成为 dev-node(i+1);
+      # 缺省不设、跟随 gosdk 内置的四个直连节点:
+      # - MILON_DEV_NODES=http://dev-node1.milonlabs.com:6280/v1/rpc,http://dev-node2.milonlabs.com:6280/v1/rpc
     volumes:
       - /etc/localtime:/etc/localtime:ro
     networks:

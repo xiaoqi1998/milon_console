@@ -45,7 +45,7 @@ func RegisterResources(srv *mcp.Server, exec *Executor) {
 		URI:         "milon://network",
 		Name:        "network",
 		Title:       "当前网络",
-		Description: "服务端当前默认网络（devNet/localNet）；请求级网络由 X-Milon-Network 头覆盖",
+		Description: "服务端当前默认网络（devNet 走代理，或 dev-node1..dev-node4 直连节点）；请求级网络由 X-Milon-Network 头覆盖",
 		MIMEType:    "application/json",
 	}, func(ctx context.Context, req *mcp.ReadResourceRequest) (*mcp.ReadResourceResult, error) {
 		return readRESTResource(ctx, exec, RESTMapping{Method: "GET", PathTemplate: "/api/network/current"}, "milon://network", nil)

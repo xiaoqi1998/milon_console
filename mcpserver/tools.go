@@ -37,7 +37,7 @@ type signatureModeSpec struct {
 }
 
 type networkSwitchArgs struct {
-	Network string `json:"network" jsonschema:"目标网络名：devNet 或 localNet"`
+	Network string `json:"network" jsonschema:"目标网络名：devNet（走代理）或 dev-node1..dev-node4（直连节点）"`
 }
 
 type accountGenerateArgs struct {

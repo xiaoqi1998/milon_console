@@ -4,7 +4,7 @@ Milon API Server 将 Milon Go SDK 封装成 RESTful HTTP API，并提供一个�
 
 ## 功能概览
 
-- 网络切换：内置 `devNet`、`localNet`，支持运行时切换当前网络。
+- 网络切换：内置 `devNet`（走代理）与 `dev-node1`..`dev-node4`（直连开发节点，同一集群），支持运行时切换当前网络。
 - 合约读写：提供 `/api/read`、`/api/read/multi`、`/api/simulate`、`/api/write` 等通用合约接口。
 - IDL 元数据发现：通过 `/api/idl/metadata` 暴露当前 SDK 已加载的 app、方法、参数、返回值与 signer 角色。
 - 交易能力：支持交易查询、事件查询、等待确认、模拟、提交和 postcard 解析。
@@ -85,8 +85,9 @@ curl http://localhost:8080/api/version
 | `ALLOWED_ORIGINS` | `*` | CORS 允许来源 |
 | `ENABLE_UTIL_SIGN` | `false` | 是否启用 `/api/util/sign` 服务端签名接口 |
 | `SIGNER_PRIVATE_KEY` | 空 | 服务端签名私钥，按需使用 |
-| `DEFAULT_NETWORK` | `devNet` | 默认网络，支持 `devNet`、`localNet` |
-| `MILON_RPC_URL` | 空 | 自定义 RPC 地址 |
+| `DEFAULT_NETWORK` | `devNet` | 默认网络，支持 `devNet`（走代理）、`dev-node1`..`dev-node4`（直连节点） |
+| `MILON_RPC_URL` | 空 | 覆盖 `devNet`（代理）的 RPC 地址 |
+| `MILON_DEV_NODES` | 空 | 覆盖直连节点列表，逗号分隔；第 i 项成为 `dev-node(i+1)`，条目数随列表长度变化 |
 | `MILON_CHAIN_ID` | `0` | 自定义 chain id |
 | `ENABLE_BODY_LOG` | `false` | 是否记录请求体与响应体（脱敏后输出，见下方说明） |
 | `MCP_AUTH_TOKEN` | 空 | `/mcp` 端点的 Bearer 鉴权令牌；为空时不鉴权 |
@@ -101,7 +102,8 @@ ALLOWED_ORIGINS=https://your-domain.com
 ENABLE_UTIL_SIGN=false
 # ENABLE_BODY_LOG=true   # 开启请求/响应体日志（敏感字段自动脱敏）
 # SIGNER_PRIVATE_KEY=base58_or_hex_private_key
-# MILON_RPC_URL=https://devnet.milonlabs.com/v1/rpc
+# MILON_RPC_URL=https://dev-api.milonlabs.com/v1/rpc
+# MILON_DEV_NODES=http://dev-node1.milonlabs.com:6280/v1/rpc,http://dev-node2.milonlabs.com:6280/v1/rpc
 # MILON_CHAIN_ID=2
 ```
 

@@ -139,8 +139,9 @@ REST 端点在 handler/、MCP 壳与本手册在 mcpserver/、链 SDK 在 gosdk-
 	"chain": `# Milon 链特性 (doc_version ` + guideDocVersion + `)
 
 ## 基础
-- 网络：devNet / localNet。network_switch 改服务端默认；X-Milon-Network 请求头按请求覆盖
-- chainId：900000001（vc_attestation 缺省值）
+- 网络：devNet（走代理 https://dev-api.milonlabs.com/v1/rpc）+ dev-node1..dev-node4（直连节点，同链可互换）
+  network_switch 改服务端默认；X-Milon-Network 请求头按请求覆盖
+- chainId：10010（开发集群；vc_attestation 缺省值仍是 900000001）
 - 代币：MIL，6 位精度 → 1 MIL = 1,000,000 最小单位；所有 amount 参数一律最小单位
 - 地址：base58，20 字节。派生必须用 util_derive_address 或 account_generate 的返回，勿本地计算
 - 交易：postcard 格式；交易哈希 hex 或 base58 均可作为查询参数

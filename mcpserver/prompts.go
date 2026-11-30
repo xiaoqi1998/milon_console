@@ -34,7 +34,7 @@ func RegisterPrompts(srv *mcp.Server) {
 2. 查合约调用链：idl_apps → milon://idl/apps/{app}（或 idl_methods）→ contract_read / contract_write
 3. 转账：transfer_mil → tx_track 确认；批量归集用 bulk_transfer（异步 jobId，bulk_transfer_status 轮询）
 4. 整段流程直接用编排工具：sft_flow / vc_flow，别手工逐步拼
-5. 请求级网络切换：请求头 X-Milon-Network（devNet/localNet）
+5. 请求级网络切换：请求头 X-Milon-Network（devNet 或 dev-node1..dev-node4）
 6. 任何错误码先 error_lookup；手册没讲清的读源码 %s`, sourceRepoURL)), nil
 	})
 
