@@ -11,7 +11,6 @@ import (
 
 // ==================== 播种器 v2:配置模型 ====================
 // SeedConfig 是唯一真相源:校验、模板展开、计划生成、执行全部围绕它。
-// 规格见 docs/superpowers/specs/2026-10-19-seed-builder-v2-design.md §2。
 
 // seedBalanceTiers 余额档位 → MIL 数(展示口径;执行期乘 seedMil 转最小单位)。
 // one=1 MIL:2026-11-25 水龙头降为单次 1 MIL 后唯一零充值可达成档。
