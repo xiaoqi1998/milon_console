@@ -173,6 +173,7 @@ func main() {
 		api.GET("/tool/seed/plan", seedJobHandler.SeedPlanPreview)
 		api.POST("/tool/seed", seedJobHandler.Seed)
 		api.GET("/tool/seed/status/:id", seedJobHandler.SeedStatus)
+		api.GET("/tool/seed/latest", seedJobHandler.SeedLatest)
 
 		// VC flow (faucet + DID + credentials issuance + disclosure, end-to-end)
 		api.POST("/tool/vc-flow", vcFlowHandler.VcFlow)

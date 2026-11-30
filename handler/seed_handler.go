@@ -350,6 +350,44 @@ func seedModulesOf(ap seedActionPlan) []string {
 	return out
 }
 
+// SeedLatest 返回最近一次任务(GET /api/tool/seed/latest)。
+// 用途:前端把 jobId 只存内存,刷新页面就丢,而服务端任务仍在跑。
+// 本端点让前端在无 jobId 时问「最近有任务吗」,据此恢复轮询或展示报告。
+// 无任务时返回 success + 空 jobId(空是正常状态,不是 404)。
+func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
+	h.jobsMu.Lock()
+	id, status, startedAt, finishedAt := "", "", int64(0), int64(0)
+	// 优先运行中的任务
+	if h.runningID != "" {
+		if job := h.jobs[h.runningID]; job != nil {
+			id, status, startedAt = job.ID, job.Status, job.StartedAt
+			job.mu.Lock()
+			finishedAt = job.FinishedAt
+			job.mu.Unlock()
+		}
+	}
+	// 没有运行中的:取任务表里 StartedAt 最大的一条
+	if id == "" {
+		var newest *seedJob
+		for _, job := range h.jobs {
+			if newest == nil || job.StartedAt > newest.StartedAt {
+				newest = job
+			}
+		}
+		if newest != nil {
+			id, startedAt = newest.ID, newest.StartedAt
+			newest.mu.Lock()
+			status, finishedAt = newest.Status, newest.FinishedAt
+			newest.mu.Unlock()
+		}
+	}
+	h.jobsMu.Unlock()
+
+	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+		"jobId": id, "status": status, "startedAt": startedAt, "finishedAt": finishedAt,
+	}, "ok"))
+}
+
 // SeedStatus 返回任务进度快照。
 func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 	id := c.Param("id")

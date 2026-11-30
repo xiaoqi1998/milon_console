@@ -2786,6 +2786,7 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 | `/api/tool/seed/dataset` | `GET` | 断点状态文件只读视图：按 configHash 命名空间汇总各模块阶段产物（代币/SFT 地址等） |
 | `/api/tool/seed` | `POST` | 启动播种任务（异步，202 返回 `jobId`；**同刻仅一个**，重复返回 409） |
 | `/api/tool/seed/status/:id` | `GET` | 任务进度快照（模块阶段/日志 tail/动作清单/执行报告/链上资产） |
+| `/api/tool/seed/latest` | `GET` | 最近一次任务 `{jobId, status, startedAt, finishedAt}`；无任务时 `jobId` 为空。前端刷新后用它在无 jobId 时恢复进度 |
 
 #### 71. GET /api/tool/seed/templates
 

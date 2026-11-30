@@ -2,10 +2,12 @@
 // 依赖 app.js 的全局:apiFetch / $ / el / showToast
 // 数据流:动作面板 → seedPlanPayload() → POST /api/tool/seed/plan(防抖 500ms)→ 计划预览
 //        → POST /api/tool/seed → GET /api/tool/seed/status/:id 轮询 → 地址表
+//        刷新后 GET /api/tool/seed/latest 找回最近任务,自动恢复轮询/报告
 // 2026-11-30 契约:服务端只认 actions(规模/开关全在动作参数里),不再有 config 表单。
 // node 直抽可加载:无顶层 await、无顶层 fetch;初始化由 DOMContentLoaded 守卫 + 元素存在检查。
 
 var SEED_DEFAULT_PHRASE = 'milon-devnet-seed-v1';
+var SEED_JOB_KEY = 'seedV2JobId'; // jobId 落 localStorage:刷新后据此恢复进度
 var seedState = { jobId: null, pollTimer: null };
 var seedPreviewTimer = null;
 var seedTemplateCache = null;
@@ -206,6 +208,7 @@ function seedRenderActionTrace(actions) {
 
 function seedBeginJob(jobId) {
   seedState.jobId = jobId;
+  try { localStorage.setItem(SEED_JOB_KEY, jobId); } catch (e) { /* 隐私模式不阻塞 */ }
   if (seedEl('seedJobId')) seedEl('seedJobId').textContent = jobId;
   if (seedEl('seedStatus')) seedEl('seedStatus').textContent = 'running';
   if (seedEl('seedStages')) seedEl('seedStages').textContent = '启动中…';
@@ -216,6 +219,85 @@ function seedBeginJob(jobId) {
   seedPoll();
 }
 
+// seedClearJob 任务结束:清内存与 localStorage,避免下次刷新又去找旧任务
+function seedClearJob() {
+  seedState.jobId = null;
+  try { localStorage.removeItem(SEED_JOB_KEY); } catch (e) { /* 忽略 */ }
+  if (seedEl('seedJobId')) seedEl('seedJobId').textContent = '—';
+}
+
+// seedResumeJob 页面加载时恢复进度:先看 localStorage,再问服务端最近任务。
+// 旧实现 jobId 只存内存,刷新即丢,而服务端任务仍在跑——这是「刷新看不到进度」的根因。
+function seedResumeJob() {
+  var saved = null;
+  try { saved = localStorage.getItem(SEED_JOB_KEY); } catch (e) { saved = null; }
+  var apply = function (id, status) {
+    if (!id) return false;
+    // 已完成的任务:仍走一次 status 拉报告,但不恢复轮询
+    seedState.jobId = id;
+    if (seedEl('seedJobId')) seedEl('seedJobId').textContent = id;
+    if (seedEl('seedStatus')) seedEl('seedStatus').textContent = status || 'running';
+    if (status === 'running' || !status) {
+      if (seedEl('seedStages')) seedEl('seedStages').textContent = '恢复中…';
+      seedPoll();
+    } else {
+      // 已结束:拉一次快照把日志/报告/地址表补上
+      seedFetchOnce(id);
+    }
+    return true;
+  };
+  if (saved) {
+    apply(saved, null);
+    return;
+  }
+  apiFetch('/api/tool/seed/latest')
+    .then(function (r) { return r.json(); })
+    .then(function (body) {
+      if (!body.success) return;
+      var d = body.data || {};
+      apply(d.jobId, d.status);
+    })
+    .catch(function () { /* 服务端不可达:保持空白,不打扰用户 */ });
+}
+
+// seedFetchOnce 拉一次状态快照并渲染(不排下一次轮询)
+function seedFetchOnce(jobId) {
+  apiFetch('/api/tool/seed/status/' + encodeURIComponent(jobId))
+    .then(function (r) { return r.json(); })
+    .then(function (body) {
+      if (!body.success) { seedClearJob(); return; }
+      var d = body.data;
+      if (seedEl('seedStatus')) seedEl('seedStatus').textContent = d.status || '';
+      seedRenderStages(d.stages);
+      seedRenderLogs(d.logs);
+      seedRenderReport(d.report, d.assets, d.actions);
+      if (d.status === 'completed' || d.status === 'completed_with_errors') {
+        seedRenderAddrTable(d.accounts || {});
+      }
+      seedClearJob();
+    })
+    .catch(function () { seedClearJob(); });
+}
+
+function seedRenderStages(stages) {
+  var stageBox = seedEl('seedStages');
+  if (!stageBox) return;
+  stageBox.textContent = Object.keys(stages || {}).sort().map(function (m) {
+    var names = stages[m] || [];
+    return (SEED_MODULE_LABELS[m] || m) + ': ' + names.length + ' 阶段 — ' + names.join(' / ');
+  }).join('\n') || '(尚未落盘)';
+}
+
+function seedRenderLogs(logs) {
+  var logBox = seedEl('seedLog');
+  if (!logBox) return;
+  var text = (logs || []).join('\n');
+  if (logBox.textContent !== text) {
+    logBox.textContent = text;
+    logBox.scrollTop = logBox.scrollHeight;
+  }
+}
+
 function seedPoll() {
   if (!seedState.jobId) return;
   apiFetch('/api/tool/seed/status/' + encodeURIComponent(seedState.jobId))
@@ -223,29 +305,15 @@ function seedPoll() {
     .then(function (body) {
       if (!body.success) {
         showToast(body.message || '进度查询失败', 'error');
-        seedState.jobId = null;
+        seedClearJob();
         return;
       }
       var d = body.data;
       if (seedEl('seedStatus')) seedEl('seedStatus').textContent = d.status || '';
-      var stageBox = seedEl('seedStages');
-      if (stageBox) {
-        stageBox.textContent = Object.keys(d.stages || {}).sort().map(function (m) {
-          var names = d.stages[m] || [];
-          return (SEED_MODULE_LABELS[m] || m) + ': ' + names.length + ' 阶段 — ' + names.join(' / ');
-        }).join('\n') || '(尚未落盘)';
-      }
-      var logBox = seedEl('seedLog');
-      if (logBox) {
-        var logs = (d.logs || []).join('\n');
-        if (logBox.textContent !== logs) {
-          logBox.textContent = logs;
-          logBox.scrollTop = logBox.scrollHeight;
-        }
-      }
+      seedRenderStages(d.stages);
+      seedRenderLogs(d.logs);
       if (d.status === 'completed' || d.status === 'completed_with_errors' || d.status === 'failed') {
-        seedState.jobId = null;
-        if (seedEl('seedJobId')) seedEl('seedJobId').textContent = '—';
+        seedClearJob();
         seedRenderReport(d.report, d.assets, d.actions);
         if (d.status === 'failed') {
           showToast('播种中止: ' + (d.error || ''), 'error');
@@ -698,6 +766,8 @@ function initSeedView() {
   if (seedEl('seedStartBtn')) seedEl('seedStartBtn').addEventListener('click', startSeedJob);
   if (seedEl('seedAddrCopy')) seedEl('seedAddrCopy').addEventListener('click', seedCopyTable);
   refreshSeedPreview();
+  // 刷新后恢复进度:localStorage 里的 jobId 或服务端最近任务
+  seedResumeJob();
 }
 
 if (typeof document !== 'undefined' && seedEl('seedStartBtn')) {
