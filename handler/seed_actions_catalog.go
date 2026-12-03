@@ -325,7 +325,7 @@ func seedActionCatalog() []SeedActionSpec {
 		).perTarget().assertion().expect(521),
 
 		act(77, "cmp.verify_config", "compliance", "回读链上合规配置", []string{"cmp.set_mode"},
-			[]string{seedTargetCompliance}),
+			[]string{seedTargetCompliance}).perTarget(),
 
 		// ---------- txs ----------
 		act(80, "tx.mil_transfer", "txs", "MIL 互转", []string{"acct.faucet"}, []string{seedTargetTxs},
@@ -344,7 +344,7 @@ func seedActionCatalog() []SeedActionSpec {
 			pStr("by", "发起方", "").desc("留空 = 用计划里 failures 的 by"),
 			pUint("amountMIL", "金额", 0).unit("MIL"),
 			pInt("expectCode", "期望错误码", 513).desc("命中才算通过;竟然成功 → 记环境异常"),
-		).assertion().expect(513).tolerable(513),
+		).perTarget().assertion().expect(513).tolerable(513),
 	}
 }
 
