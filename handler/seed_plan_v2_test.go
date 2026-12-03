@@ -3,7 +3,9 @@ package handler
 
 import (
 	"encoding/json"
+	"fmt"
 	"regexp"
+	"strings"
 	"testing"
 )
 
@@ -122,7 +124,7 @@ func TestBuildSeedPlanFromPreset_NoInternalConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ap, errs := seedResolveActions(list, seedDefaultRunOptions())
+	ap, errs := seedResolveActions(list, seedDefaultRunOptions(), "test-phrase")
 	if len(errs) > 0 {
 		t.Fatalf("归一失败: %v", errs)
 	}
@@ -137,7 +139,7 @@ func TestBuildSeedPlanFromPreset_NoInternalConfig(t *testing.T) {
 		t.Errorf("计划哈希 %s ≠ 动作清单哈希 %s", p.ConfigHash, ap.ConfigHash)
 	}
 	// 同预设同短语 → 同哈希(断点续跑前提)
-	ap2, _ := seedResolveActions(list, seedDefaultRunOptions())
+	ap2, _ := seedResolveActions(list, seedDefaultRunOptions(), "test-phrase")
 	p2, _ := BuildSeedPlanFromActions(SeedDefaultPhrase, ap2.Actions)
 	if p.ConfigHash != p2.ConfigHash {
 		t.Fatal("同预设须同哈希")
@@ -314,5 +316,52 @@ func TestSeedImageURLs(t *testing.T) {
 	}
 	if !regexp.MustCompile(`^https://picsum\.photos/`).MatchString(seedTokenURI("ST01")) {
 		t.Fatalf("URI 大图维持 picsum 真实摄影图, got %s", seedTokenURI("ST01"))
+	}
+}
+
+// TestSeedAttrFormat 锁定造数 attribute 书写约定:键=值,多个键用 & 连接。
+// 裸标记(不含 '=')自动补 "=true";分号是旧格式,一律不得出现。
+func TestSeedAttrFormat(t *testing.T) {
+	cases := []struct{ in []string; want string }{
+		{[]string{"scenario=transferable", "multi-holder"}, "scenario=transferable&multi-holder=true"},
+		{[]string{"scenario=reject_transfer", "transferable=false"}, "scenario=reject_transfer&transferable=false"},
+		{[]string{"collection=set03"}, "collection=set03"},
+		{[]string{"a=1", "", "b=2"}, "a=1&b=2"},
+	}
+	for _, tc := range cases {
+		if got := seedAttr(tc.in...); got != tc.want {
+			t.Errorf("seedAttr(%v)=%q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
+
+// TestBuildSeedPlanV2_AttributeFormat 计划里所有 SFT/slot/token 的 attribute
+// 都须满足「键=值 用 & 连接」,不得残留分号分隔的旧写法。
+func TestBuildSeedPlanV2_AttributeFormat(t *testing.T) {
+	p, err := BuildSeedPlanV2(SeedConfigDefaults())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kvRe := regexp.MustCompile(`^[^=&;]+=[^&;]*(&[^=&;]+=[^&;]*)*$`)
+	check := func(where string, m map[string]any) {
+		raw, ok := m["attribute"].(string)
+		if !ok {
+			return // 未设 attribute 的覆盖项合法
+		}
+		if strings.Contains(raw, ";") {
+			t.Fatalf("%s attribute 含旧分号分隔: %q", where, raw)
+		}
+		if !kvRe.MatchString(raw) {
+			t.Fatalf("%s attribute 不符 键=值&键=值: %q", where, raw)
+		}
+	}
+	for _, s := range p.Sfts {
+		for _, sc := range s.Scenarios {
+			where := s.Key + "/" + sc.Key
+			check(where+"/slot", sc.SlotMeta)
+			for i, d := range sc.Dists {
+				check(fmt.Sprintf("%s/dist[%d]", where, i), d.Override)
+			}
+		}
 	}
 }

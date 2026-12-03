@@ -43,7 +43,7 @@ func (h *SeedJobHandler) SeedAccounts(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	ap, errs := seedResolveActions(list, seedBuildRunOptions(req))
+	ap, errs := seedResolveActions(list, seedBuildRunOptions(req), seedResolveSeedPhrase(seedStartRequest{Preset: req.Preset, Actions: req.Actions, SeedPhrase: req.SeedPhrase}))
 	if len(errs) > 0 {
 		logParamError(c, "SeedAccounts", fmt.Errorf("%v", errs))
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))

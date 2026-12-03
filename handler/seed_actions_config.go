@@ -278,7 +278,8 @@ type seedResolvedAction struct {
 type seedActionPlan struct {
 	Actions    []seedResolvedAction `json:"actions"`
 	RunOpts    SeedRunOptions       `json:"runOptions"`
-	ConfigHash string               `json:"configHash"`
+	ConfigHash string               `json:"configHash"` // 动作清单指纹(报告追溯用)
+	DatasetID  string               `json:"datasetId"`  // 命名空间(仅由 seedPhrase 决定)
 }
 
 // ==================== 校验 + 归一 ====================
@@ -519,21 +520,35 @@ func seedValidateParams(spec SeedActionSpec, p seedParams) []string {
 	return errs
 }
 
-// seedResolveActions 全链路:归一校验 → 计算 configHash。
+// seedResolveActions 全链路:归一校验 → 计算 configHash 与 datasetId。
 // 2026-11-30 起不再有「回写配置」这一步:动作清单是唯一真相源,计划由
 // seedPlanSpecFromActions 单向派生,冲突根除。
-func seedResolveActions(list []SeedActionConfig, opts SeedRunOptions) (seedActionPlan, []string) {
+// 2026-12-03:命名空间改为仅由 seedPhrase 决定(seedDatasetID),ConfigHash 降级为
+// 动作清单指纹(报告追溯用)——否则改任一参数就换命名空间,旧数据成孤儿。
+func seedResolveActions(list []SeedActionConfig, opts SeedRunOptions, seedPhrase string) (seedActionPlan, []string) {
 	opts = opts.normalize()
 	resolved, errs := seedNormalizeActions(list, opts)
 	if len(errs) > 0 {
 		return seedActionPlan{RunOpts: opts}, errs
 	}
 	hash := seedActionPlanHash(resolved)
-	return seedActionPlan{Actions: resolved, RunOpts: opts, ConfigHash: hash}, nil
+	return seedActionPlan{
+		Actions: resolved, RunOpts: opts,
+		ConfigHash: hash, DatasetID: seedDatasetID(seedPhrase),
+	}, nil
 }
 
-// seedActionPlanHash 动作清单命名空间哈希:sha256(seedPhrase + 0x00 + 规范 JSON) 前 16 hex。
-// 同清单同哈希 → 断点续跑;改任一动作/参数 → 新命名空间。
+// seedDatasetID 数据集命名空间:仅由 seed 短语决定。
+// 同短语 → 同命名空间(加实体/改参数不换空间,旧数据始终可见);
+// 不同短语 → 不同空间(天然隔离)。
+// 与 seedActionPlanHash 的区别:后者是动作清单指纹,仅供报告追溯,不再是命名空间。
+func seedDatasetID(seedPhrase string) string {
+	sum := sha256.Sum256([]byte("dataset\x00" + seedPhrase))
+	return hex.EncodeToString(sum[:])[:16]
+}
+
+// seedActionPlanHash 动作清单指纹:sha256(规范 JSON) 前 16 hex。
+// 2026-12-03 起不再作为命名空间(命名空间见 seedDatasetID),仅用于报告追溯。
 func seedActionPlanHash(actions []seedResolvedAction) string {
 	type row struct {
 		ID       string         `json:"id"`

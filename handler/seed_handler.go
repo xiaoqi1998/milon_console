@@ -129,6 +129,7 @@ type seedJob struct {
 	FinishedAt int64    `json:"finishedAt"`
 	Preset     string   `json:"preset,omitempty"`
 	ConfigHash string   `json:"configHash,omitempty"`
+	DatasetID  string   `json:"datasetId,omitempty"`
 
 	// plan 启动时已构建,发布后只读:状态回显(config/summary/地址表)直接读,不再重建计划
 	plan *SeedPlan
@@ -209,6 +210,7 @@ type seedJobSnapshot struct {
 	FinishedAt int64    `json:"finishedAt"`
 	Preset     string       `json:"preset,omitempty"`
 	ConfigHash string       `json:"configHash,omitempty"`
+	DatasetID  string       `json:"datasetId,omitempty"`
 	Config     *SeedConfig  `json:"config,omitempty"`
 	Summary    *SeedSummary `json:"summary,omitempty"`
 	Stages     map[string][]string `json:"stages,omitempty"` // 模块 → 已完成阶段
@@ -243,13 +245,13 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	}
 	// 动作清单归一(自动补前置 + 参数校验 + 排序)
 	opts := seedBuildRunOptions(req)
-	ap, errs := seedResolveActions(list, opts)
+	seedPhrase := seedResolveSeedPhrase(req)
+	ap, errs := seedResolveActions(list, opts, seedPhrase)
 	if len(errs) > 0 {
 		logParamError(c, "Seed", fmt.Errorf("%v", errs))
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
-	seedPhrase := seedResolveSeedPhrase(req)
 	plan, err := BuildSeedPlanFromActions(seedPhrase, ap.Actions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
@@ -279,7 +281,7 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	job := &seedJob{
 		ID: jobID, Modules: modules, SeedPhrase: seedPhrase,
 		Status: "running", StartedAt: time.Now().UnixMilli(),
-		Preset: req.Preset, ConfigHash: ap.ConfigHash, plan: &plan,
+		Preset: req.Preset, ConfigHash: ap.ConfigHash, DatasetID: ap.DatasetID, plan: &plan,
 		actionPlan: &ap,
 	}
 	h.jobs[jobID] = job
@@ -314,7 +316,7 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 					st.Reset()
 					_ = st.Save()
 				}
-				st.UsePrefix(ap.ConfigHash)
+				st.UsePrefix(ap.DatasetID)
 				return st
 			}(),
 			logf: job.addLog,
@@ -333,6 +335,7 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		"jobId": jobID, "status": "running", "preset": req.Preset,
 		"modules": modules,
 		"actions": seedActionsSummary(ap.Actions), "configHash": ap.ConfigHash,
+		"datasetId": ap.DatasetID,
 	}, "seed started"))
 }
 
@@ -404,7 +407,7 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 		ID: job.ID, Scale: job.Scale, Modules: job.Modules, Status: job.Status,
 		Error: job.Error, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt,
 		Logs: logs,
-		Preset: job.Preset, ConfigHash: job.ConfigHash,
+		Preset: job.Preset, ConfigHash: job.ConfigHash, DatasetID: job.DatasetID,
 	}
 	if job.plan != nil {
 		// plan 发布后只读,读取无需额外同步
@@ -490,7 +493,7 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 		return
 	}
 	// 动作清单归一(与 /tool/seed 同一套口径),预览同时下发生效动作,前端据此回显勾选态
-	ap, actErrs := seedResolveActions(list, seedBuildRunOptions(req))
+	ap, actErrs := seedResolveActions(list, seedBuildRunOptions(req), seedResolveSeedPhrase(req))
 	if len(actErrs) > 0 {
 		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", actErrs))
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
@@ -546,12 +549,12 @@ func (h *SeedJobHandler) SeedPlanPreview(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	ap, errs := seedResolveActions(list, seedDefaultRunOptions())
+	phrase := c.DefaultQuery("seedPhrase", SeedDefaultPhrase)
+	ap, errs := seedResolveActions(list, seedDefaultRunOptions(), phrase)
 	if len(errs) > 0 {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
-	phrase := c.DefaultQuery("seedPhrase", SeedDefaultPhrase)
 	plan, err := BuildSeedPlanFromActions(phrase, ap.Actions)
 	if err != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))

@@ -55,7 +55,7 @@ func seedPlanForRequest(req seedStartRequest) (SeedPlan, error) {
 			return SeedPlan{}, err
 		}
 	}
-	ap, errs := seedResolveActions(list, seedBuildRunOptions(req))
+	ap, errs := seedResolveActions(list, seedBuildRunOptions(req), seedResolveSeedPhrase(req))
 	if len(errs) > 0 {
 		return SeedPlan{}, fmt.Errorf("动作清单校验失败: %s", strings.Join(errs, "; "))
 	}

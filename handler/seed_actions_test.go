@@ -473,7 +473,7 @@ func TestSeedResolveActionsPlanParamsReachSpec(t *testing.T) {
 		{ID: "tok.create", Enabled: true, Params: map[string]any{
 			"count": 5, "decimals": []any{2, 8},
 		}},
-	}, seedDefaultRunOptions())
+	}, seedDefaultRunOptions(), "test-phrase")
 	if len(errs) > 0 {
 		t.Fatalf("解析失败: %v", errs)
 	}
@@ -489,8 +489,8 @@ func TestSeedResolveActionsPlanParamsReachSpec(t *testing.T) {
 // TestSeedResolveActionsSameConfigSameHash 同配置必须同哈希(断点续跑的前提)。
 func TestSeedResolveActionsSameConfigSameHash(t *testing.T) {
 	list, _ := SeedActionsForPreset("standard")
-	a1, errs1 := seedResolveActions(list, seedDefaultRunOptions())
-	a2, errs2 := seedResolveActions(list, seedDefaultRunOptions())
+	a1, errs1 := seedResolveActions(list, seedDefaultRunOptions(), "test-phrase")
+	a2, errs2 := seedResolveActions(list, seedDefaultRunOptions(), "test-phrase")
 	if len(errs1) > 0 || len(errs2) > 0 {
 		t.Fatalf("解析失败: %v %v", errs1, errs2)
 	}

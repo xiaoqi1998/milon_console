@@ -12,7 +12,7 @@ func TestBuildSeedPlanFromPresetSmoke(t *testing.T) {
 		if err != nil {
 			t.Fatalf("preset=%s: %v", key, err)
 		}
-		ap, errs := seedResolveActions(list, seedDefaultRunOptions())
+		ap, errs := seedResolveActions(list, seedDefaultRunOptions(), "test-phrase")
 		if len(errs) > 0 {
 			t.Fatalf("preset=%s 归一失败: %v", key, errs)
 		}

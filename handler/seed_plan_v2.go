@@ -26,6 +26,24 @@ type SeedSummary struct {
 
 func seedMultisigName(i int) string { return fmt.Sprintf("ms%02d", i+1) }
 
+// seedAttr 拼接造数用 attribute 字符串,约定:键=值,多个键用 & 连接。
+// 裸标记(不含 '=')按 "标记=true" 补齐;空片段丢弃,便于调用方按需省略。
+// 例:seedAttr("scenario=transferable", "multi-holder") → "scenario=transferable&multi-holder=true"
+func seedAttr(parts ...string) string {
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !strings.Contains(p, "=") {
+			p += "=true"
+		}
+		out = append(out, p)
+	}
+	return strings.Join(out, "&")
+}
+
 // seedPrng splitmix64 确定性伪随机(跨版本稳定,不依赖 math/rand 全局实现)。
 // 用于 vesting 随机构造:同 seedPhrase+config → 同随机序列。
 type seedPrng struct{ s uint64 }
@@ -92,7 +110,7 @@ func seedScenarioV2(sftKey, key string, names []string, tokensPerSlot int, postO
 	u := func(i int) string { return names[i%len(names)] }
 	hold := u(0)
 	slotAttr := func(extra string) string {
-		return fmt.Sprintf("scenario=%s;%s", key, extra)
+		return seedAttr("scenario="+key, extra)
 	}
 	meta := func(transferable bool, extra string) map[string]any {
 		return map[string]any{
