@@ -1,0 +1,116 @@
+{
+  "accounts": {
+    "A1": {
+      "name": "A1",
+      "group": "expiring",
+      "address": "5nb8TEaq4JU1izWm2jvwMG7Yr8u",
+      "privateKey": "d078fb6e7c9dfee844df412c661196aac1e20376039380db4df274297128b80b",
+      "publicKey": "02344a7765db4603313c98b43ab521fb06d1898617b0124bf0159e7446957ee651",
+      "keyType": "secp256k1",
+      "credential": {
+        "schema": "KycCert",
+        "validUntilMs": 1793771715893,
+        "credential_hash": "0f9c85f3d7325977fda6fbc6833183b021f9d2f3d61a7ddaab53eebf43295579",
+        "issuer_signature": "cd15265a85c3449c905f234b292d37f9d4719703828a96f38a467c4a52ff9eb2571be296888297ea3642c822f1a411834e3ea1c4ec61f81bbde56957803ca500",
+        "expiresAtMs": 1793771715893
+      }
+    },
+    "A2": {
+      "name": "A2",
+      "group": "expiring",
+      "address": "345CRVcyjt6ARsQtdTU2yqBiWqrL",
+      "privateKey": "256193e136eafaa9b572469d2e85690b1e729e98569254a5da00a3d8a44c1194",
+      "publicKey": "0255c8b02c856b5ed3b70394afca1d64f94e74a3f3287c1bc2302afc809983784d",
+      "keyType": "secp256k1",
+      "credential": {
+        "schema": "KycCert",
+        "validUntilMs": 1793771715893,
+        "credential_hash": "de742c79fba55c73c17c562cac928c5106289a6f1615a613ac44add997cffcbe",
+        "issuer_signature": "e72d2bc0ba946b258c4d66941bc1df09b6e75220ac6c1592c05798235ed7e8487b8add44647881e6040bc486353c98f0fdf72613f379ee6acbca3e9a39d9d606",
+        "expiresAtMs": 1793771715893
+      }
+    },
+    "B1": {
+      "name": "B1",
+      "group": "long_lived",
+      "address": "KLvU9Zi7n3gYF7cw6ruNvSsmz8A",
+      "privateKey": "97a7539e63500d707cc6d9d5ce339698c6eaae3d1cb46003939f89fcf7269869",
+      "publicKey": "023d347a6860aee0fb2d6afb13422db62c7ce05bdec394f729510c4557fd7e8fd3",
+      "keyType": "secp256k1",
+      "credential": {
+        "schema": "KycCert",
+        "validUntilMs": 1825307535893,
+        "credential_hash": "18d71c9ab6e4ab95ce4d73d20960a6aed73da9694d921433608001fc0863cc48",
+        "issuer_signature": "e73dfa84b6f6e0a65b9ea5f708106028987e6b7fa7f2884123e1e5506ad38b4a66e2ee2ac66550a9153700bf66bd0a7fa4f304acfa1f90b67302f1d8aef5950b",
+        "expiresAtMs": null
+      }
+    }
+  },
+  "steps": {
+    "batch": {
+      "txHash": "ad1f4a529e33e9a7ce65330a5b04e79d3a34873e7d90e1851d402462e2bb398d",
+      "instructionCount": 6,
+      "submittedAtMs": 1793771535893
+    },
+    "mint": {
+      "txHash": "995bdc764406c11faccb33898d55093fb232090c6692cd1032f0e881ef079ac9",
+      "confirmed": true,
+      "recipients": {
+        "A1": "5nb8TEaq4JU1izWm2jvwMG7Yr8u",
+        "A2": "345CRVcyjt6ARsQtdTU2yqBiWqrL",
+        "B1": "KLvU9Zi7n3gYF7cw6ruNvSsmz8A"
+      },
+      "amounts": [
+        1000,
+        1000,
+        1000
+      ],
+      "mintedAtMs": 1793771570357
+    },
+    "guard": {
+      "A1": {
+        "hasValidVc": true,
+        "balance": 1000
+      },
+      "A2": {
+        "hasValidVc": true,
+        "balance": 1000
+      },
+      "B1": {
+        "hasValidVc": true,
+        "balance": 1000
+      }
+    },
+    "snapshotBefore": {
+      "balances": {
+        "A1": 1000,
+        "A2": 1000,
+        "B1": 1000
+      },
+      "supply": 3000
+    },
+    "probe": {
+      "expiringRecipientBlocked": true,
+      "controlRecipientBlocked": false,
+      "expiringSenderAllowed": true,
+      "assetsReclaimed": false,
+      "viewsConsistent": true,
+      "renewableInPlace": false,
+      "ownerCanUnblock": true,
+      "noBackdatedClawback": true,
+      "survived": true,
+      "groupSizes": {
+        "expiring": 2,
+        "control": 1
+      }
+    }
+  },
+  "token": {
+    "address": "2dZLaUfNGk4e4RonBM2U6HrYp1x7",
+    "privateKey": "dc7522ede197f0d80f0d7524597a3ea91958c46987fd22fc2a0578c0af3f41bc",
+    "owner": "22KH61Wc2k7NxC1JeYLw6z3TSy1t",
+    "credentialId": "Ujj6ySUQcvNbM3Uo1wBALa",
+    "createTx": "19db2fa0b182f590dc89b459d247548c8636ffe2e374f3aa1d8cc631287f906c",
+    "confirmed": true
+  }
+}

@@ -1,5 +1,5 @@
 // ==================== 播种总览:数据层 + 渲染层 ====================
-// 依赖 app.js 的全局:apiFetch / el / showToast;依赖 seed.js 的全局:buildSeedCfg(运行期)。
+// 依赖 app.js 的全局:apiFetch / el / showToast;依赖 seed.js 的全局:seedCollectActions(运行期)。
 // 职责:1) 纯 JS sha256 → 前端本地派生私钥(= Go SeedDeriveKey:sha256(短语:角色:名字)),
 //         服务端 /api/tool/seed/accounts 只出地址/公钥,"永不返回私钥"不变量不破;
 //       2) 行分组 / 数据集产物提取 / 短语一致性判定(账号固定保护);
@@ -144,10 +144,14 @@ function seedDatasetArtifacts(dataset) {
 
 // ---------- 发证书 + 三卡链上实查(纯函数) ----------
 
-// 发证书请求体(config = 总览当前旋钮,决定派生命名空间)
-function vcIssuePayload(cfg, issuerName, subjectName, schemaPrefix, count) {
-  return { config: cfg, issuerName: issuerName, subjectName: subjectName,
-    schemaPrefix: schemaPrefix, count: Number(count) || 1 };
+// 发证书请求体(2026-12-03:后端只认 {seedPhrase, actions};config 已 400)
+function vcIssuePayload(issuerName, subjectName, schemaPrefix, count) {
+  return {
+    seedPhrase: seedOverviewSeedPhrase(),
+    actions: (typeof seedCollectActions === 'function') ? seedCollectActions() : [],
+    issuerName: issuerName, subjectName: subjectName,
+    schemaPrefix: schemaPrefix, count: Number(count) || 1,
+  };
 }
 
 // 三类链上读(POST /api/read 的 app/method/args;口径与播种器/flowCallView 一致)
@@ -211,11 +215,16 @@ function seedPreferredPhrase() {
 // ---------- 取数封装 ----------
 
 // config: SeedConfig(与 /api/tool/seed/plan 同构);返回 {seedPhrase, configHash, accounts(含本地派生私钥)}
-function seedFetchAccounts(cfg) {
+function seedFetchAccounts() {
+  // 2026-12-03:后端只认 {seedPhrase, actions};config 字段已 400
+  var body = {
+    seedPhrase: seedOverviewSeedPhrase(),
+    actions: (typeof seedCollectActions === 'function') ? seedCollectActions() : [],
+  };
   return apiFetch('/api/tool/seed/accounts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ config: cfg }),
+    body: JSON.stringify(body),
   }).then(function (r) { return r.json(); })
     .then(function (body) {
       if (!body.success) throw new Error(body.message || '账户总表拉取失败');
@@ -695,8 +704,7 @@ function submitVcIssue(r, panel, btn) {
   var q = function (cls) { return panel.querySelector ? panel.querySelector('.' + cls) : null; };
   var issuer = q('seed-issue-issuer'), prefix = q('seed-issue-prefix'), count = q('seed-issue-count');
   if (!issuer || !prefix || !count) return;
-  if (typeof buildSeedCfg !== 'function') return;
-  var payload = vcIssuePayload(buildSeedCfg(), String(issuer.value || '').trim(), r.name,
+  var payload = vcIssuePayload(String(issuer.value || '').trim(), r.name,
     String(prefix.value || '').trim(), parseInt(count.value, 10) || 1);
   btn.textContent = '签发中…';
   btn.setAttribute('disabled', 'disabled');
@@ -972,21 +980,25 @@ function seedRenderSftHoldingsCard() {
   return card;
 }
 
-// 刷新总览:按当前旋钮派生账户 + 读数据集,渲染
+// seedOverviewSeedPhrase 当前生效的 seed 短语(读页面输入框)。
+function seedOverviewSeedPhrase() {
+  var el = document.getElementById('seedPhrase');
+  return el && el.value.trim() ? el.value.trim() : 'milon-devnet-seed-v1';
+}
+
+// 刷新总览:读数据集(结构化 entities)+ 派生账户表,渲染
 function refreshSeedOverview() {
   var box = document.getElementById('seedOverviewCards');
   if (!box) return;
-  if (typeof buildSeedCfg !== 'function') return;
-  var cfg = buildSeedCfg();
-  Promise.all([seedFetchAccounts(cfg), seedFetchDataset()])
+  Promise.all([seedFetchAccounts(), seedFetchDataset()])
     .then(function (rs) {
       var acc = rs[0], ds = rs[1];
       seedOverviewState.accounts = acc.accounts;
       seedOverviewState.seedPhrase = acc.seedPhrase;
-      seedOverviewState.configHash = acc.configHash;
+      seedOverviewState.datasetId = acc.datasetId || '';
       seedOverviewState.datasets = ds.datasets;
       seedOverviewState.datasetUpdated = ds.updatedAt;
-      seedRenderOverview();
+      seedRenderDatasetEntities(ds.datasets);
     })
     .catch(function (e) {
       seedOverviewState.accounts = [];
@@ -1023,4 +1035,96 @@ if (typeof document !== 'undefined' && typeof document.getElementById === 'funct
   } else {
     initSeedOverview();
   }
+}
+
+// ==================== v3:结构化实体视图渲染 ====================
+// 后端 seed_dataset_view.go 已把 stage 键派生为 entities,前端不再解析 stage 键
+// (那是 v2 总览长期失效的根因:期望 modules.tokens["create:ST01"] 而实际是 actions)。
+
+function seedRenderDatasetEntities(datasets) {
+  var box = document.getElementById('seedOverviewCards');
+  if (!box) return;
+  if (!datasets || datasets.length === 0) {
+    box.innerHTML = '<div class="vc-card-desc">暂无数据集。到「生成」页造第一个实体。</div>';
+    seedRenderDatasetSelect(datasets || []);
+    return;
+  }
+  seedRenderDatasetSelect(datasets);
+  var ds = datasets[0];
+  var e = ds.entities || {};
+
+  var sections = [
+    { title: '账号', rows: e.accounts, cols: ['name', 'status'] },
+    { title: '多签', rows: e.multisig, cols: ['name', 'status'] },
+    { title: '代币', rows: e.tokens, cols: ['symbol', 'address', 'decimals'] },
+    { title: 'SFT', rows: e.sfts, cols: ['key', 'address'], slots: true },
+    { title: '分配计划', rows: e.vestings, cols: ['key', 'status'] },
+    { title: '凭证', rows: e.credentials, cols: ['target', 'status'] },
+    { title: '合规代币', rows: e.compliance, cols: ['symbol', 'address'] },
+  ];
+
+  var html = '';
+  sections.forEach(function (sec) {
+    var rows = sec.rows || [];
+    html += '<div class="vc-card" style="margin-bottom:12px">';
+    html += '<div class="vc-card-header"><h3>' + sec.title +
+      ' <span class="vc-card-desc">(' + rows.length + ')</span></h3></div>';
+    if (rows.length === 0) {
+      html += '<div class="vc-card-desc">无</div>';
+    } else {
+      html += '<table class="seed-tree-table"><thead><tr>';
+      sec.cols.forEach(function (c) { html += '<th>' + c + '</th>'; });
+      html += '<th>操作</th></tr></thead><tbody>';
+      rows.forEach(function (r) {
+        html += '<tr>';
+        sec.cols.forEach(function (c) {
+          html += '<td>' + (r[c] == null || r[c] === '' ? '-' : r[c]) + '</td>';
+        });
+        var addr = r.address || '';
+        html += '<td><button class="btn btn-secondary btn-sm seed-chain-lookup" data-addr="' +
+          addr + '">查链上</button></td></tr>';
+        if (sec.slots && r.slots && r.slots.length) {
+          html += '<tr><td colspan="' + (sec.cols.length + 1) + '"><div class="seed-nest">';
+          r.slots.forEach(function (s) {
+            html += '<div class="row">slot ' + s.slotId +
+              ' · transferable=' + s.transferable +
+              ' · tokens [' + (s.tokenIds || []).join(', ') + ']</div>';
+          });
+          html += '</div></td></tr>';
+        }
+      });
+      html += '</tbody></table>';
+    }
+    html += '</div>';
+  });
+  box.innerHTML = html;
+
+  box.querySelectorAll('.seed-chain-lookup').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var addr = btn.getAttribute('data-addr');
+      if (addr && typeof seedViewCall === 'function') seedViewCall(addr);
+      else if (addr) showToast('地址: ' + addr, 'info');
+    });
+  });
+
+  var info = document.getElementById('seedDatasetInfo');
+  if (info) {
+    info.textContent = ds.seedPhrase
+      ? ('短语 ' + ds.seedPhrase + (ds.legacy ? ' (legacy 只读)' : ''))
+      : ('数据集 ' + ds.datasetId);
+  }
+}
+
+// 数据集下拉:显示可读短语(登记表),查不到则显示 hash + legacy
+function seedRenderDatasetSelect(datasets) {
+  var sel = document.getElementById('seedDatasetSel');
+  if (!sel) return;
+  var html = '';
+  datasets.forEach(function (d) {
+    var label = d.seedPhrase
+      ? d.seedPhrase + (d.legacy ? ' (legacy)' : '')
+      : '数据集 ' + (d.datasetId || 'v1遗留');
+    html += '<option value="' + (d.datasetId || '') + '">' + label + '</option>';
+  });
+  sel.innerHTML = html || '<option value="">(无数据集)</option>';
 }

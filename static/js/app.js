@@ -127,9 +127,9 @@ const ENDPOINTS = [
       ownerPublicKey: 'owner公钥(仅FN-DSA-512私钥时必填)',
       ownerAddress: 'base58地址(必填!取账户生成时返回的address,服务端按其匹配曲线)',
       sft: { address: '(可选)已有SFT地址,链上存在则跳过创建;不传整个sft对象=服务端生成新资源账户', privateKey: '(条件必填)sft.address指向的SFT不存在时,需资源账户私钥签名create_sft', publicKey: '(仅FN-DSA-512私钥时必填)' },
-      sftMetadata: { name: 'Demo SFT(1..=128字符,创建新SFT时必填)', symbol: 'DSFT(1..=32字符)', coverUrl: 'https://example.com/sft.png', metadata: 'https://example.com/sft.json', attribute: 'series=2026' },
+      sftMetadata: { name: 'Demo SFT(1..=128字符,创建新SFT时必填)', symbol: 'DSFT(1..=32字符)', coverUrl: 'https://example.com/sft.png', metadata: 'https://example.com/sft.json', attribute: 'series=2026&grade=S(约定:键=值,多键用&连接)' },
       royaltyBps: 50,
-      slot: { slotId: 0, metadata: { name: 'Level-1 VIP Card', attribute: 'level=1' }, isTransferable: true },
+      slot: { slotId: 0, metadata: { name: 'Level-1 VIP Card', attribute: 'level=1&vip=true' }, isTransferable: true },
       distributions: [
         { to: '接收者A地址(base58)', amount: 40, metadata: { attribute: 'batch=b1' } },
         { to: '接收者B地址(base58)', amount: 60 },
@@ -4006,7 +4006,7 @@ var IDL_EXAMPLE_ARGS = {
   'sftoken.CreateSft': {
     sft: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
     owner: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
-    metadata: { name: 'sft-name', symbol: 'SNFT', cover_url: 'https://example.com/cover.png', metadata: 'https://example.com/meta.json', attribute: 'attr-value' },
+    metadata: { name: 'sft-name', symbol: 'SNFT', cover_url: 'https://example.com/cover.png', metadata: 'https://example.com/meta.json', attribute: 'series=2026&grade=S' },
     royalty_bps: 500,
   },
   'sftoken.CreateSlot': {
@@ -4056,7 +4056,7 @@ var IDL_EXAMPLE_ARGS = {
     author: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
     sft: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
     slot_id: 1000,
-    attribute: 'attribute-value',
+    attribute: 'level=1&vip=true',
   },
   'sftoken.SetSlotCoverUrl': {
     author: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
@@ -4100,7 +4100,7 @@ var IDL_EXAMPLE_ARGS = {
     author: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
     sft: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',
     token_id: 1000,
-    attribute: 'attribute-value',
+    attribute: 'grade=A&batch=b1',
   },
   'sftoken.SetTokenCoverUrl': {
     author: '2T2u6f4znq3ps3XvBPQYUtNH4DKx',

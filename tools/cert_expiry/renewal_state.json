@@ -1,0 +1,57 @@
+{
+  "startedAt": 1793772463903,
+  "token2": {
+    "address": "4XxSmnknTbQNUE6H2L57iF3NkegT",
+    "owner": "22KH61Wc2k7NxC1JeYLw6z3TSy1t",
+    "credentialId": "H9u8znd644rBTLsm67Wzi",
+    "createTx": "235d6cbf0ff4c1a7c640d36cb9165acca2379d0af25beb38b39725a37d4f2668"
+  },
+  "pathC": {
+    "path": "C 换 issuer",
+    "description": "第二组织 2ng8SSLhsgL28ihJ5f64mZWYQD91 签发 KycCert2,有效期 1 年",
+    "orgReady": {
+      "org": "2ng8SSLhsgL28ihJ5f64mZWYQD91",
+      "organizationRegistered": true,
+      "milBalance": 9999853152,
+      "schemasBefore": [
+        "Cert15",
+        "Cert16",
+        "Cert17",
+        "Cert18",
+        "Cert19",
+        "Cert20",
+        "KycCert2"
+      ],
+      "addSchemaOk": true,
+      "schemasAfter": [
+        "Cert15",
+        "Cert16",
+        "Cert17",
+        "Cert18",
+        "Cert19",
+        "Cert20",
+        "KycCert2"
+      ]
+    },
+    "issuer": "2ng8SSLhsgL28ihJ5f64mZWYQD91",
+    "schema": "KycCert2",
+    "validUntilMs": 1825308581307,
+    "ok": false,
+    "txHash": null,
+    "code": 1071,
+    "raw": "{\"success\": false, \"message\": \"{\\\"success\\\":false,\\\"message\\\":\\\"failed to write contract: API returned error status 6: {Message:simulate tx error: TxFailurePayload { code: 1071, message: \\\\\\\"VC attestation already exists with different immutable content\\\\\\\", data: [] } Code:\\\\u003cnil\\\\u003e Data:\\\\u003cnil\\\\u003e}\\\",\\\"code\\\":5001,\\\"timestamp\\\":\\\"2026-11-04T14:09:43+08:00\\\"}\", \"_httpStatus\": 500}",
+    "issued": true,
+    "reusedFromEarlierRun": true,
+    "credentialId": "H9u8znd644rBTLsm67Wzi",
+    "hasValidVcAfter": true,
+    "conclusion": "新证书签发成功,过期用户重新具备收款资格(复用上轮已上链结果)"
+  },
+  "ownerSelfCert": {
+    "ok": true,
+    "txHash": "2671deeccc2b08f1e592b876d3a1acc328dd298be4b379daa8852da074b868b2",
+    "code": null,
+    "raw": "{\"success\": true, \"data\": {\"confirmed\": true, \"rawTx\": {\"stamp\": 1793772584944, \"payer\": \"0x49680a25789ee34417beeb3eeee93e2053f71d9b\", \"instructions\": [\"0x04265a49680a25789ee34417beeb3eeee93e2053f71d9b804de1d455ea53436d0d54be018931a0ed44442800084b796343657274329b07a38f512756f5d5e0f1af45ac4a964270d201e80938b145a436782562c90a01eed7fae68f350101e9a171f15755072e1d5e310ea58d5636c33ce7bcde6304f96cb68be24d960f0c769263b65b2321ff855c51798287ece79255713e1780ad9f74f360b699f30b\"], \"txSigs\": [{\"address\": \"0x49680a25789ee34417beeb3eeee93e2053f71d9b\", \"accountSignature\": {\"authBit\": \"0x8000000000000001\", \"sig",
+    "hasValidVc": true,
+    "note": "owner 自持新证(合规代币对 owner 同样校验持证)"
+  }
+}

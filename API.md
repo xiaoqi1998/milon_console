@@ -3127,6 +3127,83 @@ curl -X POST http://localhost:8080/api/tool/vc-issue -H 'Content-Type: applicati
   -d '{"issuerName":"kycorg","subjectName":"test02","schemaPrefix":"SeedKyc","count":1}'
 ```
 
+#### 78. 测试数据 v3：数据集 / 执行记录 / 覆盖矩阵
+
+2026-12-03 重构。核心变化：**数据集命名空间改由 seed 短语唯一决定**（`datasetId = sha256("dataset\0"+phrase)[:16]`），不再用动作清单哈希——否则改任一参数就换命名空间，旧数据变孤儿。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/tool/seed/runs?limit=20` | 执行记录列表（落盘 `data/seed_jobs/`，保留 7 天） |
+| GET | `/api/tool/seed/dataset` | 数据集总览，含**结构化实体视图** `entities` |
+| DELETE | `/api/tool/seed/dataset/:id` | 删除本地数据集记录（链上不动） |
+| DELETE | `/api/tool/seed/dataset/:id/stage/:stage` | 重置单个动作的幂等记录 |
+| GET | `/api/tool/seed/coverage` | 合约方法覆盖矩阵（363 方法 × 已覆盖/待建设） |
+
+**数据集总览响应**
+
+```json
+{
+  "datasets": [{
+    "datasetId": "163f02ba024c32d2",
+    "seedPhrase": "milon-devnet-seed-v1",
+    "legacy": false,
+    "entities": {
+      "accounts":   [{"name": "test01", "status": "ok"}],
+      "multisig":   [{"name": "ms01", "status": "ok"}],
+      "tokens":     [{"symbol": "ST01", "address": "49F6zi...", "decimals": 6, "name": "..."}],
+      "sfts":       [{"key": "set01", "address": "4Wa7DE...", "slots": [{"slotId": 5, "transferable": true, "tokenIds": [13,14,15], "scenario": "transferable"}]}],
+      "vestings":   [{"key": "vp01", "status": "ok"}],
+      "credentials":[{"target": "kycorg|test01", "status": "ok"}],
+      "compliance": [{"symbol": "SCUSD", "address": "5DhThC..."}]
+    },
+    "modules": {"actions": {"tok.create:ST01": {...}}},
+    "stageCount": 42
+  }]
+}
+```
+
+`entities` 由 `actions` 模块的 stage 键派生（`handler/seed_dataset_view.go`，纯函数）。前端不再自己解析 stage 键——那是 v2 总览长期失效的根因。`legacy: true` 表示登记表 `data/seed_datasets.json` 里查不到该 id（口径变更前的旧数据），只读展示。
+
+**执行记录**：job 快照落盘 `data/seed_jobs/<jobId>.json`，进程重启后 `/status/:id` 与 `/runs` 仍可查。启动时清理 `finishedAt` 早于 7 天的记录；运行中的不删。
+
+**覆盖矩阵响应**
+
+```json
+{
+  "total": 363, "covered": 45,
+  "apps": [{
+    "app": "sftoken", "appId": 5, "total": 46, "covered": 11,
+    "methods": [
+      {"name": "Split", "kind": "entry", "covered": false, "actions": []},
+      {"name": "CreateSft", "kind": "entry", "covered": true, "actions": ["sft.create"]}
+    ]
+  }]
+}
+```
+
+未覆盖方法置顶，同组内 entry 先于 view。映射表 `seedCoverageMap` 只登记真实调用的方法，单元测试校验动作名存在与格式。
+
+**单实体生成**（不需要新 API，用动作子集即可）
+
+```bash
+# 只造一个 SFT 集合(自动补 acct.faucet 前置)
+curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/json' -d '{
+  "seedPhrase": "milon-devnet-seed-v1",
+  "actions": [{"id":"sft.create","enabled":true,"params":{"count":1}}],
+  "runOptions": {"onError":"continue"}
+}'
+
+# 在已有 SFT 上加一个槽位(targets 收窄)
+curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/json' -d '{
+  "seedPhrase": "milon-devnet-seed-v1",
+  "actions": [{"id":"sft.slot","enabled":true,"targets":["set01"],
+               "params":{"slotsPerSft":1,"tokensPerSlot":3,"scenarios":["transferable"]}}],
+  "runOptions": {"onError":"continue"}
+}'
+```
+
+**删除语义**：`DELETE /dataset/:id` 只清 `data/seed_state.json` 里该前缀的键，链上资产一律不动，响应带 `note: "仅删除本地记录，链上数据保持不变"`。任务运行中返回 409。
+
 ---
 
 ## MCP 端点（/mcp）

@@ -132,6 +132,24 @@ class Plan:
     txs: TxsSpec
 
 
+def attr(*parts: str) -> str:
+    """造数 attribute 书写约定:键=值,多个键用 & 连接。
+
+    裸标记(不含 '=')按 "标记=true" 补齐,空片段丢弃。
+    例:attr("scenario=transferable", "multi-holder")
+        → "scenario=transferable&multi-holder=true"
+    """
+    out = []
+    for p in parts:
+        p = (p or "").strip()
+        if not p:
+            continue
+        if "=" not in p:
+            p += "=true"
+        out.append(p)
+    return "&".join(out)
+
+
 def _scenario_pack(sft_key: str, names: tuple) -> tuple:
     """差异化 slot 场景(移植 make_scenarios.py 六场景,按可用用户参数化)。"""
     def u(i):
@@ -139,14 +157,14 @@ def _scenario_pack(sft_key: str, names: tuple) -> tuple:
 
     def meta(key, name, **extra):
         m = {"name": name, "coverUrl": images.slot_cover_url(sft_key, key),
-             "attribute": f"scenario={key}"}
+             "attribute": attr(f"scenario={key}")}
         m.update(extra)
         return m
 
     return (
         ScenarioSpec("no_transfer", "Slot-NoTransfer", False,
                      meta("no_transfer", "Slot-NoTransfer",
-                          attribute="scenario=no_transfer;transferable=false"),
+                          attribute=attr("scenario=no_transfer", "transferable=false")),
                      (Dist(u(0), 1, None), Dist(u(1), 1, None), Dist(u(2), 1, None)),
                      ({"op": "reject_transfer", "by": u(0), "to": u(3)},)),
         ScenarioSpec("metadata_full", "Slot-MetaFull", True,
@@ -158,22 +176,22 @@ def _scenario_pack(sft_key: str, names: tuple) -> tuple:
                      (Dist(u(0), 1, {"name": "OV-01", "symbol": "OV",
                                      "coverUrl": images.card_cover_url(sft_key, "token_override", 1),
                                      "metadata": "scenario=token_override;full-override",
-                                     "attribute": "grade=S"}),
-                      Dist(u(0), 1, {"name": "OV-02", "attribute": "grade=A"}))),
+                                     "attribute": attr("grade=S")}),
+                      Dist(u(0), 1, {"name": "OV-02", "attribute": attr("grade=A")}))),
         ScenarioSpec("burn_shell", "Slot-BurnShell", True,
                      meta("burn_shell", "Slot-BurnShell",
-                          attribute="scenario=burn_shell;3-minted-1-burned"),
+                          attribute=attr("scenario=burn_shell", "3-minted-1-burned")),
                      (Dist(u(4), 1, {"name": "BS-01"}), Dist(u(4), 1, {"name": "BS-02"}),
                       Dist(u(4), 1, {"name": "BS-03"})),
                      ({"op": "burn", "by": u(4), "index": -1},)),
         ScenarioSpec("multi_holder", "Slot-MultiHolder", True,
                      meta("multi_holder", "Slot-MultiHolder",
-                          attribute="scenario=multi_holder;1-token-3-holders"),
+                          attribute=attr("scenario=multi_holder", "1-token-3-holders")),
                      (Dist("owner", 5, {"name": "MH-01"}),),
                      ({"op": "transfer", "by": "owner", "to": u(1), "amount": 2},
                       {"op": "transfer", "by": "owner", "to": u(5), "amount": 2})),
         ScenarioSpec("empty", "Slot-Empty", True,
-                     meta("empty", "Slot-Empty", attribute="scenario=empty;zero-tokens"), ()),
+                     meta("empty", "Slot-Empty", attribute=attr("scenario=empty", "zero-tokens")), ()),
     )
 
 

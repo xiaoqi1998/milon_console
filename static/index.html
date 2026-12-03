@@ -573,147 +573,185 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
     </section>
 
     <section class="view" id="view-seed">
-      <div class="vc-layout">
+      <div class="seed-wrap">
         <div class="errors-header">
           <div class="errors-title-block">
-            <h2>测试数据播种</h2>
-            <p>确定性派生测试数据一键写入当前网络,同 seed 短语重建后地址不变。v2:模板 + 旋钮全参数化,计划预览不上链</p>
+            <h2>测试数据</h2>
+            <p>确定性派生:同 seed 短语重建后地址不变。既能一键全量,也能单独造一个实体。</p>
           </div>
-        </div>
-        <div class="vc-card" id="seedOverviewBox">
-          <div class="vc-card-header">
-            <h3>当前数据集总览</h3>
-            <span class="vc-card-desc">账号/私钥/代币 owner/SFT 一屏速览;私钥由 seed 短语在浏览器本地派生,服务端不返回</span>
-          </div>
-          <div id="seedPhraseWarn" class="seed-warn" style="display:none"></div>
-          <div style="display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap">
-            <select id="seedDatasetSel" style="max-width:280px"></select>
-            <span id="seedDatasetInfo" class="vc-card-desc"></span>
-            <button class="btn btn-secondary btn-sm" id="seedOverviewRefresh">刷新总览</button>
-            <button class="btn btn-secondary btn-sm" id="seedOverviewCopy">复制全部(JSON)</button>
-          </div>
-          <div id="seedOverviewCards"></div>
-        </div>
-        <div class="vc-card" id="accountBookBox">
-          <div class="vc-card-header">
-            <h3>账号本(自定义测试账号)</h3>
-            <span class="vc-card-desc">自有的密钥库,与播种账号并列使用;仅给私钥的条目服务端自动补地址。服务端存 data/custom_accounts.json(已 gitignore)</span>
-          </div>
-          <div style="display:flex;gap:8px;margin:8px 0;flex-wrap:wrap">
-            <button class="btn btn-secondary btn-sm" id="accountBookAddBtn">添加一条(表单)</button>
-            <button class="btn btn-secondary btn-sm" id="accountBookFromAccountsBtn">从账户管理导入</button>
-            <button class="btn btn-secondary btn-sm" id="accountBookImportBtn">导入(粘贴 JSON)</button>
-            <button class="btn btn-secondary btn-sm" id="accountBookSubmitBtn" style="display:none">提交导入</button>
-            <button class="btn btn-secondary btn-sm" id="accountBookExportBtn">导出(JSON)</button>
-            <button class="btn btn-secondary btn-sm" id="accountBookRefreshBtn">刷新</button>
-          </div>
-          <div id="accountBookFormPanel" style="display:none;margin:8px 0"></div>
-          <textarea id="accountBookImportArea" class="vc-result" style="display:none;min-height:120px" placeholder='粘贴 JSON:数组 / {accounts:[…]} / {owner,users,newUsers}(sft_1000_testdata.json 可直接粘贴)'></textarea>
-          <div id="accountBookCards"></div>
         </div>
 
-        <div class="vc-card" id="seedActionBox">
-          <div class="vc-card-header">
-            <h3>动作编排(有序目录)</h3>
-            <span class="vc-card-desc">全部原子动作按链上依赖排序:逐个可开关、参数可改;勾后置会自动补前置。规模(账号数、代币数与精度、槽位数、分配计划)也在动作参数里——动作清单是唯一真相源</span>
-          </div>
-          <div style="display:flex;gap:10px;align-items:center;margin:8px 0;flex-wrap:wrap">
-            <button class="btn btn-secondary btn-sm" id="seedActionsAll" type="button">全开</button>
-            <button class="btn btn-secondary btn-sm" id="seedActionsNone" type="button">全关</button>
-            <button class="btn btn-secondary btn-sm" id="seedActionsPreset" type="button">恢复标准预设</button>
-            <span id="seedActionsStat" class="vc-card-desc">加载目录中…</span>
-          </div>
-          <div id="seedActionList" style="max-height:560px;overflow:auto;border:1px solid var(--border,#2a3140);border-radius:8px;padding:4px 8px"></div>
-          <div class="vc-row" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border,#2a3140)">
-            <label>执行策略</label>
-            <div class="vc-pair" style="flex-wrap:wrap;gap:10px;align-items:center">
-              <label style="display:flex;gap:6px;align-items:center">失败时
-                <select id="seedOnError">
-                  <option value="continue">继续(记错不中止)</option>
-                  <option value="stop">中止(一步失败即停)</option>
-                </select>
-              </label>
-              <label style="display:flex;gap:6px;align-items:center">瞬态重试
-                <input type="number" id="seedRetries" min="0" max="10" value="3" style="width:70px"> 次
-              </label>
-              <label style="display:flex;gap:6px;align-items:center">每笔间隔
-                <input type="number" id="seedThrottle" min="0" max="5000" step="100" value="0" style="width:80px"> ms
-              </label>
-              <label style="display:flex;gap:6px;align-items:center" title="只解析、校验、生成报告,不提交任何交易">
-                <input type="checkbox" id="seedDryRun"> 干跑(不上链)
-              </label>
+        <div class="seed-risk" id="seedRiskNote">
+          红色按钮对应不可逆的链上操作,执行后无法撤销;删除仅清除本地记录,链上数据保持不变。
+        </div>
+
+        <div class="seed-tabs" id="seedTabs">
+          <button class="seed-tab active" data-seedtab="overview">总览</button>
+          <button class="seed-tab" data-seedtab="generate">生成</button>
+          <button class="seed-tab" data-seedtab="coverage">方法覆盖</button>
+          <button class="seed-tab" data-seedtab="runs">执行记录</button>
+        </div>
+
+        <div class="seed-tabpanel active" id="seedTabOverview">
+          <div class="vc-card" id="seedOverviewBox">
+            <div class="vc-card-header">
+              <h3>当前数据集</h3>
+              <span class="vc-card-desc">按 seed 短语自动划分;切换短语即切换数据集</span>
             </div>
+            <div id="seedPhraseWarn" class="seed-warn" style="display:none"></div>
+            <div class="seed-toolbar">
+              <select id="seedDatasetSel"></select>
+              <span id="seedDatasetInfo" class="vc-card-desc"></span>
+              <button class="btn btn-secondary btn-sm" id="seedOverviewRefresh">刷新</button>
+              <button class="btn btn-secondary btn-sm" id="seedOverviewCopy">复制全部(JSON)</button>
+              <button class="btn btn-secondary btn-sm" id="seedOverviewExport">导出</button>
+              <button class="btn btn-danger btn-sm" id="seedDatasetDelete">删除本地记录</button>
+            </div>
+            <div id="seedOverviewCards"></div>
+          </div>
+          <div class="vc-card" id="accountBookBox">
+            <div class="vc-card-header">
+              <h3>账号本(自定义测试账号)</h3>
+              <span class="vc-card-desc">自有的密钥库,与播种账号并列使用;服务端存 data/custom_accounts.json</span>
+            </div>
+            <div class="seed-toolbar">
+              <button class="btn btn-secondary btn-sm" id="accountBookAddBtn">添加一条</button>
+              <button class="btn btn-secondary btn-sm" id="accountBookFromAccountsBtn">从账户管理导入</button>
+              <button class="btn btn-secondary btn-sm" id="accountBookImportBtn">导入(粘贴 JSON)</button>
+              <button class="btn btn-secondary btn-sm" id="accountBookSubmitBtn" style="display:none">提交导入</button>
+              <button class="btn btn-secondary btn-sm" id="accountBookExportBtn">导出(JSON)</button>
+              <button class="btn btn-secondary btn-sm" id="accountBookRefreshBtn">刷新</button>
+            </div>
+            <div id="accountBookFormPanel" style="display:none;margin:8px 0"></div>
+            <textarea id="accountBookImportArea" class="vc-result" style="display:none;min-height:120px"
+              placeholder='粘贴 JSON:数组 / {accounts:[…]} / {owner,users,newUsers}'></textarea>
+            <div id="accountBookCards"></div>
           </div>
         </div>
-        <div class="vc-grid">
-          <div class="vc-card">
+
+        <div class="seed-tabpanel" id="seedTabGenerate">
+          <div class="vc-card" id="seedBulkBox" style="margin-bottom:14px">
             <div class="vc-card-header">
-              <h3>模板与启动</h3>
-              <span class="vc-card-desc">预设 = 一整套动作清单;应用后覆盖动作面板,500ms 后自动刷新计划预览</span>
+              <h3>一键全量生成</h3>
+              <span class="vc-card-desc">按依赖顺序跑完整套预设,等价于旧页面的「开始播种」</span>
             </div>
-            <div class="vc-row">
-              <label>内置预设(应用后覆盖动作面板的开关与参数)</label>
-              <div class="vc-pair" id="seedTemplateBtns" style="flex-wrap:wrap;gap:6px"></div>
+            <div class="seed-toolbar">
+              <select id="seedBulkPreset" style="min-width:300px"></select>
+              <label class="vc-card-desc"><input type="checkbox" id="seedBulkReset"> 忽略历史状态从头重播</label>
+              <label class="vc-card-desc"><input type="checkbox" id="seedBulkDry"> 干跑(不上链)</label>
+              <button class="btn btn-primary" id="seedBulkRun">开始全量生成</button>
+              <button class="btn btn-secondary btn-sm" id="seedBulkPlan">预览计划</button>
             </div>
-            <div class="vc-row">
-              <label>seed 短语(决定派生命名空间,改动 = 全新数据集)</label>
-              <input type="text" id="seedPhrase" value="milon-devnet-seed-v1" />
-            </div>
-            <div class="vc-row">
-              <label style="display:flex;gap:6px;align-items:center">
-                <input type="checkbox" id="seedReset"> 忽略历史状态从头重播(--reset)
-              </label>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:10px">
-              <button class="btn btn-primary" id="seedStartBtn">开始播种</button>
-            </div>
+            <div id="seedBulkSummary" class="vc-card-desc" style="line-height:1.9"></div>
+            <pre class="vc-result" id="seedBulkOut" style="display:none;max-height:300px"></pre>
           </div>
-          <div class="vc-card">
-            <div class="vc-card-header">
-              <h3>规模与开关</h3>
-              <span class="vc-card-desc">全部由上方「动作编排」决定:账户数在 acct.faucet.count,代币数与精度在 tok.create,tokenId 矩阵在 sft.slot,分配计划在 vest.create。改动作参数即改计划,没有第二套旋钮</span>
-            </div>
-            <div class="vc-row">
-              <label>常见旋钮在哪</label>
-              <div class="vc-card-desc" style="line-height:1.7">
-                · 账户数 / 余额档位 → <b>acct.faucet</b>(count)<b>、acct.balance_tiers</b>(tiers)<br>
-                · 多签组数 / 签名者 / 门槛 → <b>ms.create</b><br>
-                · 代币数 / 精度 → <b>tok.create</b>(count, decimals)<br>
-                · 槽位数 / 每槽代币数 / 场景 → <b>sft.slot</b><br>
-                · 分配计划数 / 领取人 / 金额周期 → <b>vest.create</b><br>
-                · 合规代币数 → <b>cmp.create_token</b>(count)
+
+          <div style="display:flex;align-items:center;gap:10px;margin:16px 0 10px">
+            <span class="vc-card-desc" style="white-space:nowrap">或者,单独造一个:</span>
+            <span style="flex:1;height:1px;background:var(--border-color)"></span>
+          </div>
+
+          <div class="seed-gen-layout">
+            <nav class="seed-entity-nav" id="seedEntityNav"></nav>
+            <div class="seed-entity-panel" id="seedEntityPanel">
+              <div class="vc-card">
+                <div class="vc-card-header">
+                  <h3 id="seedGenTitle">选择一个实体</h3>
+                  <span class="vc-card-desc" id="seedGenDesc">左栏选择要生成的数据类型</span>
+                </div>
+                <div id="seedTargetPicker" style="display:none;margin-bottom:12px"></div>
+                <div id="seedGenForm"></div>
+                <div class="seed-toolbar" style="margin-top:14px">
+                  <button class="btn btn-primary" id="seedGenRun" disabled>生成</button>
+                  <button class="btn btn-secondary btn-sm" id="seedGenPreviewBtn">预览计划</button>
+                  <button class="btn btn-secondary btn-sm" id="seedGenCurlBtn">查看 curl</button>
+                </div>
+                <pre class="vc-result" id="seedGenPreview" style="max-height:260px;display:none"></pre>
+                <pre class="vc-result" id="seedGenCurl" style="max-height:260px;display:none"></pre>
+                <pre class="vc-result" id="seedGenResult" style="max-height:300px;display:none"></pre>
               </div>
             </div>
           </div>
+        </div>
 
+        <div class="seed-tabpanel" id="seedTabCoverage">
           <div class="vc-card">
             <div class="vc-card-header">
-              <h3>计划预览</h3>
-              <span class="vc-card-desc">POST /api/tool/seed/plan — 不上链;配置非法时在此列出全部错误</span>
+              <h3>合约方法覆盖矩阵</h3>
+              <span class="vc-card-desc">未覆盖置顶;点已覆盖方法的动作按钮跳到「生成」页预填参数</span>
             </div>
-            <pre class="vc-result" id="seedSummary" style="min-height:0">改任一旋钮后自动预览</pre>
-            <pre class="vc-result" id="seedPreview" style="max-height:420px">改任一旋钮后自动预览</pre>
-          </div>
-
-          <div class="vc-card">
-            <div class="vc-card-header">
-              <h3>执行进度</h3>
-              <span class="vc-card-desc">job <span id="seedJobId">—</span> 状态 <span id="seedStatus">idle</span>(2s 轮询)</span>
+            <div class="seed-toolbar">
+              <input type="text" id="seedCoverageFilter" placeholder="按方法名过滤" style="width:220px" />
+              <span id="seedCoverageStat" class="vc-card-desc"></span>
             </div>
-            <pre class="vc-result" id="seedStages" style="min-height:0">尚未启动</pre>
-            <pre class="vc-result" id="seedLog" style="max-height:360px">尚未启动</pre>
-            <pre class="vc-result" id="seedReport" style="display:none;max-height:320px"></pre>
-          </div>
-
-          <div class="vc-card" id="seedAddrBox" style="display:none">
-            <div class="vc-card-header">
-              <h3>关键地址</h3>
-              <span class="vc-card-desc">完成后可引用的确定性地址(私钥见 data/seed_state.json,页面不返回)</span>
-            </div>
-            <pre class="vc-result" id="seedAddrTable">-</pre>
-            <button class="btn btn-secondary" id="seedAddrCopy">复制地址表</button>
+            <div id="seedCoverageAppList"></div>
           </div>
         </div>
+
+        <div class="seed-tabpanel" id="seedTabRuns">
+          <div class="vc-card">
+            <div class="vc-card-header">
+              <h3>执行记录</h3>
+              <span class="vc-card-desc">落盘保留 7 天;点一条查看 stages / logs / report</span>
+            </div>
+            <div class="seed-toolbar">
+              <button class="btn btn-secondary btn-sm" id="seedRunsRefresh">刷新</button>
+              <span id="seedRunsStat" class="vc-card-desc"></span>
+            </div>
+            <div id="seedRunsList"></div>
+            <pre class="vc-result" id="seedRunDetail" style="max-height:420px;display:none"></pre>
+          </div>
+        </div>
+
+        <details class="seed-advanced" id="seedAdvanced" data-collapsed="true" style="margin-top:16px">
+          <summary>高级模式:动作编排(34 个原子动作)</summary>
+          <div class="vc-card" id="seedActionBox" style="margin-top:12px">
+            <div class="vc-card-header">
+              <h3>动作编排(有序目录)</h3>
+              <span class="vc-card-desc">逐个可开关、参数可改;勾后置会自动补前置</span>
+            </div>
+            <div class="seed-toolbar">
+              <button class="btn btn-secondary btn-sm" id="seedActionsAll" type="button">全开</button>
+              <button class="btn btn-secondary btn-sm" id="seedActionsNone" type="button">全关</button>
+              <button class="btn btn-secondary btn-sm" id="seedActionsPreset" type="button">恢复标准预设</button>
+              <span id="seedActionsStat" class="vc-card-desc">加载目录中…</span>
+            </div>
+            <div id="seedActionList" class="seed-action-list"></div>
+            <div class="seed-toolbar" style="margin-top:12px">
+              <label class="vc-card-desc">失败时
+                <select id="seedOnError"><option value="continue">继续</option><option value="stop">中止</option></select>
+              </label>
+              <label class="vc-card-desc">瞬态重试 <input type="number" id="seedRetries" min="0" max="10" value="3" style="width:70px"> 次</label>
+              <label class="vc-card-desc">每笔间隔 <input type="number" id="seedThrottle" min="0" max="5000" step="100" value="0" style="width:80px"> ms</label>
+              <label class="vc-card-desc"><input type="checkbox" id="seedDryRun"> 干跑</label>
+            </div>
+          </div>
+          <div class="vc-grid" style="margin-top:12px">
+            <div class="vc-card">
+              <div class="vc-card-header"><h3>模板与启动</h3><span class="vc-card-desc">预设 = 一整套动作清单</span></div>
+              <div class="vc-row"><label>内置预设</label><div class="vc-pair" id="seedTemplateBtns" style="flex-wrap:wrap;gap:6px"></div></div>
+              <div class="vc-row"><label>seed 短语</label><input type="text" id="seedPhrase" value="milon-devnet-seed-v1" /></div>
+              <div class="vc-row"><label><input type="checkbox" id="seedReset"> 忽略历史状态从头重播</label></div>
+              <div style="display:flex;gap:8px;margin-top:10px"><button class="btn btn-primary" id="seedStartBtn">开始播种</button></div>
+            </div>
+            <div class="vc-card">
+              <div class="vc-card-header"><h3>计划预览</h3><span class="vc-card-desc">POST /api/tool/seed/plan — 不上链</span></div>
+              <pre class="vc-result" id="seedSummary" style="min-height:0">改任一旋钮后自动预览</pre>
+              <pre class="vc-result" id="seedPreview" style="max-height:420px">改任一旋钮后自动预览</pre>
+            </div>
+            <div class="vc-card">
+              <div class="vc-card-header"><h3>执行进度</h3><span class="vc-card-desc">job <span id="seedJobId">—</span> 状态 <span id="seedStatus">idle</span></span></div>
+              <pre class="vc-result" id="seedStages" style="min-height:0">尚未启动</pre>
+              <pre class="vc-result" id="seedLog" style="max-height:360px">尚未启动</pre>
+              <pre class="vc-result" id="seedReport" style="display:none;max-height:320px"></pre>
+            </div>
+            <div class="vc-card" id="seedAddrBox" style="display:none">
+              <div class="vc-card-header"><h3>关键地址</h3><span class="vc-card-desc">私钥见 data/seed_state.json,页面不返回</span></div>
+              <pre class="vc-result" id="seedAddrTable">-</pre>
+              <button class="btn btn-secondary" id="seedAddrCopy">复制地址表</button>
+            </div>
+          </div>
+        </details>
       </div>
     </section>
   </main>
@@ -835,8 +873,11 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
 </div>
 <script src="/static/js/app.js?v=20261015a"></script>
 <script src="/static/js/saved-instructions.js?v=20261013"></script>
-<script src="/static/js/seed.js?v=20261127"></script>
-<script src="/static/js/seed_overview.js?v=20261124"></script>
+<script src="/static/js/seed.js?v=20261203"></script>
+<script src="/static/js/seed_gen.js?v=20261203"></script>
+<script src="/static/js/seed_coverage.js?v=20261203"></script>
+<script src="/static/js/seed_runs.js?v=20261203"></script>
+<script src="/static/js/seed_overview.js?v=20261203"></script>
 <script src="/static/js/account_book.js?v=20261124"></script>
 </body>
 </html>

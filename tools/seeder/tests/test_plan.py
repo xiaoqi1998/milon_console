@@ -142,3 +142,17 @@ def test_small_preset():
     assert len(p.sfts) == 1 and len(p.sfts[0].scenarios) == 3
     assert len(p.vc_issuers) == 1
     assert p.compliance.uncertified_victim not in p.vc_issuers[0].certifies
+
+
+def test_sft_attribute_format():
+    """造数 attribute 书写约定:键=值,多个键用 & 连接(不再用分号)。"""
+    import re
+    kv = re.compile(r"^[^=&;]+=[^&;]*(&[^=&;]+=[^&;]*)*$")
+    p = build_plan("full", "s1")
+    for s in p.sfts:
+        for sc in s.scenarios:
+            raw = sc.slot_meta.get("attribute")
+            if raw is None:
+                continue
+            assert ";" not in raw, f"{s.key}/{sc.key} 含旧分号: {raw}"
+            assert kv.match(raw), f"{s.key}/{sc.key} 不符 键=值&键=值: {raw}"

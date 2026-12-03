@@ -14,6 +14,7 @@ var seedTemplateCache = null;
 
 // 保留模块中文名(报告/日志分组用)
 var SEED_MODULE_LABELS = {
+  actions: '动作执行',
   accounts: '账户', multisig: '多签', tokens: '代币', vesting: '分配计划', sft: 'SFT',
   vc: 'VC', compliance: '合规', txs: '交易流',
 };
@@ -317,7 +318,8 @@ function seedPoll() {
         seedRenderReport(d.report, d.assets, d.actions);
         if (d.status === 'failed') {
           showToast('播种中止: ' + (d.error || ''), 'error');
-          if (logBox) logBox.classList.add('is-error');
+          var lb = seedEl('seedLog');
+          if (lb) lb.classList.add('is-error');
         } else if (d.status === 'completed_with_errors') {
           showToast('播种完成,但有 ' + ((d.report && d.report.counts && d.report.counts.failed) || 0) +
             ' 项失败(数据已尽量写入,详见报告)', 'warning');
@@ -776,4 +778,155 @@ if (typeof document !== 'undefined' && seedEl('seedStartBtn')) {
   } else {
     initSeedView();
   }
+}
+
+// ==================== 标签页切换(v3) ====================
+function seedCurrentTab() {
+  var el = document.querySelector('.seed-tab.active');
+  return el ? el.getAttribute('data-seedtab') : 'overview';
+}
+
+function seedSwitchTab(name) {
+  document.querySelectorAll('.seed-tab').forEach(function (t) {
+    t.classList.toggle('active', t.getAttribute('data-seedtab') === name);
+  });
+  var panels = {
+    overview: 'seedTabOverview', generate: 'seedTabGenerate',
+    coverage: 'seedTabCoverage', runs: 'seedTabRuns',
+  };
+  Object.keys(panels).forEach(function (k) {
+    var p = seedEl(panels[k]);
+    if (p) p.classList.toggle('active', k === name);
+  });
+  if (name === 'overview' && typeof refreshSeedOverview === 'function') refreshSeedOverview();
+  if (name === 'generate' && typeof seedLoadGenCatalog === 'function') seedLoadGenCatalog();
+  if (name === 'coverage' && typeof seedLoadCoverage === 'function') seedLoadCoverage();
+  if (name === 'runs' && typeof seedLoadRuns === 'function') seedLoadRuns();
+}
+
+if (typeof document !== 'undefined') {
+  document.querySelectorAll('.seed-tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      seedSwitchTab(t.getAttribute('data-seedtab'));
+    });
+  });
+}
+
+// ==================== 一键全量生成(v3) ====================
+// 预设来自 GET /api/tool/seed/templates;规模摘要取自模板 actions 的 plan 参数。
+
+var seedBulkPresets = null;
+
+function seedLoadBulkPresets() {
+  var sel = seedEl('seedBulkPreset');
+  if (!sel) return;
+  apiFetch('/api/tool/seed/templates').then(function (r) { return r.json(); }).then(function (body) {
+    if (!body.success) return;
+    seedBulkPresets = body.data || [];
+    var html = '';
+    seedBulkPresets.forEach(function (p) {
+      html += '<option value="' + p.key + '">' + p.key + ' — ' + (p.name || '') + '</option>';
+    });
+    sel.innerHTML = html || '<option value="standard">standard</option>';
+    seedRenderBulkSummary();
+  }).catch(function () {
+    sel.innerHTML = '<option value="standard">standard</option>';
+  });
+}
+
+function seedBulkCurrentPreset() {
+  if (!seedBulkPresets) return null;
+  var sel = seedEl('seedBulkPreset');
+  var key = sel ? sel.value : 'standard';
+  var found = null;
+  seedBulkPresets.forEach(function (p) { if (p.key === key) found = p; });
+  return found;
+}
+
+function seedRenderBulkSummary() {
+  var box = seedEl('seedBulkSummary');
+  if (!box) return;
+  var p = seedBulkCurrentPreset();
+  if (!p) { box.textContent = ''; return; }
+  var counts = {};
+  (p.actions || []).forEach(function (a) {
+    var params = a.params || {};
+    if (a.id === 'acct.faucet' && params.count) counts.accounts = params.count;
+    if (a.id === 'tok.create' && params.count) counts.tokens = params.count;
+    if (a.id === 'sft.create' && params.count) counts.sfts = params.count;
+    if (a.id === 'ms.create' && params.count) counts.multisig = params.count;
+  });
+  box.innerHTML = '账号 <b style="color:var(--accent)">' + (counts.accounts || '-') + '</b> · ' +
+    '代币 <b style="color:var(--accent)">' + (counts.tokens || '-') + '</b> · ' +
+    'SFT <b style="color:var(--accent)">' + (counts.sfts || '-') + '</b> · ' +
+    '多签 <b style="color:var(--accent)">' + (counts.multisig || '0') + '</b> · ' +
+    '动作数 <b style="color:var(--accent)">' + (p.actions || []).length + '</b>' +
+    '<br><span style="color:var(--text-muted)">按依赖顺序执行;勾「干跑」只校验不上链</span>';
+}
+
+function seedBulkPayload() {
+  var sel = seedEl('seedBulkPreset');
+  return {
+    seedPhrase: seedEl('seedPhrase') && seedEl('seedPhrase').value.trim()
+      ? seedEl('seedPhrase').value.trim() : 'milon-devnet-seed-v1',
+    preset: sel ? sel.value : 'standard',
+    runOptions: {
+      onError: seedEl('seedOnError') ? seedEl('seedOnError').value : 'continue',
+      transientRetries: seedEl('seedRetries') ? Number(seedEl('seedRetries').value) : 3,
+      throttleMs: seedEl('seedThrottle') ? Number(seedEl('seedThrottle').value) : 0,
+      dryRun: !!(seedEl('seedBulkDry') && seedEl('seedBulkDry').checked),
+      reset: !!(seedEl('seedBulkReset') && seedEl('seedBulkReset').checked),
+    },
+  };
+}
+
+function seedBulkRun() {
+  var out = seedEl('seedBulkOut');
+  var payload = seedBulkPayload();
+  if (out) { out.style.display = 'block'; out.textContent = '校验计划…'; }
+  apiFetch('/api/tool/seed/plan', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).then(function (r) { return r.json(); }).then(function (body) {
+    if (!body.success) throw new Error((body.message || '计划校验失败'));
+    if (out) out.textContent = '启动任务…';
+    return apiFetch('/api/tool/seed', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  }).then(function (r) { return r.json(); }).then(function (body) {
+    if (!body.success) throw new Error(body.message || '启动失败');
+    var jobId = body.data.jobId;
+    if (out) out.textContent = '任务 ' + jobId + ' 运行中…(进度见下方「执行进度」)';
+    // 复用现有轮询:把 jobId 塞进 seedState 再启动
+    if (typeof seedBeginJob === 'function') seedBeginJob(jobId);
+    seedSwitchTab('runs');
+    if (typeof seedLoadRuns === 'function') seedLoadRuns();
+  }).catch(function (err) {
+    if (out) out.textContent = '失败: ' + err.message;
+    showToast('全量生成失败: ' + err.message, 'error');
+  });
+}
+
+function seedBulkPlan() {
+  var out = seedEl('seedBulkOut');
+  if (out) { out.style.display = 'block'; out.textContent = '生成计划预览…'; }
+  apiFetch('/api/tool/seed/plan', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(seedBulkPayload()),
+  }).then(function (r) { return r.json(); }).then(function (body) {
+    if (out) out.textContent = JSON.stringify(body, null, 2);
+  }).catch(function (err) {
+    if (out) out.textContent = '失败: ' + err.message;
+  });
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!seedEl('seedBulkRun')) return;
+    seedLoadBulkPresets();
+    seedEl('seedBulkRun').addEventListener('click', seedBulkRun);
+    if (seedEl('seedBulkPlan')) seedEl('seedBulkPlan').addEventListener('click', seedBulkPlan);
+    if (seedEl('seedBulkPreset')) seedEl('seedBulkPreset').addEventListener('change', seedRenderBulkSummary);
+  });
 }

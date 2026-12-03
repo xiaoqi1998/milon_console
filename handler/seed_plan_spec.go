@@ -80,6 +80,12 @@ func seedPlanSpecFromActions(actions []seedResolvedAction) seedPlanSpec {
 	// ---------- sft ----------
 	if p, ok := get("sft.create"); ok {
 		s.SFT.Count = int(p.Int("count", 2))
+		// 只勾 sft.create(单实体造一个集合)时没有 sft.slot 动作,
+		// 但 SeedConfig 校验要求 slotsPerSft/tokensPerSlot ≥1 且 scenarios 非空。
+		// 给最小合法值,使「单独造一个 SFT」能通过校验(槽位/代币由后续动作决定)。
+		s.SFT.SlotsPerSft = 1
+		s.SFT.TokensPerSlot = 1
+		s.SFT.Scenarios = []string{"transferable"}
 	}
 	if p, ok := get("sft.slot"); ok {
 		s.SFT.SlotsPerSft = int(p.Int("slotsPerSft", 2))

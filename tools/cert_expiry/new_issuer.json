@@ -1,0 +1,90 @@
+{
+  "issuer": {
+    "privateKey": "ad022bb0adf76e5f757422f40d9af36e6dfb8fa792318b536f68857ae9c67c84",
+    "publicKey": "5f369e32e33a758575ab142fa68de212ca3aa471b31d9c459865290620c4fac2",
+    "address": "27mixm429BVBLbJWWmPxtN7h1cfH"
+  },
+  "user": {
+    "privateKey": "1ab61ccebb5178d395203dbd392d2a1ac64dcd18464313bdfaea6b03b47c90f8",
+    "publicKey": "023564d169cc9a2f1f4a5e9da05a38c6f40b931443d95f588c1158ccbeb257704e",
+    "address": "3Xab4XXZrHficDyjrWqZopkvYiNr"
+  },
+  "result": {
+    "success": true,
+    "data": {
+      "issuer": {
+        "address": "27mixm429BVBLbJWWmPxtN7h1cfH",
+        "faucet": {
+          "skipped": false,
+          "claimed": true,
+          "txHash": "4797bf1f7e82c15f3b32b3313182487ff97dd119d7b4ed2204a2909a312beea2",
+          "balanceBefore": "0",
+          "balanceAfter": "10000000000"
+        },
+        "did": {
+          "skipped": false,
+          "txHash": "05f56e19024d828d53e098ced23f33878067267eb2a276e931f146094f1ceb59",
+          "detail": "created with alias"
+        },
+        "organization": {
+          "skipped": false,
+          "txHash": "b6e4cc1ec311b349de81179172be79c0765f280b92234efe7d396514d05718c6"
+        }
+      },
+      "user": {
+        "address": "3Xab4XXZrHficDyjrWqZopkvYiNr",
+        "faucet": {
+          "skipped": false,
+          "claimed": true,
+          "txHash": "77b2ceb0d9c9fde7aed6f5a3d0bbde0fbb5360c605f24b9aa16e013110a4ac2c",
+          "balanceBefore": "0",
+          "balanceAfter": "10000000000"
+        },
+        "did": {
+          "skipped": false,
+          "txHash": "a6fc9120ffd586f50daecc71ddb162929c51d78a14c64389e0baae072218282a",
+          "detail": "created with alias"
+        }
+      },
+      "credentials": [
+        {
+          "index": 1,
+          "schema": "AuditCert1",
+          "credentialJson": "{\"credentialSubject\":{\"id\":\"did:milon:3Xab4XXZrHficDyjrWqZopkvYiNr\",\"name\":\"AuditCert1\",\"level\":1},\"issuer\":\"did:milon:27mixm429BVBLbJWWmPxtN7h1cfH\",\"type\":[\"VerifiableCredential\",\"AuditCert1\"]}",
+          "credentialHash": "0x5a3d5461c79d1e8b915256ecea448f8f931b637acbf72247506a1efc13d54ace",
+          "validUntilMs": null,
+          "issuerSignature": "7f38395e983547ee65245b56d16f358af5c22022b48acca890fb48ef84c6edb618f330813b907e53c4154c36d5964f6e8d663201336818a62902e32037f35605",
+          "alreadyDisclosed": false,
+          "disclosed": true,
+          "discloseTxHash": "094d680703a439469f6cf831992c83d3a392716f0e1dc7240684e23e1dfb433c"
+        },
+        {
+          "index": 2,
+          "schema": "AuditCert2",
+          "credentialJson": "{\"credentialSubject\":{\"id\":\"did:milon:3Xab4XXZrHficDyjrWqZopkvYiNr\",\"name\":\"AuditCert2\",\"level\":2},\"issuer\":\"did:milon:27mixm429BVBLbJWWmPxtN7h1cfH\",\"type\":[\"VerifiableCredential\",\"AuditCert2\"]}",
+          "credentialHash": "0x58a5c0850ded9b57cbed7ec4c2ee800f78672e4a3daa27cc10e89d85fd31782d",
+          "validUntilMs": null,
+          "issuerSignature": "942f5b00d89ba07e76c4ac557aeb0937ef4c411418bed2e890826f54c6bf31e7617da39e89e788cc9e785f33eec51892b9708ddd411950776dea1f6939b7b206",
+          "alreadyDisclosed": false,
+          "disclosed": true,
+          "discloseTxHash": "c7ff5ef5fe2c8243bf98fab64dfa59723c0dcd20000b98e3987602c23f44f8b5"
+        }
+      ],
+      "verification": [
+        {
+          "schema": "AuditCert1",
+          "onChain": true,
+          "valid": true
+        },
+        {
+          "schema": "AuditCert2",
+          "onChain": true,
+          "valid": true
+        }
+      ]
+    },
+    "message": "ok",
+    "code": 0,
+    "timestamp": "2026-11-04T15:10:07+08:00"
+  }
+}
