@@ -176,7 +176,21 @@ func (r *seedRunner) resolveTargets(ra seedResolvedAction) []string {
 		seen[name] = true
 		out = append(out, name)
 	}
+	// 具体实体 key(非 targetKind 域名):直接作为目标名,后续按 kind 展开的结果
+	// 再做一次交集过滤,实现「只给 set01 加 slot」这类收窄。
+	// 只含具体 key 时以它们为准;kind 与 key 混写时取并集。
+	explicit := []string{}
+	for _, t := range ra.Targets {
+		if !seedIsTargetKind(t) {
+			explicit = append(explicit, t)
+		}
+	}
+	hasKind := len(explicit) < len(ra.Targets)
+
 	for _, kind := range ra.Targets {
+		if !seedIsTargetKind(kind) {
+			continue // 具体 key 在下面统一处理
+		}
 		switch kind {
 		case seedTargetAdmin:
 			push(r.plan.Admin.Name)
@@ -257,6 +271,87 @@ func (r *seedRunner) resolveTargets(ra seedResolvedAction) []string {
 				}
 			}
 		}
+	}
+
+	// 具体实体 key 收窄:纯 key 时只保留命中项;与 kind 混写时并上显式 key。
+	if len(explicit) > 0 {
+		matched := r.matchExplicitTargets(spec, explicit)
+		if hasKind {
+			// kind 已展开出全量,显式 key 只补未覆盖的(并集)
+			for _, m := range matched {
+				push(m)
+			}
+		} else {
+			out = matched
+		}
+	}
+	return out
+}
+
+// matchExplicitTargets 把具体实体 key 映射为该动作的实际目标名。
+// 例:sft.slot + "set01" → "set01|transferable"(该集合的每个场景);
+// 直接给场景级 key("set01|transferable")时原样保留(若场景存在)。
+func (r *seedRunner) matchExplicitTargets(spec SeedActionSpec, keys []string) []string {
+	out := []string{}
+	seen := map[string]bool{}
+	push := func(name string) {
+		if name == "" || seen[name] {
+			return
+		}
+		seen[name] = true
+		out = append(out, name)
+	}
+	for _, key := range keys {
+		base, scene := key, ""
+		if i := strings.Index(key, "|"); i >= 0 {
+			base, scene = key[:i], key[i+1:]
+		}
+		// SFT:按动作粒度展开
+		matchedSft := false
+		for _, sft := range r.plan.Sfts {
+			if sft.Key != base {
+				continue
+			}
+			matchedSft = true
+			if spec.ID == "sft.create" {
+				push(sft.Key)
+				continue
+			}
+			if scene != "" {
+				push(sft.Key + "|" + scene)
+				continue
+			}
+			for _, sc := range sft.Scenarios {
+				push(sft.Key + "|" + sc.Key)
+			}
+		}
+		if matchedSft {
+			continue
+		}
+		// Vesting:领取按人细分
+		matchedVest := false
+		for _, v := range r.plan.Vestings {
+			if v.Key != base {
+				continue
+			}
+			matchedVest = true
+			if spec.ID != "vest.claim" {
+				push(v.Key)
+				continue
+			}
+			if scene != "" {
+				push(v.Key + "|" + scene)
+				continue
+			}
+			for _, rr := range v.Recipients {
+				push(v.Key + "|" + rr.Name)
+			}
+		}
+		if matchedVest {
+			continue
+		}
+		// 其余实体(账户/代币/合规/多签):key 即目标名
+		push(key)
 	}
 	return out
 }

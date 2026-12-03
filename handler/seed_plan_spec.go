@@ -149,6 +149,12 @@ func BuildSeedPlanFromActions(seedPhrase string, actions []seedResolvedAction) (
 	if err != nil {
 		return SeedPlan{}, err
 	}
+	// 具体实体 key 的 targets 须在计划内存在(归一阶段拿不到计划,故在此校验)。
+	for _, a := range actions {
+		if err := seedValidateTargetsAgainstPlan(a.Spec.ID, a.Targets, plan); err != nil {
+			return SeedPlan{}, err
+		}
+	}
 	// 哈希口径必须与执行器命名空间一致(seedActionPlanHash):否则 status 回显的
 	// configHash 与实际幂等键前缀不同源,前端按哈希查数据集会查不到。
 	plan.ConfigHash = seedActionPlanHash(actions)

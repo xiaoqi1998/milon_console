@@ -3193,14 +3193,19 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
   "runOptions": {"onError":"continue"}
 }'
 
-# 在已有 SFT 上加一个槽位(targets 收窄)
+# 在已有 SFT 上加一个槽位(targets 收窄到具体实体)
 curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/json' -d '{
   "seedPhrase": "milon-devnet-seed-v1",
-  "actions": [{"id":"sft.slot","enabled":true,"targets":["set01"],
-               "params":{"slotsPerSft":1,"tokensPerSlot":3,"scenarios":["transferable"]}}],
+  "actions": [
+    {"id":"sft.create","enabled":true,"params":{"count":2}},
+    {"id":"sft.slot","enabled":true,"targets":["set02"],
+     "params":{"slotsPerSft":1,"tokensPerSlot":3,"scenarios":["transferable"]}}
+  ],
   "runOptions": {"onError":"continue"}
 }'
 ```
+
+**targets 语义**：元素既可以是目标域域名（`sfts` / `tokens` / `vestings` / `compliance` / `credentials` / `txs` / `admin` / `issuers` / `users` / `multisig`，表示全部同类目标），也可以是计划内实体 key（`set02`、`set02|transferable`、`vp01`、`ST01`、`test01`），表示只对那一个执行。具体 key 必须存在于计划（由上游动作的 `count` 决定），否则 400「计划内不存在该实体」。域名与具体 key 混写时取并集。
 
 **删除语义**：`DELETE /dataset/:id` 只清 `data/seed_state.json` 里该前缀的键，链上资产一律不动，响应带 `note: "仅删除本地记录，链上数据保持不变"`。任务运行中返回 409。
 

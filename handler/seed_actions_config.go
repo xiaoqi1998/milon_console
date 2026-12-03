@@ -449,7 +449,13 @@ func seedNormalizeActions(list []SeedActionConfig, opts SeedRunOptions) ([]seedR
 	return out, errs
 }
 
+// seedTargetAllowed 归一阶段校验:targetKind 域名须在动作声明的域内;
+// 具体实体 key(非域名)放行,存在性留到计划构建后由
+// seedValidateTargetsAgainstPlan 校验(归一阶段拿不到计划)。
 func seedTargetAllowed(spec SeedActionSpec, target string) bool {
+	if !seedIsTargetKind(target) {
+		return true
+	}
 	for _, t := range spec.Targets {
 		if t == target {
 			return true
@@ -577,4 +583,98 @@ func seedActionsSummary(actions []seedResolvedAction) []map[string]any {
 		})
 	}
 	return out
+}
+
+// ==================== targets:targetKind 域名 + 具体实体 key ====================
+// 2026-12-03:Targets 除域名(如 sfts)外还接受计划内实体 key(如 set01 / set01|transferable),
+// 用于「只给某一个已有 SFT 加 slot」。归一阶段拿不到计划,故具体 key 的存在性
+// 在 BuildSeedPlanFromActions 之后由 seedValidateTargetsAgainstPlan 校验。
+
+// seedIsTargetKind 判断是否为已定义的 targetKind 域名。
+func seedIsTargetKind(s string) bool {
+	switch s {
+	case seedTargetAdmin, seedTargetIssuers, seedTargetUsers, seedTargetMultisig,
+		seedTargetTokens, seedTargetSfts, seedTargetVestings, seedTargetCompliance,
+		seedTargetCreds, seedTargetTxs:
+		return true
+	}
+	return false
+}
+
+// seedValidateTargetsAgainstPlan 校验具体实体 key 在计划内存在。
+// targetKind 域名跳过(由 seedTargetAllowed 在归一阶段校验)。
+func seedValidateTargetsAgainstPlan(actionID string, targets []string, plan SeedPlan) error {
+	for _, tgt := range targets {
+		if seedIsTargetKind(tgt) {
+			continue
+		}
+		if !seedEntityKeyInPlan(tgt, plan) {
+			return fmt.Errorf("actions[%s].targets[%s]: 计划内不存在该实体(检查 sft.create/tok.create 等上游动作的 count)", actionID, tgt)
+		}
+	}
+	return nil
+}
+
+// seedEntityKeyInPlan 实体 key 是否存在于计划(支持 "set01" 与 "set01|transferable" 两种粒度)。
+func seedEntityKeyInPlan(key string, plan SeedPlan) bool {
+	base, scene := key, ""
+	if i := strings.Index(key, "|"); i >= 0 {
+		base, scene = key[:i], key[i+1:]
+	}
+	for _, s := range plan.Sfts {
+		if s.Key != base {
+			continue
+		}
+		if scene == "" {
+			return true
+		}
+		for _, sc := range s.Scenarios {
+			if sc.Key == scene {
+				return true
+			}
+		}
+		return false
+	}
+	for _, v := range plan.Vestings {
+		if v.Key == base {
+			if scene == "" {
+				return true
+			}
+			for _, rr := range v.Recipients {
+				if rr.Name == scene {
+					return true
+				}
+			}
+			return false
+		}
+	}
+	for _, tk := range plan.Tokens {
+		if tk.Symbol == base && scene == "" {
+			return true
+		}
+	}
+	for _, c := range plan.Compliance {
+		if c.Symbol == base && scene == "" {
+			return true
+		}
+	}
+	for _, m := range plan.Multisig {
+		if m.Name == base && scene == "" {
+			return true
+		}
+	}
+	if plan.Admin.Name == base && scene == "" {
+		return true
+	}
+	for _, u := range plan.Users {
+		if u.Name == base && scene == "" {
+			return true
+		}
+	}
+	for _, is := range plan.Issuers {
+		if is.Name == base && scene == "" {
+			return true
+		}
+	}
+	return false
 }
