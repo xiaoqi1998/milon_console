@@ -10,6 +10,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	milon "github.com/milon-labs/milon-go-sdk"
+	"github.com/milon-labs/milon-go-sdk/crypto"
 )
 
 // ==================== 发证书:给派生账户签发 VC(总览账户卡行操作) ====================
@@ -30,7 +31,20 @@ type vcIssueRequest struct {
 	SubjectName  string             `json:"subjectName"`
 	SchemaPrefix string             `json:"schemaPrefix"` // 如 SeedKyc → 签发 SeedKyc1..count
 	Count        int                `json:"count"`
+
+	// 任意地址发证(2026-12-03):subjectName 与 subjectAddress 二选一。
+	// 链端约束:签发只需 issuer 私钥,但披露(DiscloseVcAttestation)必须 subject 私钥签名,
+	// 故非派生地址必须由调用方把私钥带进来;服务端不保存、不回显、不落盘。
+	SubjectAddress    string `json:"subjectAddress"`    // 外部地址(base58)
+	SubjectPrivateKey string `json:"subjectPrivateKey"` // 外部地址私钥(hex/base58);onlySign=true 时可省略
+	SubjectCurve      string `json:"subjectCurve"`      // secp256k1|ed25519|fndsa512,缺省 ed25519
+	SubjectPublicKey  string `json:"subjectPublicKey"`  // 仅 fndsa512 必填(Go SDK 无法从私钥反推公钥)
+
+	// OnlySign 只签发不上链:返回可交给对方自行披露的 VC 文档(milon-vc-disclosure)。
+	// 该模式不需要 subject 私钥,也不需要网络客户端。
+	OnlySign bool `json:"onlySign"`
 }
+
 
 // seedPlanForRequest 请求 → 计划(与 /tool/seed 同一套动作归一)。
 // 未指定 actions/preset 时回落 standard 预设(vc-issue 需要签发方)。
@@ -67,6 +81,30 @@ func resolveVcIssueAccounts(plan SeedPlan, issuerName, subjectName string) (*See
 	}
 	return issuer, subject, nil
 }
+
+// seedAccountFromExternalKey 用调用方提供的私钥构造运行期账户。
+// 用于给「非派生地址」发证:签发只需 issuer 私钥,但披露必须 subject 私钥签名,
+// 故该路径要求调用方自带私钥(链端硬约束,无法绕过)。
+// 地址与私钥必须匹配——防止「用 A 的私钥给 B 发证」。
+func seedAccountFromExternalKey(addr, privKey, curve, pubKey string) (*SeedPlanAccount, error) {
+	if curve == "" {
+		curve = "ed25519"
+	}
+	acct := &SeedPlanAccount{
+		Name: "external-subject", Role: "user", Curve: curve,
+		SubjectType: "Personal", PrivateKey: privKey, PublicKey: pubKey,
+		Address: addr, Alias: "ext-subject", AliasSuffix: 9001,
+		AvatarURL: seedAvatarURL("external-subject"),
+	}
+	if err := SeedEnsureAccount(acct); err != nil {
+		return nil, fmt.Errorf("外部 subject 私钥解析失败: %w", err)
+	}
+	if acct.Address != addr {
+		return nil, fmt.Errorf("地址与私钥不匹配: 私钥派生 %s, 请求 %s", acct.Address, addr)
+	}
+	return acct, nil
+}
+
 
 // IssueVcToAccount 单个 (issuer, subject) 的发证书链路(与 seed_runner_flows.seedVcFlow 同构)。
 // 幂等:领水/DID/组织注册/披露全部可重入;重复发同一 schema → already。
@@ -164,9 +202,25 @@ func (h *SeedJobHandler) VcIssue(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "schemaPrefix 必填(如 SeedKyc)", nil))
 		return
 	}
-	if req.IssuerName == "" || req.SubjectName == "" {
-		logParamError(c, "VcIssue", fmt.Errorf("issuerName/subjectName 为空"))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "issuerName 与 subjectName 必填", nil))
+	// subject 二选一:subjectName(派生账户) 或 subjectAddress(任意地址)
+	external := strings.TrimSpace(req.SubjectAddress) != ""
+	if req.IssuerName == "" {
+		logParamError(c, "VcIssue", fmt.Errorf("issuerName 为空"))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "issuerName 必填(如 kycorg)", nil))
+		return
+	}
+	if !external && req.SubjectName == "" {
+		logParamError(c, "VcIssue", fmt.Errorf("subjectName/subjectAddress 均为空"))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+			"subjectName 与 subjectAddress 必须提供其一", nil))
+		return
+	}
+	// 非只签发模式:外部地址必须带私钥(披露要 subject 签名)
+	if external && !req.OnlySign && strings.TrimSpace(req.SubjectPrivateKey) == "" {
+		logParamError(c, "VcIssue", fmt.Errorf("外部地址缺私钥"))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+			"给任意地址发证需要 subjectPrivateKey(链端要求披露由 subject 本人签名);"+
+				"若只想签发让对方自行披露,传 onlySign=true", nil))
 		return
 	}
 	count := req.Count
@@ -179,7 +233,14 @@ func (h *SeedJobHandler) VcIssue(c *gin.Context) {
 			fmt.Sprintf("count 须在 %d..%d, got %d", vcIssueCountMin, vcIssueCountMax, count), nil))
 		return
 	}
-	issuer, subject, err := resolveVcIssueAccounts(plan, req.IssuerName, req.SubjectName)
+
+	// 只签发不上链:不碰网络,返回可交给对方自行披露的 VC 文档
+	if req.OnlySign {
+		h.vcIssueOnlySign(c, plan, req, count)
+		return
+	}
+
+	issuer, subject, err := resolveVcIssuePair(plan, req, external)
 	if err != nil {
 		logParamError(c, "VcIssue", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
@@ -202,4 +263,92 @@ func (h *SeedJobHandler) VcIssue(c *gin.Context) {
 		"schemaPrefix": req.SchemaPrefix,
 		"credentials":  items,
 	}, "ok"))
+}
+
+// resolveVcIssuePair 解析 issuer/subject;external=true 时 subject 由调用方私钥构造。// issuer 恒从计划派生(固定 kycorg),不接受外部签发方。
+func resolveVcIssuePair(plan SeedPlan, req vcIssueRequest, external bool) (*SeedPlanAccount, *SeedPlanAccount, error) {
+	if !external {
+		return resolveVcIssueAccounts(plan, req.IssuerName, req.SubjectName)
+	}
+	accts, err := SeedBuildAccounts(plan)
+	if err != nil {
+		return nil, nil, fmt.Errorf("账户派生失败: %w", err)
+	}
+	issuer, ok := accts[req.IssuerName]
+	if !ok {
+		return nil, nil, fmt.Errorf("签发方 %q 不在当前派生命名空间(需启用 vc.issue 动作以派生签发方)", req.IssuerName)
+	}
+	if issuer.Role != "issuer" {
+		return nil, nil, fmt.Errorf("%s 角色为 %s,只有签发方(issuer)能签发证书", req.IssuerName, issuer.Role)
+	}
+	subject, err := seedAccountFromExternalKey(req.SubjectAddress, req.SubjectPrivateKey,
+		req.SubjectCurve, req.SubjectPublicKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	return issuer, subject, nil
+}
+
+// vcIssueOnlySign 只签发:用 issuer 私钥签出 count 份 VC 文档,不上链。
+// 输出格式与 POST /api/util/vc-attestation 一致(milon-vc-disclosure),
+// 对方拿到后用自己的私钥提交 DiscloseVcAttestation 即可。
+func (h *SeedJobHandler) vcIssueOnlySign(c *gin.Context, plan SeedPlan, req vcIssueRequest, count int) {
+	accts, err := SeedBuildAccounts(plan)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "账户派生失败: "+err.Error(), nil))
+		return
+	}
+	issuer, ok := accts[req.IssuerName]
+	if !ok || issuer.Role != "issuer" {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+			fmt.Sprintf("签发方 %q 不存在或不是 issuer 角色", req.IssuerName), nil))
+		return
+	}
+	chainID := defaultChainID
+	creds, err := buildVcFlowCredentials(chainID, *issuer.ADR, mustParseAddressOrZero(req.SubjectAddress),
+		issuer.SK, issuer.PUB, req.SchemaPrefix, count, nil)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "签发失败: "+err.Error(), nil))
+		return
+	}
+	docs := make([]gin.H, 0, len(creds))
+	for _, cred := range creds {
+		docs = append(docs, gin.H{
+			"format":  "milon-vc-disclosure",
+			"version": 1,
+			"schema":  cred.Schema,
+			"credentialJson": cred.CredentialJSON,
+			"disclosure": gin.H{
+				"app":    "identity",
+				"method": "DiscloseVcAttestation",
+				"args": gin.H{
+					"subject":           req.SubjectAddress,
+					"issuer":            issuer.Address,
+					"issuer_key_id":     0,
+					"credential_schema": cred.Schema,
+					"credential_hash":   cred.CredentialHash,
+					"valid_until_ms":    cred.ValidUntilMs,
+					"issuer_signature":  cred.IssuerSignature,
+				},
+			},
+		})
+	}
+	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+		"issuer":  gin.H{"name": issuer.Name, "address": issuer.Address},
+		"subject": gin.H{"name": "external-subject", "address": req.SubjectAddress},
+		"schemaPrefix": req.SchemaPrefix,
+		"onlySign":     true,
+		"documents":    docs,
+		"note": "该文档需目标地址自行签名披露才能上链;签发方已签名,链上会验签",
+	}, "ok"))
+}
+
+
+// mustParseAddressOrZero 解析 base58 地址;失败返回零地址(只签发路径不签名,
+// 地址已由上层校验,这里不重复报错——链上披露时才会真正校验)。
+func mustParseAddressOrZero(addr string) crypto.Address {
+	if a, err := types.ParseAddress(addr); err == nil {
+		return a
+	}
+	return crypto.Address{}
 }

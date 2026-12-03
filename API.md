@@ -2468,7 +2468,7 @@ curl -X POST http://localhost:8080/api/tool/vc-flow \
 | `sft.address` | string | 否 | 已有 SFT 地址：链上已存在（`SftOwnerOf` 可读）则跳过创建；不存在则须传 `sft.privateKey` 签名创建 |
 | `sft.privateKey` | string | 条件必填 | SFT 资源账户私钥——仅在 `sft.address` 指向的 SFT 链上不存在时必填；资源账户仅签 `create_sft` 指令，gas 由 owner 代付 |
 | `sft.publicKey` | string | 条件必填 | SFT 资源账户公钥，其为 FN-DSA-512 私钥时必填 |
-| `sftMetadata` | object | 条件必填 | 创建新 SFT 时的元数据（需要创建时必填）；`name`（1..=128 字符）与 `symbol`（1..=32 字符）链端强制必填；`coverUrl` / `metadata` 为 URI 字符串；`attribute` 可选字符串。复用已有 SFT 时可省略 |
+| `sftMetadata` | object | 条件必填 | 创建新 SFT 时的元数据（需要创建时必填）；`name`（1..=128 字符）与 `symbol`（1..=32 字符）链端强制必填；`coverUrl` / `metadata` 为 URI 字符串；`attribute` 可选字符串（书写约定：`键=值`，多个键用 `&` 连接，如 `series=2026&grade=S`；链端不解析该串，原样存储）。复用已有 SFT 时可省略 |
 | `royaltyBps` | number | 否 | 二级市场版税万分比（u16），缺省 `0`；版税接收人初始为 owner |
 | `slot` | object | 否 | slot 选项；缺省跳过 slot 步骤。`slotId > 0` 表示复用已有 slot（与 `metadata`/`isTransferable` 互斥）；否则创建新 slot |
 | `slot.slotId` | number | 否 | 复用的 slot_id |
@@ -2485,9 +2485,9 @@ curl -X POST http://localhost:8080/api/tool/vc-flow \
 curl -X POST http://localhost:8080/api/tool/sft-flow   -H "Content-Type: application/json"   -d '{
     "ownerPrivateKey": "<owner 私钥 hex>",
     "ownerAddress": "<owner 地址 base58>",
-    "sftMetadata": { "name": "Milon SFT Demo", "symbol": "MSFT", "coverUrl": "https://milon.test/sft.png", "attribute": "series=2026" },
+    "sftMetadata": { "name": "Milon SFT Demo", "symbol": "MSFT", "coverUrl": "https://milon.test/sft.png", "attribute": "series=2026&grade=S" },
     "royaltyBps": 50,
-    "slot": { "metadata": { "name": "Level-1 VIP Card" }, "isTransferable": true },
+    "slot": { "metadata": { "name": "Level-1 VIP Card", "attribute": "level=1&vip=true" }, "isTransferable": true },
     "distributions": [
       { "to": "<接收者A地址>", "amount": 40 },
       { "to": "<接收者B地址>", "amount": 60, "metadata": { "attribute": "batch=b1" } },
@@ -2522,8 +2522,8 @@ curl -X POST http://localhost:8080/api/tool/sft-flow   -H "Content-Type: applica
   "merge": { "fromTokenId": 3, "toTokenId": 1, "mergedAmount": 30, "txHash": "0x…" },
   "transfer": { "tokenId": 1, "to": "5DAQdpPavkNQAwj4p7cYRmH3DmZVJVk9RW5L8cEYdPvWbpHKmQL5", "amount": 30, "txHash": "0x…" },
   "verification": {
-    "sftMetadata": { "name": "Milon SFT Demo", "symbol": "MSFT", "cover_url": "https://milon.test/sft.png", "metadata": "", "attribute": "series=2026" },
-    "slotInfo": { "metadata": { "name": "Level-1 VIP Card" } },
+    "sftMetadata": { "name": "Milon SFT Demo", "symbol": "MSFT", "cover_url": "https://milon.test/sft.png", "metadata": "", "attribute": "series=2026&grade=S" },
+    "slotInfo": { "metadata": { "name": "Level-1 VIP Card", "attribute": "level=1&vip=true" } },
     "balances": [
       { "tokenId": 1, "holder": "5DhThCgzEw3qTQNTGwcgpPWyQmEMGcB3mcLqMsZRE4AcdSUf", "balance": 100 },
       { "tokenId": 2, "holder": "5GrwvaEF5zXb26Fz9rcQpDWS57CtERHpNehXCPcNoHGKutQY", "balance": 0 }
@@ -3093,12 +3093,34 @@ curl 'http://localhost:8080/api/tool/vc-by-account?address=3uo5PfaRw8oMD8sZP6CC9
 | `preset` | string | 否 | 动作预设键（`minimal`/`standard`/`full`）；缺省回落 `standard` |
 | `actions` | array | 否 | 动作清单，决定派生命名空间（需含 `vc.issue` 才有签发方） |
 | `seedPhrase` | string | 否 | 种子短语，缺省 `milon-devnet-seed-v1` |
-| `issuerName` | string | 是 | 签发方账户名，须为 role=issuer（未启用 `vc.issue` 时无签发方） |
-| `subjectName` | string | 是 | 目标账户名（须在派生命名空间内，检查 `acct.faucet.count`/`seedPhrase`） |
+| `issuerName` | string | 是 | 签发方账户名，须为 role=issuer（未启用 `vc.issue` 时无签发方）。固定用 `kycorg` |
+| `subjectName` | string | 条件 | 目标账户名（派生账户路径）。与 `subjectAddress` 二选一 |
+| `subjectAddress` | string | 条件 | **任意地址**（base58）。与 `subjectName` 二选一；同时传时以 `subjectAddress` 为准 |
+| `subjectPrivateKey` | string | 条件 | 外部地址私钥（hex/base58）。**非 `onlySign` 时必填**——链端要求披露由 subject 本人签名 |
+| `subjectCurve` | string | 否 | `secp256k1`/`ed25519`/`fndsa512`，缺省 `ed25519` |
+| `subjectPublicKey` | string | 条件 | 仅 `fndsa512` 必填（Go SDK 无法从私钥反推公钥） |
+| `onlySign` | bool | 否 | `true` = 只签发不上链，返回可交给对方自行披露的 VC 文档；不需要 `subjectPrivateKey`，不依赖网络 |
 | `schemaPrefix` | string | 是 | 如 `SeedKyc` → 签发 SeedKyc1..count |
 | `count` | int | 否 | 1..10，缺省 1 |
 
-响应 `data`：`{issuer: {name, address}, subject: {name, address}, schemaPrefix, credentials: [{schema, onChain, valid}]}`。`valid=false` 是冻结/撤销的正常生命周期状态，不算失败。校验失败（未知账户名/越界 count/空 schemaPrefix）返回 400；链端失败返回 500。**响应不含私钥**——双方私钥由 seedPhrase 按 `sha256(短语:角色:名)` 派生，服务端只回地址与结果。
+响应 `data`：`{issuer: {name, address}, subject: {name, address}, schemaPrefix, credentials: [{schema, onChain, valid}]}`。`valid=false` 是冻结/撤销的正常生命周期状态，不算失败。校验失败（未知账户名/越界 count/空 schemaPrefix）返回 400；链端失败返回 500。**响应不含私钥**——派生路径双方私钥由 seedPhrase 按 `sha256(短语:角色:名)` 派生；外部路径的私钥只在本次请求内使用，不落盘、不回显。
+
+**给任意地址发证（两种模式）**
+
+```bash
+# 模式 A：全自动（需带 subject 私钥，服务端代做披露上链）
+curl -X POST http://localhost:8080/api/tool/vc-issue -H 'Content-Type: application/json' \
+  -d '{"issuerName":"kycorg","subjectAddress":"<目标地址 base58>",
+       "subjectPrivateKey":"<目标地址私钥 hex>","subjectCurve":"ed25519",
+       "schemaPrefix":"SeedKyc","count":1}'
+
+# 模式 B：只签发不上链（不需要 subject 私钥；返回 milon-vc-disclosure 文档，对方自行披露）
+curl -X POST http://localhost:8080/api/tool/vc-issue -H 'Content-Type: application/json' \
+  -d '{"issuerName":"kycorg","subjectAddress":"<目标地址 base58>",
+       "schemaPrefix":"SeedKyc","count":1,"onlySign":true}'
+```
+
+模式 B 响应 `data` 额外含 `onlySign: true` 与 `documents: [{format, version, schema, credentialJson, disclosure: {app, method, args}}]`；`args` 可直接作为 `identity.DiscloseVcAttestation` 的参数由目标地址签名提交。地址与私钥不匹配返回 400。
 
 ```bash
 curl -X POST http://localhost:8080/api/tool/vc-issue -H 'Content-Type: application/json' \
@@ -3395,7 +3417,7 @@ ZCode / Claude 通用片段：
 | 65 | GET | `/api/tool/account-book` | 账号本列表（自定义测试账号；用户主动录入的密钥库） |
 | 66 | POST | `/api/tool/account-book` | 账号本批量/单条 upsert（name 为 ID；仅私钥条目自动补地址） |
 | 67 | DELETE | `/api/tool/account-book/:name` | 账号本删除条目 |
-| 68 | POST | `/api/tool/vc-issue` | 给派生账户发证书（幂等七步复用；响应不含私钥） |
+| 68 | POST | `/api/tool/vc-issue` | 发证书：派生账户全自动 / 任意地址（自带私钥或 onlySign 只签发）；响应不含私钥 |
 | 69 | GET | `/api/tool/seed/actions` | 播种动作目录（34 个可开关原子动作 + 参数 schema + 幂等码） |
 
 **统计**：共 69 个端点，分布于 14 个功能组（网络管理 3、系统 4、账户 5、交易 8、合约 10、RPC 4、水龙头 2、工具 21、IDL 元数据 3、VC 全流程 1、SFT 全流程 1、DID 12、AI 辅助 8、账号本 3；另有播种器 7 端点与发证书 1 端点见第十四/十五章）。此外提供 Web 控制台（`GET /`）与静态资源（`GET /static/*`）。

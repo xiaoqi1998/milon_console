@@ -1,0 +1,811 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>测试数据 v3 · 交互 Demo</title>
+<style>
+:root{
+  --bg-primary:#0e0e10;--bg-secondary:#141416;--bg-tertiary:#1a1a1e;--bg-hover:#232328;
+  --border-color:#26262b;--border-light:#34343c;
+  --text-primary:#ecebe6;--text-secondary:#a6a399;--text-muted:#787671;
+  --accent:#e0a458;--accent-hi:#f0be79;
+  --success:#8fbf7f;--error:#d97e6e;--warning:#d9c15c;--info:#8fa8c9;
+  --radius:4px;
+  --mono:"Cascadia Code","JetBrains Mono",Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{font-family:var(--sans);background:var(--bg-primary);color:var(--text-primary);font-size:13px;line-height:1.6;-webkit-font-smoothing:antialiased}
+.demo-banner{background:var(--bg-tertiary);border-bottom:1px solid var(--border-color);padding:8px 22px;font-size:11px;color:var(--text-muted);display:flex;gap:12px;align-items:center}
+.demo-banner b{color:var(--accent)}
+.wrap{padding:18px 22px;max-width:1400px}
+
+/* 卡片 */
+.card{background:var(--bg-secondary);border:1px solid var(--border-color);border-radius:10px;padding:14px 16px;margin-bottom:14px}
+.card-h{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+.card-h h3{font-size:14px;font-weight:600}
+.desc{font-size:11px;color:var(--text-muted)}
+
+/* 按钮 */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:var(--radius);border:1px solid var(--border-color);background:var(--bg-tertiary);color:var(--text-primary);font-size:12px;font-family:inherit;cursor:pointer;transition:.15s}
+.btn:hover{background:var(--bg-hover);border-color:var(--border-light)}
+.btn-primary{background:var(--accent);border-color:var(--accent);color:#141416;font-weight:600}
+.btn-primary:hover{background:var(--accent-hi);border-color:var(--accent-hi)}
+.btn-sm{padding:3px 9px;font-size:11px}
+.btn-danger{background:transparent;border-color:rgba(217,126,110,.5);color:var(--error)}
+.btn-danger:hover{background:rgba(217,126,110,.1)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* 风险提示 */
+.risk{padding:8px 12px;border-radius:6px;font-size:12px;background:rgba(217,126,110,.07);border:1px solid rgba(217,126,110,.3);color:var(--error);margin-bottom:14px}
+
+/* 标签页 */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--border-color);margin-bottom:16px}
+.tab{padding:9px 18px;background:none;border:none;border-bottom:2px solid transparent;color:var(--text-secondary);font-size:13px;font-family:inherit;cursor:pointer;transition:.15s}
+.tab:hover{color:var(--text-primary);background:rgba(255,255,255,.02)}
+.tab.active{color:var(--accent);border-bottom-color:var(--accent)}
+.panel{display:none}
+.panel.active{display:block;animation:fade .15s ease}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+
+/* 工具条 */
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+select,input[type=text],input[type=number]{background:var(--bg-tertiary);border:1px solid var(--border-color);border-radius:6px;color:var(--text-primary);padding:6px 9px;font-size:12px;font-family:var(--mono)}
+select{min-width:180px}
+
+/* 表格 */
+table{width:100%;border-collapse:collapse;font-size:12px}
+th,td{text-align:left;padding:6px 9px;border-bottom:1px solid var(--border-color)}
+th{color:var(--text-muted);font-weight:500;font-size:11px;text-transform:uppercase;letter-spacing:.03em}
+td code,.mono{font-family:var(--mono);font-size:11px;color:var(--info)}
+tbody tr:hover{background:rgba(255,255,255,.015)}
+
+/* 生成页左右分栏 */
+.gen-layout{display:flex;gap:16px;align-items:flex-start}
+.entity-nav{width:230px;flex:0 0 230px;border:1px solid var(--border-color);border-radius:8px;padding:6px;position:sticky;top:12px}
+.entity-nav button{display:block;width:100%;text-align:left;padding:8px 11px;background:none;border:none;border-radius:6px;color:var(--text-primary);font-size:13px;font-family:inherit;cursor:pointer;transition:.15s}
+.entity-nav button:hover{background:var(--bg-hover)}
+.entity-nav button.active{background:rgba(224,164,88,.13);color:var(--accent)}
+.entity-nav .cnt{margin-left:6px;font-size:11px;color:var(--text-muted)}
+.entity-panel{flex:1;min-width:0}
+
+/* 表单网格 */
+.form-grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(270px,1fr))}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:11px;color:var(--text-muted)}
+.field .hint{font-size:10px;color:var(--text-muted);opacity:.8}
+.field input,.field select{background:var(--bg-tertiary);border:1px solid var(--border-color);border-radius:6px;color:var(--text-primary);padding:7px 9px;font-size:12px;font-family:var(--mono);width:100%}
+
+/* 结果块 */
+pre.out{background:var(--bg-primary);border:1px solid var(--border-color);border-radius:8px;padding:11px;font-size:11px;line-height:1.6;color:var(--text-secondary);white-space:pre-wrap;word-break:break-all;max-height:280px;overflow:auto;font-family:var(--mono);margin-top:10px}
+
+/* 徽章 */
+.badge{padding:1px 8px;border-radius:10px;font-size:11px;white-space:nowrap}
+.b-ok{background:rgba(143,191,127,.15);color:var(--success)}
+.b-todo{background:rgba(120,118,113,.15);color:var(--text-muted)}
+.b-warn{background:rgba(217,193,92,.15);color:var(--warning)}
+.b-info{background:rgba(143,168,201,.15);color:var(--info)}
+
+/* 覆盖矩阵 */
+.cov-app{border:1px solid var(--border-color);border-radius:8px;margin-bottom:8px;padding:8px 12px}
+.cov-app summary{cursor:pointer;font-size:13px;display:flex;justify-content:space-between;align-items:center;list-style:none}
+.cov-app summary::-webkit-details-marker{display:none}
+.cov-app summary::before{content:"▸";color:var(--text-muted);margin-right:8px;transition:.15s}
+.cov-app[open] summary::before{transform:rotate(90deg)}
+.cov-app table{margin-top:8px}
+.cov-app .appmeta{font-size:11px;color:var(--text-muted);font-weight:400}
+
+/* 进度条 */
+.progress{height:6px;background:var(--bg-tertiary);border-radius:3px;overflow:hidden;margin:8px 0}
+.progress > i{display:block;height:100%;background:var(--accent);transition:width .4s}
+
+/* 高级模式 */
+details.adv{border:1px solid var(--border-color);border-radius:10px;padding:12px 16px;background:var(--bg-secondary);margin-top:6px}
+details.adv summary{cursor:pointer;font-size:13px;color:var(--text-secondary)}
+details.adv summary:hover{color:var(--text-primary)}
+details.adv[open] summary{margin-bottom:12px}
+
+/* 实体树 */
+.tree-sect{margin-bottom:12px}
+.tree-sect > .h{font-size:12px;color:var(--text-secondary);margin-bottom:6px;display:flex;gap:8px;align-items:center}
+.nest{padding-left:20px;border-left:1px solid var(--border-color);margin-top:4px}
+.nest .row{font-size:11px;color:var(--text-muted);padding:2px 0;font-family:var(--mono)}
+.dot{width:6px;height:6px;border-radius:50%;display:inline-block;margin-right:6px}
+.d-ok{background:var(--success)}
+.d-skip{background:var(--warning)}
+.d-todo{background:var(--text-muted)}
+</style>
+</head>
+<body>
+
+<div class="demo-banner">
+  <b>交互 Demo</b>
+  <span>数据为 mock,用于预览排版与交互;真实页面接 /api/tool/seed/*</span>
+  <span style="margin-left:auto">点标签页 / 左栏实体 / 覆盖矩阵里的方法试试</span>
+</div>
+
+<div class="wrap">
+
+  <div style="margin-bottom:14px">
+    <h2 style="font-size:19px;margin-bottom:4px">测试数据</h2>
+    <p class="desc">确定性派生:同 seed 短语重建后地址不变。既能一键全量,也能单独造一个实体。</p>
+  </div>
+
+  <div class="risk">红色按钮对应不可逆的链上操作,执行后无法撤销;删除仅清除本地记录,链上数据保持不变。</div>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="overview">总览</button>
+    <button class="tab" data-tab="generate">生成</button>
+    <button class="tab" data-tab="coverage">方法覆盖</button>
+    <button class="tab" data-tab="runs">执行记录</button>
+  </div>
+
+  <!-- ============ 总览 ============ -->
+  <div class="panel active" id="p-overview">
+    <div class="card">
+      <div class="card-h">
+        <h3>当前数据集</h3>
+        <span class="desc">按 seed 短语自动划分;切换短语即切换数据集</span>
+      </div>
+      <div class="toolbar">
+        <select id="dsSel">
+          <option>milon-devnet-seed-v1 · 3f9a1b2c</option>
+          <option>e2e-seed-v3-1764720000 · 8c2d4e6f</option>
+          <option>a9836728e1777974 · legacy(只读)</option>
+        </select>
+        <span class="desc">短语 milon-devnet-seed-v1 · 创建于 2026-11-30</span>
+        <button class="btn btn-sm">刷新</button>
+        <button class="btn btn-sm">复制全部(JSON)</button>
+        <button class="btn btn-sm">导出</button>
+        <button class="btn btn-danger btn-sm">删除本地记录</button>
+      </div>
+
+      <div class="tree-sect">
+        <div class="h">账号 <span class="badge b-info">4</span></div>
+        <table>
+          <thead><tr><th>名称</th><th>地址</th><th>曲线</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody>
+            <tr><td>admin</td><td><code>2rHKRGW4vftL9rtWFnJSj7vhWNwJ</code></td><td>fndsa512</td><td><span class="badge b-ok">就绪</span></td><td><button class="btn btn-sm">查链上</button></td></tr>
+            <tr><td>test01</td><td><code>3stHPVEDHkA9Y97hBpJV5cXgJxKz</code></td><td>fndsa512</td><td><span class="badge b-ok">就绪</span></td><td><button class="btn btn-sm">查链上</button></td></tr>
+            <tr><td>test02</td><td><code>em4tZpYeYYrjjxcyopCWL4ZxACg</code></td><td>fndsa512</td><td><span class="badge b-warn">冷却中</span></td><td><button class="btn btn-sm">查链上</button></td></tr>
+            <tr><td>test03</td><td><code>3jUoi2bKdt2HmYxZyybTHt8Akeqi</code></td><td>fndsa512</td><td><span class="badge b-ok">就绪</span></td><td><button class="btn btn-sm">查链上</button></td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tree-sect">
+        <div class="h">代币 <span class="badge b-info">2</span></div>
+        <table>
+          <thead><tr><th>符号</th><th>地址</th><th>精度</th><th>名称</th></tr></thead>
+          <tbody>
+            <tr><td>ST01</td><td><code>49F6zicaYvNY5Uv57pgJEb47VH6z</code></td><td>6</td><td>Seed Token ST01 6dp</td></tr>
+            <tr><td>SCUSD</td><td><code>5DhThCgzEw3qTQNTGwcgpPWyQmEMGcB3</code></td><td>6</td><td>合规稳定币</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="tree-sect">
+        <div class="h">SFT <span class="badge b-info">1</span></div>
+        <table>
+          <thead><tr><th>Key</th><th>地址</th><th>槽位</th></tr></thead>
+          <tbody>
+            <tr>
+              <td>set01</td>
+              <td><code>4Wa7DE7cvUto8utUuMyXvPwAzkFe</code></td>
+              <td><span class="badge b-ok">2 个</span></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="nest">
+          <div class="row"><span class="dot d-ok"></span>slot 5 · transferable=true · tokens [13, 14, 15]</div>
+          <div class="row"><span class="dot d-ok"></span>slot 6 · transferable=false · tokens [16]</div>
+        </div>
+      </div>
+
+      <div class="tree-sect">
+        <div class="h">分配计划 <span class="badge b-info">1</span> · 凭证 <span class="badge b-info">3</span> · 合规代币 <span class="badge b-info">1</span></div>
+        <table>
+          <thead><tr><th>类型</th><th>标识</th><th>状态</th></tr></thead>
+          <tbody>
+            <tr><td>分配计划</td><td>vp01</td><td><span class="badge b-ok">已创建</span></td></tr>
+            <tr><td>凭证</td><td>kycorg|test01</td><td><span class="badge b-ok">已签发</span></td></tr>
+            <tr><td>凭证</td><td>kycorg|test02</td><td><span class="badge b-warn">已冻结</span></td></tr>
+            <tr><td>凭证</td><td>kycorg|test03</td><td><span class="badge b-ok">已签发</span></td></tr>
+            <tr><td>合规代币</td><td>SCUSD</td><td><span class="badge b-ok">Any 模式</span></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h">
+        <h3>账号本(自定义测试账号)</h3>
+        <span class="desc">自有的密钥库,与播种账号并列使用</span>
+      </div>
+      <div class="toolbar">
+        <button class="btn btn-sm">添加一条</button>
+        <button class="btn btn-sm">从账户管理导入</button>
+        <button class="btn btn-sm">导入(粘贴 JSON)</button>
+        <button class="btn btn-sm">导出(JSON)</button>
+        <button class="btn btn-sm">刷新</button>
+      </div>
+      <table>
+        <thead><tr><th>名称</th><th>地址</th><th>曲线</th><th>备注</th></tr></thead>
+        <tbody>
+          <tr><td>22KH…</td><td><code>22KHxxxxxxxxxxxxxxxxxxxxxxxx</code></td><td>ed25519</td><td>VC 颁发机构</td></tr>
+          <tr><td>3SoX</td><td><code>3SoXxxxxxxxxxxxxxxxxxxxxxxxx</code></td><td>secp256k1</td><td>seed-admin-3001</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ============ 生成 ============ -->
+  <div class="panel" id="p-generate">
+    <!-- 一键全量:置顶,和单实体生成区分开 -->
+    <div class="card" id="bulkBox">
+      <div class="card-h">
+        <h3>一键全量生成</h3>
+        <span class="desc">按依赖顺序跑完整套预设,等价于旧页面的「开始播种」</span>
+      </div>
+      <div class="toolbar">
+        <span class="desc">选择预设:</span>
+        <select id="presetSel" style="min-width:280px">
+          <option value="minimal">极简 — 3 账号 / 1 代币 / 1 SFT×1 槽×3 枚</option>
+          <option value="standard" selected>标准 — 8 账号 / 3 代币 / 2 SFT / 五场景 / VC / 合规</option>
+          <option value="full">全量 — 12 账号 / 10 代币 / 3 SFT / 2 多签</option>
+        </select>
+        <label class="desc"><input type="checkbox" id="bulkReset"> 忽略历史状态从头重播</label>
+        <label class="desc"><input type="checkbox" id="bulkDry"> 干跑(不上链)</label>
+        <button class="btn btn-primary" id="bulkRun">开始全量生成</button>
+        <button class="btn btn-sm" id="bulkPlanBtn">预览计划</button>
+      </div>
+      <div id="bulkSummary" class="desc" style="line-height:1.9"></div>
+      <div class="progress" id="bulkProg" style="display:none"><i style="width:0%"></i></div>
+      <pre class="out" id="bulkOut" style="display:none"></pre>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:10px;margin:18px 0 10px">
+      <span class="desc" style="white-space:nowrap">或者,单独造一个:</span>
+      <span style="flex:1;height:1px;background:var(--border-color)"></span>
+    </div>
+
+    <div class="gen-layout">
+      <nav class="entity-nav" id="entityNav">
+        <button data-e="account">测试账号<span class="cnt">2 动作</span></button>
+        <button data-e="multisig">多签账户<span class="cnt">4 动作</span></button>
+        <button data-e="token" class="active">代币<span class="cnt">2 动作</span></button>
+        <button data-e="sft">SFT 集合<span class="cnt">1 动作</span></button>
+        <button data-e="slot">SFT 槽位<span class="cnt">1 动作</span></button>
+        <button data-e="vesting">分配计划<span class="cnt">2 动作</span></button>
+        <button data-e="vc">VC 凭证<span class="cnt">1 动作</span></button>
+        <button data-e="compliance">合规代币<span class="cnt">4 动作</span></button>
+      </nav>
+
+      <div class="entity-panel">
+        <div class="card">
+          <div class="card-h">
+            <h3 id="genTitle">生成:代币</h3>
+            <span class="desc" id="genDesc">动作:tok.create → tok.mint</span>
+          </div>
+
+          <div id="targetPicker" style="display:none;margin-bottom:14px">
+            <div class="field">
+              <label>目标实体(在已有实体上追加)</label>
+              <select id="targetSel"><option>set01</option><option>set02</option></select>
+              <span class="hint">仅 perTarget 动作需要;候选来自当前数据集</span>
+            </div>
+          </div>
+
+          <div class="form-grid" id="genForm">
+            <div class="field">
+              <label>代币数量<span class="desc"> (tok.create)</span></label>
+              <input type="number" value="1">
+              <span class="hint">1..20;每个代币精度在 decimals 里轮转</span>
+            </div>
+            <div class="field">
+              <label>精度列表<span class="desc"> (tok.create)</span></label>
+              <input type="text" value="6">
+              <span class="hint">逗号分隔,0..9,不可重复</span>
+            </div>
+            <div class="field">
+              <label>铸造模式<span class="desc"> (tok.mint)</span></label>
+              <select><option>per_holder</option><option>total_supply</option></select>
+            </div>
+            <div class="field">
+              <label>每人数量<span class="desc"> (tok.mint)</span></label>
+              <input type="number" value="100">
+              <span class="hint">人类可读单位,按精度换算</span>
+            </div>
+          </div>
+
+          <div class="toolbar" style="margin-top:16px">
+            <button class="btn btn-primary" id="genRun">生成</button>
+            <button class="btn btn-sm" id="genPreviewBtn">预览计划</button>
+            <button class="btn btn-sm" id="genCurlBtn">查看 curl</button>
+          </div>
+
+          <pre class="out" id="genPreview" style="display:none"></pre>
+          <pre class="out" id="genCurl" style="display:none"></pre>
+          <pre class="out" id="genResult" style="display:none"></pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ 方法覆盖 ============ -->
+  <div class="panel" id="p-coverage">
+    <div class="card">
+      <div class="card-h">
+        <h3>合约方法覆盖矩阵</h3>
+        <span class="desc">未覆盖置顶;点已覆盖方法的动作按钮跳到「生成」页</span>
+      </div>
+      <div class="toolbar">
+        <input type="text" id="covFilter" placeholder="按方法名过滤" style="width:220px">
+        <span class="desc">覆盖 45 / 363 (12%)</span>
+      </div>
+      <div class="progress"><i style="width:12%"></i></div>
+
+      <details class="cov-app" open>
+        <summary><span>sftoken <span class="appmeta">11/46 已覆盖</span></span><span class="badge b-warn">35 待建设</span></summary>
+        <table>
+          <thead><tr><th>方法</th><th>类型</th><th>状态</th><th>动作</th></tr></thead>
+          <tbody>
+            <tr><td>Approve</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>Split</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>TransferOwner</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>SetSlotAttribute</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>Burn</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="sft">sft.post_burn</button></td></tr>
+            <tr><td>CreateSft</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="sft">sft.create</button></td></tr>
+            <tr><td>CreateSlot</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="slot">sft.slot</button></td></tr>
+            <tr><td>Merge</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="sft">sft.post_merge</button></td></tr>
+            <tr><td>SftOwnerOf</td><td>view</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="sft">sft.create</button></td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <details class="cov-app">
+        <summary><span>token <span class="appmeta">15/48 已覆盖</span></span><span class="badge b-warn">33 待建设</span></summary>
+        <table>
+          <thead><tr><th>方法</th><th>类型</th><th>状态</th><th>动作</th></tr></thead>
+          <tbody>
+            <tr><td>Approve</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>Burn</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>TransferFrom</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>Create</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="token">tok.create</button></td></tr>
+            <tr><td>Mint</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="token">tok.mint</button></td></tr>
+            <tr><td>Freeze</td><td>entry</td><td><span class="badge b-ok">已覆盖</span></td><td><button class="btn btn-sm goto" data-e="token">tok.freeze_demo</button></td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <details class="cov-app">
+        <summary><span>dex <span class="appmeta">0/14 已覆盖</span></span><span class="badge b-todo">14 待建设</span></summary>
+        <table>
+          <thead><tr><th>方法</th><th>类型</th><th>状态</th><th>动作</th></tr></thead>
+          <tbody>
+            <tr><td>AddLiquidity</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>CreateAmmPool</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>SwapExactIn</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>AmmPoolInfo</td><td>view</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+          </tbody>
+        </table>
+      </details>
+
+      <details class="cov-app">
+        <summary><span>staking <span class="appmeta">0/17 已覆盖</span></span><span class="badge b-todo">17 待建设</span></summary>
+        <table>
+          <thead><tr><th>方法</th><th>类型</th><th>状态</th><th>动作</th></tr></thead>
+          <tbody>
+            <tr><td>CreatePool</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>StakeIntoPool</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+            <tr><td>ClaimRewards</td><td>entry</td><td><span class="badge b-todo">待建设</span></td><td></td></tr>
+          </tbody>
+        </table>
+      </details>
+    </div>
+  </div>
+
+  <!-- ============ 执行记录 ============ -->
+  <div class="panel" id="p-runs">
+    <div class="card">
+      <div class="card-h">
+        <h3>执行记录</h3>
+        <span class="desc">落盘保留 7 天;点一条查看 stages / logs / report</span>
+      </div>
+      <div class="toolbar">
+        <button class="btn btn-sm">刷新</button>
+        <span class="desc">3 条(保留 7 天)</span>
+      </div>
+      <table>
+        <thead><tr><th>开始时间</th><th>状态</th><th>数据集</th><th>预设</th><th>操作</th></tr></thead>
+        <tbody>
+          <tr><td>2026-12-03 10:42:11</td><td><span class="badge b-ok">completed</span></td><td><code>3f9a1b2c</code></td><td>standard</td><td><button class="btn btn-sm open-run">查看</button></td></tr>
+          <tr><td>2026-12-03 10:15:33</td><td><span class="badge b-warn">completed_with_errors</span></td><td><code>3f9a1b2c</code></td><td>-</td><td><button class="btn btn-sm open-run">查看</button></td></tr>
+          <tr><td>2026-12-02 18:07:02</td><td><span class="badge b-ok">completed</span></td><td><code>8c2d4e6f</code></td><td>minimal</td><td><button class="btn btn-sm open-run">查看</button></td></tr>
+        </tbody>
+      </table>
+      <pre class="out" id="runDetail" style="display:none"></pre>
+    </div>
+  </div>
+
+  <!-- 高级模式 -->
+  <details class="adv" style="margin-top:16px">
+    <summary>高级模式:动作编排(34 个原子动作)</summary>
+    <div class="toolbar">
+      <button class="btn btn-sm">全开</button>
+      <button class="btn btn-sm">全关</button>
+      <button class="btn btn-sm">恢复标准预设</button>
+      <span class="desc">34 个动作 · 21 已启用</span>
+    </div>
+    <table>
+      <thead><tr><th>开</th><th>动作</th><th>模块</th><th>参数</th><th>状态</th></tr></thead>
+      <tbody>
+        <tr><td><input type="checkbox" checked></td><td>acct.faucet</td><td>accounts</td><td>count=8, minBalance=2</td><td><span class="badge b-ok">已完成</span></td></tr>
+        <tr><td><input type="checkbox" checked></td><td>acct.did</td><td>accounts</td><td>aliasOptional=true</td><td><span class="badge b-ok">已完成</span></td></tr>
+        <tr><td><input type="checkbox" checked></td><td>tok.create</td><td>tokens</td><td>count=3, decimals=[0,6,9]</td><td><span class="badge b-ok">已完成</span></td></tr>
+        <tr><td><input type="checkbox" checked></td><td>sft.slot</td><td>sft</td><td>slotsPerSft=2, tokensPerSlot=3</td><td><span class="badge b-ok">已完成</span></td></tr>
+        <tr><td><input type="checkbox"></td><td>sft.post_burn</td><td>sft</td><td>tokenIndex=-1</td><td><span class="badge b-todo">未启用</span></td></tr>
+      </tbody>
+    </table>
+    <div class="toolbar" style="margin-top:12px">
+      <label class="desc">失败时 <select style="min-width:120px"><option>继续</option><option>中止</option></select></label>
+      <label class="desc">瞬态重试 <input type="number" value="3" style="width:60px"> 次</label>
+      <label class="desc">每笔间隔 <input type="number" value="0" style="width:70px"> ms</label>
+      <label class="desc"><input type="checkbox"> 干跑</label>
+    </div>
+  </details>
+
+</div>
+
+<script>
+// ---- 标签页 ----
+document.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('click',function(){
+    var name=t.getAttribute('data-tab');
+    document.querySelectorAll('.tab').forEach(function(x){x.classList.toggle('active',x===t);});
+    document.querySelectorAll('.panel').forEach(function(p){
+      p.classList.toggle('active',p.id==='p-'+name);
+    });
+    window.scrollTo({top:0,behavior:'smooth'});
+  });
+});
+function goTab(name){
+  document.querySelector('.tab[data-tab="'+name+'"]').click();
+}
+
+// ---- 实体生成 ----
+var ENTITY={
+  account:{title:'测试账号',desc:'动作:acct.faucet → acct.did',fields:[
+    ['账户数量','count','number','1','1..200;曲线恒为抗量子 fndsa512'],
+    ['充足阈值(MIL)','minBalance','number','2','余额 ≥ 该值即跳过领水'],
+    ['别名可选','aliasOptional','select','true','别名被占时跳过绑定'],
+  ],target:false},
+  multisig:{title:'多签账户',desc:'动作:ms.pq_owner → ms.faucet → ms.did → ms.create',fields:[
+    ['组数','count','number','1','0..20'],
+    ['签名者数','signers','number','5','2..20'],
+    ['阈值','threshold','number','3','1..signers'],
+  ],target:false},
+  token:{title:'代币',desc:'动作:tok.create → tok.mint',fields:[
+    ['代币数量','count','number','1','1..20'],
+    ['精度列表','decimals','text','6','逗号分隔,0..9'],
+    ['铸造模式','mode','select','per_holder','per_holder / total_supply'],
+    ['每人数量','amountPerHolder','number','100','人类可读单位'],
+  ],target:false},
+  sft:{title:'SFT 集合',desc:'动作:sft.create',fields:[
+    ['集合数量','count','number','1','0..10'],
+  ],target:false},
+  slot:{title:'SFT 槽位',desc:'动作:sft.slot',fields:[
+    ['每集合槽位数','slotsPerSft','number','1','1..20'],
+    ['每槽代币数','tokensPerSlot','number','3','1..100'],
+    ['场景','scenarios','text','transferable','transferable/frozen/merge/burn/reject_transfer'],
+  ],target:true},
+  vesting:{title:'分配计划',desc:'动作:vest.mint_escrow → vest.create',fields:[
+    ['计划数','plans','number','1','0..20;每计划绑独立代币'],
+    ['领取人数','recipients','number','2','1..20'],
+    ['总量','total','number','1000000',''],
+    ['首期释放','initial','number','100000',''],
+    ['周期数','periods','number','10',''],
+  ],target:false},
+  vc:{title:'VC 凭证',desc:'动作:vc.issue — 自动扫描已有证书,schema 不用手填',fields:[],target:false,custom:'vc'},
+  compliance:{title:'合规代币',desc:'动作:cmp.credential_id → cmp.create_token → cmp.set_mode → cmp.add_requirement',fields:[
+    ['代币数量','count','number','1','合规代币固定 6dp'],
+    ['合规模式','mode','select','Any','Any / All'],
+  ],target:false},
+};
+
+var currentEntity='token';
+
+// ---- 一键全量 ----
+var PRESETS={
+  minimal:{accounts:3,tokens:1,sfts:1,slots:1,tokensPerSlot:3,multisig:0,vestings:0,vc:false,compliance:0},
+  standard:{accounts:8,tokens:3,sfts:2,slots:2,tokensPerSlot:3,multisig:1,vestings:0,vc:true,compliance:1},
+  full:{accounts:12,tokens:10,sfts:3,slots:2,tokensPerSlot:3,multisig:2,vestings:0,vc:true,compliance:2},
+};
+function bulkPreset(){return document.getElementById('presetSel').value;}
+function bulkRenderSummary(){
+  var p=PRESETS[bulkPreset()];
+  document.getElementById('bulkSummary').innerHTML=
+    '账号 <b style="color:var(--accent)">'+p.accounts+'</b> · '+
+    '代币 <b style="color:var(--accent)">'+p.tokens+'</b> · '+
+    'SFT <b style="color:var(--accent)">'+p.sfts+'</b> × '+p.slots+' 槽 × '+p.tokensPerSlot+' 枚 · '+
+    '多签 <b style="color:var(--accent)">'+p.multisig+'</b> · '+
+    '合规 <b style="color:var(--accent)">'+p.compliance+'</b> · '+
+    'VC <b style="color:var(--accent)">'+(p.vc?'开':'关')+'</b>'+
+    '<br><span style="color:var(--text-muted)">预估 34 个动作中的一部分会自动补前置;全量生成按依赖顺序执行,中途可刷新页面不丢进度</span>';
+}
+document.getElementById('presetSel').addEventListener('change',bulkRenderSummary);
+bulkRenderSummary();
+
+document.getElementById('bulkPlanBtn').addEventListener('click',function(){
+  var box=document.getElementById('bulkOut');
+  box.style.display='block';
+  var p=PRESETS[bulkPreset()];
+  box.textContent='计划预览(不上链)\n\n'+JSON.stringify({
+    seedPhrase:'milon-devnet-seed-v1',
+    preset:bulkPreset(),
+    summary:{
+      accounts:p.accounts,tokens:p.tokens,sftSets:p.sfts,sftSlots:p.sfts*p.slots,
+      sftTokens:p.sfts*p.slots*p.tokensPerSlot,multisig:p.multisig,
+      tokensCompliance:p.compliance,txEstimate:38
+    }
+  },null,2);
+});
+
+document.getElementById('bulkRun').addEventListener('click',function(){
+  var p=PRESETS[bulkPreset()];
+  var out=document.getElementById('bulkOut');
+  var prog=document.getElementById('bulkProg');
+  var bar=prog.querySelector('i');
+  out.style.display='block';
+  prog.style.display='block';
+  bar.style.width='0%';
+  out.textContent='已启动,正在按依赖顺序执行…';
+  var steps=[
+    'acct.faucet  领水 '+p.accounts+' 个账号',
+    'acct.did     创建 DID',
+    'ms.create    多签 '+p.multisig+' 组',
+    'tok.create   代币 '+p.tokens+' 个',
+    'tok.mint     铸造',
+    'sft.create   SFT '+p.sfts+' 个',
+    'sft.slot     槽位 '+p.sfts*p.slots+' 个 / 代币 '+(p.sfts*p.slots*p.tokensPerSlot)+' 枚',
+    'cmp.*        合规链路',
+    'vc.issue     凭证签发',
+  ];
+  var i=0;
+  var timer=setInterval(function(){
+    if(i>=steps.length){
+      clearInterval(timer);
+      bar.style.width='100%';
+      out.textContent='状态: completed\n\n'+steps.map(function(s){return '✓ '+s;}).join('\n')+
+        '\n\n============ 播种完成 ============\n数据集 3f9a1b2c 已更新;切到「总览」查看全部实体。';
+      return;
+    }
+    out.textContent='运行中…\n\n'+steps.slice(0,i+1).map(function(s){return '✓ '+s;}).join('\n');
+    bar.style.width=Math.round((i+1)/steps.length*100)+'%';
+    i++;
+  },420);
+});
+
+function renderEntity(key){
+  currentEntity=key;
+  var e=ENTITY[key];
+  document.querySelectorAll('#entityNav button').forEach(function(b){
+    b.classList.toggle('active',b.getAttribute('data-e')===key);
+  });
+  document.getElementById('genTitle').textContent='生成:'+e.title;
+  document.getElementById('genDesc').textContent=e.desc;
+  document.getElementById('targetPicker').style.display=e.target?'block':'none';
+  var html='';
+  e.fields.forEach(function(f){
+    html+='<div class="field"><label>'+f[0]+'</label>';
+    if(f[2]==='select'){
+      html+='<select>'+f[3].split(' / ').map(function(o){return '<option>'+o+'</option>';}).join('')+'</select>';
+    }else{
+      html+='<input type="'+f[2]+'" value="'+f[3]+'">';
+    }
+    if(f[4]) html+='<span class="hint">'+f[4]+'</span>';
+    html+='</div>';
+  });
+  document.getElementById('genForm').innerHTML=html;
+  ['genPreview','genCurl','genResult'].forEach(function(id){
+    document.getElementById(id).style.display='none';
+  });
+  if(e.custom==='vc') renderVcPanel();
+}
+
+// ---- VC 发证:扫描所有账号已持有的证书 → 选一个 → 发给目标用户 ----
+// 真实实现:对当前数据集每个账号调 GET /api/tool/vc-by-account?address=,
+// 聚合去重出 (schema, issuer) 候选,再让用户选 schema + 目标用户。
+var VC_MOCK_HOLDERS=[
+  {name:'test01',address:'3stHPVEDHkA9Y97hBpJV5cXgJxKz'},
+  {name:'test02',address:'em4tZpYeYYrjjxcyopCWL4ZxACg'},
+  {name:'test03',address:'3jUoi2bKdt2HmYxZyybTHt8Akeqi'},
+];
+var VC_MOCK_HELD={
+  '3stHPVEDHkA9Y97hBpJV5cXgJxKz':[
+    {schema:'SeedKyc1',issuer:'kycorg',status:'Valid',isValid:true,validUntilMs:1800000000000},
+    {schema:'SeedKyc2',issuer:'kycorg',status:'Valid',isValid:true,validUntilMs:1800000000000},
+  ],
+  'em4tZpYeYYrjjxcyopCWL4ZxACg':[
+    {schema:'SeedKyc1',issuer:'kycorg',status:'Frozen',isValid:false,validUntilMs:1800000000000},
+  ],
+  '3jUoi2bKdt2HmYxZyybTHt8Akeqi':[
+    {schema:'SeedKyc1',issuer:'kycorg',status:'Valid',isValid:true,validUntilMs:1800000000000},
+    {schema:'SeedOrgCert1',issuer:'orgissuer',status:'Valid',isValid:true,validUntilMs:1800000000000},
+  ],
+};
+
+function vcCollectSchemas(){
+  var map={};
+  Object.keys(VC_MOCK_HELD).forEach(function(addr){
+    VC_MOCK_HELD[addr].forEach(function(c){
+      var k=c.schema+'|'+c.issuer;
+      if(!map[k]) map[k]={schema:c.schema,issuer:c.issuer,holders:[],validCount:0};
+      map[k].holders.push(addr);
+      if(c.isValid) map[k].validCount++;
+    });
+  });
+  return Object.keys(map).map(function(k){return map[k];});
+}
+
+function renderVcPanel(){
+  var schemas=vcCollectSchemas();
+  var html='';
+
+  // 模式选择
+  html+='<div class="card" style="background:var(--bg-tertiary);margin-bottom:14px">'+
+    '<div class="card-h"><h3 style="font-size:13px">发放模式</h3>'+
+    '<span class="desc">签发方固定 kycorg</span></div>'+
+    '<div style="display:flex;gap:20px;flex-wrap:wrap">'+
+    '<label class="desc"><input type="radio" name="vcMode" value="derived" checked> 派生账户(全自动上链)</label>'+
+    '<label class="desc"><input type="radio" name="vcMode" value="external"> 任意地址(需自带私钥,全自动上链)</label>'+
+    '<label class="desc"><input type="radio" name="vcMode" value="onlysign"> 任意地址(只签发不上链)</label>'+
+    '</div></div>';
+
+  // 第 1 步:schema
+  html+='<div class="card" style="background:var(--bg-tertiary);margin-bottom:14px">'+
+    '<div class="card-h"><h3 style="font-size:13px">第 1 步:选择证书 schema</h3>'+
+    '<span class="desc">扫描当前数据集 '+VC_MOCK_HOLDERS.length+' 个账号,发现 '+schemas.length+' 种</span></div>'+
+    '<table><thead><tr><th>选择</th><th>Schema</th><th>签发方</th><th>持有账号</th><th>有效</th></tr></thead><tbody>';
+  schemas.forEach(function(s,i){
+    html+='<tr><td><input type="radio" name="vcSchema" value="'+s.schema+'"'+(i===0?' checked':'')+'></td>'+
+      '<td><code>'+s.schema+'</code></td><td>'+s.issuer+'</td>'+
+      '<td>'+s.holders.length+' 个</td>'+
+      '<td><span class="badge '+(s.validCount===s.holders.length?'b-ok':'b-warn')+'">'+
+      s.validCount+'/'+s.holders.length+'</span></td></tr>';
+  });
+  html+='</tbody></table>'+
+    '<div style="margin-top:8px;display:flex;gap:8px;align-items:center">'+
+    '<span class="desc">或手动输入:</span><input type="text" id="vcSchemaCustom" placeholder="如 SeedKyc1" style="width:180px"></div>'+
+    '<span class="hint" style="display:block;margin-top:8px;font-size:10px;color:var(--text-muted)">'+
+    '链端只暴露「已披露」的证书(DisclosedVcs);未披露的枚举不到,可手动输入</span>'+
+    '</div>';
+
+  // 第 2 步:目标
+  html+='<div id="vcTargetBox"><div class="form-grid">';
+  html+='<div class="field"><label>第 2 步:目标账户(派生)</label><select id="vcTarget">'+
+    VC_MOCK_HOLDERS.map(function(h){return '<option value="'+h.name+'">'+h.name+' ('+h.address.slice(0,8)+'…)</option>';}).join('')+
+    '</select><span class="hint">当前数据集内的账号</span></div>';
+  html+='</div></div>';
+
+  // 外部地址块(默认隐藏)
+  html+='<div id="vcExternalBox" style="display:none"><div class="form-grid">';
+  html+='<div class="field"><label>第 2 步:目标地址(任意)</label>'+
+    '<input type="text" id="vcExtAddr" placeholder="base58 地址">'+
+    '<span class="hint">不需要是派生账户</span></div>';
+  html+='<div class="field" id="vcPrivField"><label>目标地址私钥</label>'+
+    '<input type="password" id="vcExtPriv" placeholder="hex / base58">'+
+    '<span class="hint">链端要求披露由 subject 本人签名;私钥仅本次使用,不落盘</span></div>';
+  html+='<div class="field"><label>曲线</label><select id="vcExtCurve">'+
+    '<option value="ed25519">ed25519</option><option value="secp256k1">secp256k1</option>'+
+    '<option value="fndsa512">fndsa512(需另填公钥)</option></select></div>';
+  html+='</div>'+
+    '<div class="risk" style="margin-top:10px;font-size:11px">'+
+    '私钥只用于本次交易签名,服务端不保存、不回显、不落盘。仅限本地开发环境使用。</div>'+
+    '</div>';
+
+  html+='<div class="field" style="margin-top:12px"><label>签发方</label>'+
+    '<input type="text" value="kycorg" readonly style="max-width:220px">'+
+    '<span class="hint">固定为 kycorg(计划内唯一 issuer)</span></div>';
+
+  document.getElementById('genForm').innerHTML=html;
+
+  // 模式联动
+  document.querySelectorAll('input[name=vcMode]').forEach(function(r){
+    r.addEventListener('change',function(){
+      var m=document.querySelector('input[name=vcMode]:checked').value;
+      document.getElementById('vcTargetBox').style.display=(m==='derived')?'block':'none';
+      document.getElementById('vcExternalBox').style.display=(m==='derived')?'none':'block';
+      document.getElementById('vcPrivField').style.display=(m==='onlysign')?'none':'block';
+    });
+  });
+}
+
+document.querySelectorAll('#entityNav button').forEach(function(b){
+  b.addEventListener('click',function(){renderEntity(b.getAttribute('data-e'));});
+});
+
+// 覆盖矩阵跳转
+document.querySelectorAll('.goto').forEach(function(b){
+  b.addEventListener('click',function(){
+    goTab('generate');
+    renderEntity(b.getAttribute('data-e'));
+    document.getElementById('genPreview').style.display='block';
+    document.getElementById('genPreview').textContent=
+      '已从「方法覆盖」跳转并预填参数。点击「生成」即可执行。';
+  });
+});
+
+// 预览 / curl / 生成
+document.getElementById('genPreviewBtn').addEventListener('click',function(){
+  var box=document.getElementById('genPreview');
+  box.style.display='block';
+  box.textContent=JSON.stringify({
+    seedPhrase:'milon-devnet-seed-v1',
+    actions:[{id:'tok.create',enabled:true,params:{count:1,decimals:[6]}},
+             {id:'tok.mint',enabled:true,params:{mode:'per_holder',amountPerHolder:100}}],
+    runOptions:{onError:'continue',throttleMs:0}
+  },null,2);
+});
+document.getElementById('genCurlBtn').addEventListener('click',function(){
+  var box=document.getElementById('genCurl');
+  box.style.display='block';
+  box.textContent='⚠ 含真实私钥,勿外传\n\n'+
+    'curl -X POST http://127.0.0.1:18080/api/tool/seed \\\n'+
+    '  -H "Content-Type: application/json" \\\n'+
+    '  -d \'{"seedPhrase":"milon-devnet-seed-v1","actions":[{"id":"tok.create","enabled":true,"params":{"count":1,"decimals":[6]}}],"runOptions":{"onError":"continue"}}\'';
+});
+document.getElementById('genRun').addEventListener('click',function(){
+  var box=document.getElementById('genResult');
+  box.style.display='block';
+  box.textContent='任务 1764720133456789 运行中…';
+  setTimeout(function(){
+    box.textContent=[
+      '状态: completed',
+      '',
+      '=== 步骤明细 ===',
+      'ok  tok.create:ST01    tx=1c692a09b8656b6f9b8c0629… 6dp 已创建 address=49F6zicaYvNY5Uv57pgJEb47VH6z',
+      'ok  tok.mint:ST01      tx=7f3e2d1c0b9a8f7e6d5c4b3a… 补铸 3 人(合计 300000000)',
+      '',
+      '数据集 3f9a1b2c 已更新;可到「总览」查看新代币。'
+    ].join('\n');
+  },1200);
+});
+
+// 执行记录详情
+document.querySelectorAll('.open-run').forEach(function(b){
+  b.addEventListener('click',function(){
+    var box=document.getElementById('runDetail');
+    box.style.display='block';
+    box.textContent=[
+      'job: 1764720133456789',
+      '状态: completed',
+      '数据集: 3f9a1b2c',
+      '开始: 2026-12-03 10:42:11',
+      '结束: 2026-12-03 10:43:07',
+      '',
+      '=== 已完成阶段 ===',
+      'actions: acct.faucet:admin, acct.faucet:test01, tok.create:ST01, tok.mint:ST01',
+      '',
+      '=== 日志 ===',
+      '10:42:12  ✓ 领水 admin',
+      '10:42:18  ✓ 领水 test01',
+      '10:42:31  ✓ 6dp 已创建',
+      '10:43:05  ✓ 补铸 3 人(合计 300000000)',
+      '10:43:07  ============ 播种完成 ============'
+    ].join('\n');
+  });
+});
+
+// 覆盖矩阵过滤
+document.getElementById('covFilter').addEventListener('input',function(e){
+  var q=e.target.value.trim().toLowerCase();
+  document.querySelectorAll('.cov-app tbody tr').forEach(function(tr){
+    var name=tr.cells[0].textContent.toLowerCase();
+    tr.style.display=(!q||name.indexOf(q)>=0)?'':'none';
+  });
+});
+</script>
+</body>
+</html>
