@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -54,6 +55,8 @@ func main() {
 	sftFlowHandler := handler.NewSftFlowHandler(nm)
 	didHandler := handler.NewDidHandler(nm)
 	seedJobHandler := handler.NewSeedJobHandler(nm)
+	// 链重置检测:每 10 分钟查一次链头,发现新创世则清空旧数据(开关打开时自动重建)
+	handler.StartChainWatch(context.Background(), nm, seedJobHandler)
 	savedInstructionHandler, err := handler.NewSavedInstructionHandler(nm, "./data")
 	if err != nil {
 		log.Fatalf("failed to init saved instruction store: %v", err)
@@ -178,6 +181,11 @@ func main() {
 		api.DELETE("/tool/seed/dataset/:id", seedJobHandler.SeedDeleteDataset)
 		api.DELETE("/tool/seed/dataset/:id/stage/:stage", seedJobHandler.SeedResetStage)
 		api.GET("/tool/seed/coverage", seedJobHandler.SeedCoverage)
+		api.GET("/tool/seed/chain-status", seedJobHandler.SeedChainStatus)
+		api.GET("/tool/seed/chain-watch", seedJobHandler.SeedChainWatchStatus)
+		api.POST("/tool/seed/chain-reset", seedJobHandler.SeedChainReset)
+		api.GET("/tool/seed/auto", seedJobHandler.SeedAutoConfigGet)
+		api.POST("/tool/seed/auto", seedJobHandler.SeedAutoConfigSet)
 
 		// VC flow (faucet + DID + credentials issuance + disclosure, end-to-end)
 		api.POST("/tool/vc-flow", vcFlowHandler.VcFlow)

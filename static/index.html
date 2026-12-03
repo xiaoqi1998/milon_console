@@ -581,6 +581,29 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
           </div>
         </div>
 
+        <div class="seed-chain-bar" id="seedChainBar">
+          <div class="seed-chain-row">
+            <span class="seed-chain-dot" id="seedChainDot"></span>
+            <span id="seedChainText">检测链状态中…</span>
+            <button class="btn btn-secondary btn-sm" id="seedChainRefresh">重新检测</button>
+            <button class="btn btn-danger btn-sm" id="seedChainReset">清空本地记录</button>
+          </div>
+          <div class="seed-chain-row seed-chain-sub" id="seedChainSub"></div>
+          <div class="seed-chain-row">
+            <label class="vc-card-desc">
+              <input type="checkbox" id="seedAutoEnabled"> 检测到新创世时自动生成全套测试数据
+            </label>
+            <label class="vc-card-desc">预设
+              <select id="seedAutoPreset" style="min-width:120px">
+                <option value="minimal">minimal</option>
+                <option value="standard" selected>standard</option>
+                <option value="full">full</option>
+              </select>
+            </label>
+            <span class="vc-card-desc" id="seedAutoHint">默认关闭;开启后会消耗水龙头额度</span>
+          </div>
+        </div>
+
         <div class="seed-risk" id="seedRiskNote">
           红色按钮对应不可逆的链上操作,执行后无法撤销;删除仅清除本地记录,链上数据保持不变。
         </div>
@@ -875,6 +898,7 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
 <script src="/static/js/saved-instructions.js?v=20261013"></script>
 <script src="/static/js/seed.js?v=20261203"></script>
 <script src="/static/js/seed_gen.js?v=20261203"></script>
+<script src="/static/js/seed_chain.js?v=20261203"></script>
 <script src="/static/js/seed_coverage.js?v=20261203"></script>
 <script src="/static/js/seed_runs.js?v=20261203"></script>
 <script src="/static/js/seed_overview.js?v=20261203"></script>

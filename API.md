@@ -3503,3 +3503,44 @@ ZCode / Claude 通用片段：
 | 69 | GET | `/api/tool/seed/actions` | 播种动作目录（34 个可开关原子动作 + 参数 schema + 幂等码） |
 
 **统计**：共 69 个端点，分布于 14 个功能组（网络管理 3、系统 4、账户 5、交易 8、合约 10、RPC 4、水龙头 2、工具 21、IDL 元数据 3、VC 全流程 1、SFT 全流程 1、DID 12、AI 辅助 8、账号本 3；另有播种器 7 端点与发证书 1 端点见第十四/十五章）。此外提供 Web 控制台（`GET /`）与静态资源（`GET /static/*`）。
+
+#### 79. 链重置检测与自动生成
+
+链上没有「创世完成」标志位，但**每次重建都会产生新的 `genesisHash`（block 0 哈希）**。拿它与本地记录的上一次值比对即可判定链是否被重置。创世时间取自 `block 0` 的 `timestamp`。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/chain-head` | 已新增 `genesisHash` 字段（老节点不提供时省略） |
+| GET | `/api/tool/seed/chain-status` | 检测链状态：重置判定 + 创世时间 + 是否已造数 + 建议 |
+| GET | `/api/tool/seed/chain-watch` | 后台轮询器最近一次结果 |
+| POST | `/api/tool/seed/chain-reset` | 手动清空本地旧记录（不动链上） |
+| GET | `/api/tool/seed/auto` | 读自动生成配置 |
+| POST | `/api/tool/seed/auto` | 改自动生成配置 `{enabled, preset}` |
+
+**`/chain-status` 响应**
+
+```json
+{
+  "chainId": 10010,
+  "blockHeight": 3162,
+  "genesisHash": "cd283cb5...",
+  "genesisTimeMs": 1796272202000,
+  "genesisTimeIso": "2026-12-03T12:30:02+08:00",
+  "lastSeenGenesisHash": "deadbeef...",
+  "resetDetected": true,
+  "firstSeenAt": 1796276052267,
+  "hasSeedData": false,
+  "clearedStages": 40,
+  "autoEnabled": false,
+  "autoPreset": "standard",
+  "suggestion": "检测到链已重置(创世哈希变化),本地旧记录已清空;建议生成全套测试数据"
+}
+```
+
+**重置时的自动清空**：`resetDetected=true` 时，服务端会清空 `data/seed_state.json`、`data/seed_datasets.json`、`data/seed_jobs/`——链上已不存在，留着是脏数据。**不清 `data/seed_chain_seen.json`**（否则每次轮询都当首次，永远检测不到重置）。
+
+**自动生成**：`POST /api/tool/seed/auto {"enabled":true,"preset":"standard"}`。开关**默认关闭**（会消耗水龙头额度）。开启后，服务端每 10 分钟检测一次，发现新创世或本链无数据时自动按预设起一个全量任务；失败只记录，下周期重试。
+
+**判定「已造数」**：先看本地 `seed_state.json` 是否有非空记录；没有则抽查默认短语派生的 admin 地址余额是否 > 0。
+
+---

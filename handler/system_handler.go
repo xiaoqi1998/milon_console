@@ -11,6 +11,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	milon "github.com/milon-labs/milon-go-sdk"
+	"github.com/milon-labs/milon-go-sdk/api"
 	"github.com/milon-labs/milon-go-sdk/lib"
 )
 
@@ -30,6 +31,9 @@ type chainHeadResponse struct {
 	BlockHeight    uint64 `json:"blockHeight"`
 	BlockHash      string `json:"blockHash"`
 	TimestampMsecs uint64 `json:"timestampMsecs"`
+	// GenesisHash 是 block 0 的哈希;老节点不提供时为空。
+	// 用于判定「链是否被重置」——每次重建都会产生新哈希。
+	GenesisHash string `json:"genesisHash,omitempty"`
 }
 
 // Health handles GET /api/health
@@ -79,6 +83,9 @@ func (h *SystemHandler) GetChainHead(c *gin.Context) {
 		BlockHeight:    ch.BlockHeight,
 		BlockHash:      hex.EncodeToString(ch.BlockHash[:]),
 		TimestampMsecs: ch.TimestampMsecs,
+	}
+	if ch.GenesisHash != (api.TxHash{}) {
+		resp.GenesisHash = hex.EncodeToString(ch.GenesisHash[:])
 	}
 	c.JSON(http.StatusOK, types.SuccessResponse(resp, "ok"))
 }

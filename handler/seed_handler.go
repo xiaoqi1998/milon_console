@@ -267,82 +267,15 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		return
 	}
 
-	h.jobsMu.Lock()
-	if h.runningID != "" {
-		job := h.jobs[h.runningID]
-		status := "running"
-		if job != nil {
-			status = job.Status
+	jobID, modules, err := h.launchJob(mc, ap, plan, req)
+	if err != nil {
+		if _, isConflict := err.(*seedJobConflict); isConflict {
+			c.JSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+			return
 		}
-		h.jobsMu.Unlock()
-		c.JSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
-			fmt.Sprintf("已有播种任务在运行(id=%s, status=%s);等待完成或重启后重试", h.runningID, status), nil))
+		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
-	jobID := fmt.Sprintf("%d", time.Now().UnixNano())
-	modules := seedModulesOf(ap)
-	job := &seedJob{
-		ID: jobID, Modules: modules, SeedPhrase: seedPhrase,
-		Status: "running", StartedAt: time.Now().UnixMilli(),
-		Preset: req.Preset, ConfigHash: ap.ConfigHash, DatasetID: ap.DatasetID, plan: &plan,
-		actionPlan: &ap,
-	}
-	h.jobs[jobID] = job
-	h.runningID = jobID
-	h.jobsMu.Unlock()
-
-	// 登记 datasetId → seedPhrase:前端下拉框要显示可读短语,查不到会被标 legacy。
-	// 失败不阻断任务(登记表是展示辅助,丢了顶多显示 hash)。
-	_ = ensureSeedDatasetRegistered(seedDatasetRegistryPath, ap.DatasetID, seedPhrase)
-
-	statePath := h.statePath
-	go func() {
-		// 后台任务防护:任何 panic 转为任务失败,不得拖崩整个进程
-		defer func() {
-			if rec := recover(); rec != nil {
-				job.addLog("✗ panic: %v", rec)
-				job.mu.Lock()
-				job.Status = "failed"
-				job.Error = fmt.Sprintf("panic: %v", rec)
-				job.FinishedAt = time.Now().UnixMilli()
-				job.mu.Unlock()
-				h.jobsMu.Lock()
-				if h.runningID == jobID {
-					h.runningID = ""
-				}
-				h.jobsMu.Unlock()
-			}
-		}()
-		r := &seedRunner{
-			mc:    mc,
-			plan:  plan,
-			jobID: jobID,
-			state: func() *SeedState {
-				st := LoadSeedState(statePath)
-				if ap.RunOpts.Reset {
-					st.Reset()
-					_ = st.Save()
-				}
-				st.UsePrefix(ap.DatasetID)
-				return st
-			}(),
-			logf: job.addLog,
-		}
-		err := r.runActions(ap)
-		// 报告与资产清单回显(即使失败也已落盘,状态里同步带出便于前端直读)
-		job.finish(r.rep != nil, r.report, r.assets, err)
-		// 先释放 runningID 再落盘:否则并发请求在这段窗口里看到
-		// 「runningID 指向已结束任务」,isRunningDataset 会误判为运行中。
-		h.jobsMu.Lock()
-		if h.runningID == jobID {
-			h.runningID = ""
-		}
-		h.jobsMu.Unlock()
-		// 落盘快照:进程重启后 /status 与 /runs 仍可查
-		if snap, ok := h.snapshotOf(jobID); ok {
-			_ = saveSeedJobSnapshot(snap)
-		}
-	}()
 
 	c.JSON(http.StatusAccepted, types.SuccessResponse(gin.H{
 		"jobId": jobID, "status": "running", "preset": req.Preset,
@@ -661,3 +594,107 @@ func seedNormalizeModules(modules []string) ([]string, error) {
 }
 
 var _ = milon.WithRequestID // 保留 SDK 引用
+
+
+// ==================== 任务启动(HTTP 与自动生成共用) ====================
+
+// seedJobConflict 已有任务在运行(调用方据此返回 409)。
+type seedJobConflict struct{ msg string }
+
+func (e *seedJobConflict) Error() string { return e.msg }
+
+// launchJob 构造并启动任务,返回 jobID 与涉及模块。
+// 被 Seed(HTTP) 与链重置自动生成(checkOnce)共用,避免两处逻辑漂移。
+func (h *SeedJobHandler) launchJob(mc *milon.Client, ap seedActionPlan, plan SeedPlan, req seedStartRequest) (string, []string, error) {
+	h.jobsMu.Lock()
+	if h.runningID != "" {
+		status := "running"
+		if job := h.jobs[h.runningID]; job != nil {
+			status = job.Status
+		}
+		id := h.runningID
+		h.jobsMu.Unlock()
+		return "", nil, &seedJobConflict{msg: fmt.Sprintf(
+			"已有播种任务在运行(id=%s, status=%s);等待完成或重启后重试", id, status)}
+	}
+	jobID := fmt.Sprintf("%d", time.Now().UnixNano())
+	modules := seedModulesOf(ap)
+	job := &seedJob{
+		ID: jobID, Modules: modules, SeedPhrase: plan.SeedPhrase,
+		Status: "running", StartedAt: time.Now().UnixMilli(),
+		Preset: req.Preset, ConfigHash: ap.ConfigHash, DatasetID: ap.DatasetID, plan: &plan,
+		actionPlan: &ap,
+	}
+	h.jobs[jobID] = job
+	h.runningID = jobID
+	h.jobsMu.Unlock()
+
+	// 登记 datasetId → seedPhrase:前端下拉框要显示可读短语,查不到会被标 legacy。
+	_ = ensureSeedDatasetRegistered(seedDatasetRegistryPath, ap.DatasetID, plan.SeedPhrase)
+
+	statePath := h.statePath
+	go func() {
+		defer func() {
+			if rec := recover(); rec != nil {
+				job.addLog("✗ panic: %v", rec)
+				job.mu.Lock()
+				job.Status = "failed"
+				job.Error = fmt.Sprintf("panic: %v", rec)
+				job.FinishedAt = time.Now().UnixMilli()
+				job.mu.Unlock()
+				h.jobsMu.Lock()
+				if h.runningID == jobID {
+					h.runningID = ""
+				}
+				h.jobsMu.Unlock()
+			}
+		}()
+		r := &seedRunner{
+			mc:    mc,
+			plan:  plan,
+			jobID: jobID,
+			state: func() *SeedState {
+				st := LoadSeedState(statePath)
+				if ap.RunOpts.Reset {
+					st.Reset()
+					_ = st.Save()
+				}
+				st.UsePrefix(ap.DatasetID)
+				return st
+			}(),
+			logf: job.addLog,
+		}
+		err := r.runActions(ap)
+		job.finish(r.rep != nil, r.report, r.assets, err)
+		h.jobsMu.Lock()
+		if h.runningID == jobID {
+			h.runningID = ""
+		}
+		h.jobsMu.Unlock()
+		if snap, ok := h.snapshotOf(jobID); ok {
+			_ = saveSeedJobSnapshot(snap)
+		}
+	}()
+
+	return jobID, modules, nil
+}
+
+// launchJobByRequest 由请求体启动(自动生成用:只需 preset)。
+func (h *SeedJobHandler) launchJobByRequest(mc *milon.Client, req seedStartRequest) (string, error) {
+	list, err := seedResolveActionList(req)
+	if err != nil {
+		return "", err
+	}
+	opts := seedBuildRunOptions(req)
+	seedPhrase := seedResolveSeedPhrase(req)
+	ap, errs := seedResolveActions(list, opts, seedPhrase)
+	if len(errs) > 0 {
+		return "", fmt.Errorf("动作清单校验失败: %v", errs)
+	}
+	plan, err := BuildSeedPlanFromActions(seedPhrase, ap.Actions)
+	if err != nil {
+		return "", err
+	}
+	jobID, _, err := h.launchJob(mc, ap, plan, req)
+	return jobID, err
+}

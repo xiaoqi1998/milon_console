@@ -56,3 +56,16 @@ if (failed > 0) {
   process.exit(1);
 }
 console.log('test_seed_v3: 全部通过');
+
+// 链重置检测 UI(2026-12-03 追加)
+const chainIds = ['seedChainBar', 'seedChainDot', 'seedChainText', 'seedChainRefresh',
+  'seedChainReset', 'seedAutoEnabled', 'seedAutoPreset'];
+let chainFailed = 0;
+for (const id of chainIds) {
+  if (!html.includes(`id="${id}"`)) {
+    console.error(`缺失链状态 DOM id: ${id}`);
+    chainFailed++;
+  }
+}
+if (chainFailed) { console.error(`\n${chainFailed} 项链状态断言失败`); process.exit(1); }
+console.log('链状态条断言: 通过');

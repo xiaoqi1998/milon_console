@@ -4050,3 +4050,20 @@ body {
   .seed-gen-layout { flex-direction: column; }
   .seed-entity-nav { width: 100%; flex: none; position: static; }
 }
+
+/* 测试数据 v3:链状态条 */
+.seed-chain-bar {
+  border: 1px solid var(--border-color); border-radius: 8px;
+  background: var(--bg-secondary); padding: 10px 14px;
+  display: flex; flex-direction: column; gap: 8px;
+}
+.seed-chain-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.seed-chain-sub { font-size: 11px; color: var(--text-muted); font-family: var(--mono-font, monospace); }
+.seed-chain-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: var(--text-muted); flex: 0 0 8px;
+}
+.seed-chain-dot.ok { background: var(--success); }
+.seed-chain-dot.warn { background: var(--warning); }
+.seed-chain-dot.err { background: var(--error); }
+.seed-chain-bar.reset { border-color: rgba(217,193,92,.45); }

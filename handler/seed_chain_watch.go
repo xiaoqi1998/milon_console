@@ -1,0 +1,190 @@
+package handler
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// ==================== 播种器:链重置检测 ====================
+// 链上没有「创世完成」标志位,但每次重置都会产生新的 genesisHash(block 0 哈希)。
+// 把它与本地记录的上次值比对,即可判定「这条链是否被重建」。
+//
+// 记录文件:data/seed_chain_seen.json
+//   {"10010": {"genesisHash":"...", "firstSeenAt":ms, "lastSeenAt":ms}}
+// 自动生成配置:data/seed_auto.json
+//   {"enabled":false, "preset":"standard"}
+
+const (
+	seedChainSeenPath = "data/seed_chain_seen.json"
+	seedAutoConfigPath = "data/seed_auto.json"
+)
+
+// chainSeenRecord 单个 chainId 的链标识记录。
+// GenesisTimeMs 取自链上 block 0 的 timestamp(真正的创世时间);
+// FirstSeenAt 是本地第一次观测到该链的时间(链上取不到时才用它兜底)。
+type chainSeenRecord struct {
+	GenesisHash   string `json:"genesisHash"`
+	GenesisTimeMs int64  `json:"genesisTimeMs"`
+	FirstSeenAt   int64  `json:"firstSeenAt"`
+	LastSeenAt    int64  `json:"lastSeenAt"`
+}
+
+func loadChainSeenAll(path string) map[string]chainSeenRecord {
+	out := map[string]chainSeenRecord{}
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) == 0 {
+		return out
+	}
+	if json.Unmarshal(raw, &out) != nil || out == nil {
+		return map[string]chainSeenRecord{}
+	}
+	return out
+}
+
+func saveChainSeenAll(path string, all map[string]chainSeenRecord) error {
+	raw, err := json.MarshalIndent(all, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+func loadChainSeen(path string, chainID uint64) (chainSeenRecord, bool) {
+	all := loadChainSeenAll(path)
+	rec, ok := all[chainIDKey(chainID)]
+	return rec, ok
+}
+
+// recordChainSeen 记录一次观测。
+//   - 已存在且哈希相同:保留 FirstSeenAt 与 GenesisTimeMs,只更新 LastSeenAt
+//   - 哈希变化(链重置):FirstSeenAt 重置为 now,GenesisTimeMs 用新链的创世时间
+func recordChainSeen(path string, chainID uint64, genesisHash string, genesisTimeMs, nowMs int64) error {
+	all := loadChainSeenAll(path)
+	key := chainIDKey(chainID)
+	rec, existed := all[key]
+	reset := existed && chainResetDetected(rec, genesisHash)
+	if !existed || reset {
+		rec.FirstSeenAt = nowMs
+	}
+	rec.GenesisHash = genesisHash
+	if genesisTimeMs > 0 {
+		rec.GenesisTimeMs = genesisTimeMs
+	}
+	rec.LastSeenAt = nowMs
+	all[key] = rec
+	return saveChainSeenAll(path, all)
+}
+
+// clearStaleSeedData 链重置后清空旧数据——链上已不存在,留着是脏数据。
+// 清理范围:seed_state.json、数据集登记表、seed_jobs 落盘记录。
+// 不动 seed_chain_seen.json(否则每次轮询都当首次,永远检测不到重置)。
+// 返回清理的条目数(状态阶段数 + 登记项数 + job 文件数)。
+func clearStaleSeedData(statePath, registryPath, jobsDir string) (int, error) {
+	n := 0
+	// 1) 断点状态
+	st := LoadSeedState(statePath)
+	for key, stages := range st.Data() {
+		n += len(stages)
+		st.DeleteKey(key)
+	}
+	if err := st.Save(); err != nil {
+		return n, err
+	}
+	// 2) 数据集登记表
+	reg := loadSeedDatasetRegistry(registryPath)
+	n += len(reg)
+	if len(reg) > 0 {
+		if err := saveSeedDatasetRegistry(registryPath, map[string]seedDatasetMeta{}); err != nil {
+			return n, err
+		}
+	}
+	// 3) job 落盘记录
+	if ents, err := os.ReadDir(jobsDir); err == nil {
+		for _, e := range ents {
+			if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+				continue
+			}
+			if os.Remove(filepath.Join(jobsDir, e.Name())) == nil {
+				n++
+			}
+		}
+	}
+	return n, nil
+}
+
+// chainResetDetected 判定是否发生了链重置:
+//   - 无历史记录(首次见到该链)→ false(不算重置)
+//   - 历史哈希为空 → false(之前拿不到 genesisHash,无从比较)
+//   - 当前哈希为空 → false(节点不提供,不能妄下结论)
+//   - 哈希不同 → true
+func chainResetDetected(prev chainSeenRecord, currentHash string) bool {
+	if prev.GenesisHash == "" || currentHash == "" {
+		return false
+	}
+	return prev.GenesisHash != currentHash
+}
+
+func chainIDKey(id uint64) string {
+	return uintToString(id)
+}
+
+func uintToString(v uint64) string {
+	if v == 0 {
+		return "0"
+	}
+	buf := make([]byte, 0, 20)
+	for v > 0 {
+		buf = append([]byte{byte('0' + v%10)}, buf...)
+		v /= 10
+	}
+	return string(buf)
+}
+
+// ==================== 自动生成配置 ====================
+
+// seedAutoConfig 自动生成开关(默认关闭——会消耗水龙头额度)。
+type seedAutoConfig struct {
+	Enabled bool   `json:"enabled"`
+	Preset  string `json:"preset"`
+}
+
+func loadSeedAutoConfig(path string) seedAutoConfig {
+	cfg := seedAutoConfig{Enabled: false, Preset: "standard"}
+	raw, err := os.ReadFile(path)
+	if err != nil || len(raw) == 0 {
+		return cfg
+	}
+	var parsed seedAutoConfig
+	if json.Unmarshal(raw, &parsed) != nil {
+		return cfg
+	}
+	if parsed.Preset == "" {
+		parsed.Preset = "standard"
+	}
+	return parsed
+}
+
+func saveSeedAutoConfig(path string, cfg seedAutoConfig) error {
+	if cfg.Preset == "" {
+		cfg.Preset = "standard"
+	}
+	raw, err := json.MarshalIndent(cfg, "", " ")
+	if err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// seedNowMs 便于测试注入(当前实现直接取系统时间)。
+var seedNowMs = func() int64 { return time.Now().UnixMilli() }
