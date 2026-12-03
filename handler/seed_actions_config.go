@@ -132,10 +132,16 @@ func (p seedParams) Uint(key string, def uint64) uint64 {
 	return uint64(n)
 }
 
+// Str 取字符串参数。空串/纯空白视为「未设置」,回落 def——
+// 否则目录里 pStr(..., "") 的声明会把 "" 写进 params,让调用方的
+// 「留空 = 用计划里的值」逻辑永远失效(2026-12-03 合规链路 14 条失败的根因)。
 func (p seedParams) Str(key, def string) string {
 	if v, ok := p[key]; ok {
 		if s, ok := v.(string); ok {
-			return s
+			if s = strings.TrimSpace(s); s != "" {
+				return s
+			}
+			return def
 		}
 		if s := strings.TrimSpace(fmt.Sprint(v)); s != "" {
 			return s
@@ -162,6 +168,7 @@ func (p seedParams) Bool(key string, def bool) bool {
 	return def
 }
 
+// StrList 取字符串列表。空列表视为「未设置」,回落 def(与 Str 同语义)。
 func (p seedParams) StrList(key string, def []string) []string {
 	v, ok := p[key]
 	if !ok || v == nil {

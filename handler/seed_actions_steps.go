@@ -346,11 +346,11 @@ func actMsPqOwner(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("pq owner %s: %w", x.target, err)}
 	}
-	a := &SeedPlanAccount{
-		Name: x.target, Role: "multisig", Curve: "fndsa512",
-		SK: sk, PUB: &pub, ADR: &adr,
-		PublicKey: pub.ToBase58(), Address: adr.ToBase58(),
-	}
+	// 保留原账户的 Alias/AliasSuffix/SubjectType/AvatarURL——
+	// 整体覆盖会让 ms.did 拿到空 alias 与 0 suffix(链端 1037)。
+	a := seedMergePqAccount(x.r.accts[x.target], x.target, "fndsa512")
+	a.SK, a.PUB, a.ADR = sk, &pub, &adr
+	a.PublicKey, a.Address = pub.ToBase58(), adr.ToBase58()
 	x.r.accts[x.target] = a
 	return x.ok("PQ 密钥就绪", map[string]any{"address": a.Address, "publicKey": a.PublicKey})
 }
@@ -817,6 +817,13 @@ func actSftPostReject(x *seedActCtx) seedStepOutcome {
 		return x.failf("发起人不在计划中")
 	}
 	toName := x.params.Str("to", opTo)
+	if toName == "" {
+		// 计划里没配该场景的 reject_transfer 后置:自动挑一个非持有人
+		toName = seedPickRejectTarget(r.plan, by.Name)
+		if toName == "" {
+			return x.skip("无其它账号可作接收人,跳过拦截实测")
+		}
+	}
 	to := r.acct(toName)
 	if to == nil {
 		return x.failf("接收人 %q 不在计划中", toName)
@@ -1564,4 +1571,34 @@ func actTxExpectFail(x *seedActCtx) seedStepOutcome {
 	return x.expected(fmt.Sprintf("预期失败实测 ✓ %s", f.Detail), map[string]any{
 		"kind": f.Kind, "expect": expect,
 	})
+}
+
+// seedPickRejectTarget 为「不可转移拦截实测」挑一个非持有人账号。
+// 计划里通常只有 scenario=reject_transfer 才生成 PostOps,其它场景跑该动作时
+// 没有现成目标,须自动挑;只有一个账号时无可用目标(转给自己会被 1287 误判)。
+func seedPickRejectTarget(plan SeedPlan, holder string) string {
+	for _, u := range plan.Users {
+		if u.Name != holder {
+			return u.Name
+		}
+	}
+	return ""
+}
+
+// seedMergePqAccount 用 PQ 密钥更新多签账户,保留原账户的元数据
+// (Alias/AliasSuffix/SubjectType/AvatarURL)。
+// 回归:曾整体覆盖 r.accts[target] 导致 ms.did 拿到 alias="" suffix=0 → 链端 1037。
+func seedMergePqAccount(orig *SeedPlanAccount, name, curve string) *SeedPlanAccount {
+	a := &SeedPlanAccount{Name: name, Role: "multisig", Curve: curve}
+	if orig != nil {
+		a.Role = orig.Role
+		if a.Role == "" {
+			a.Role = "multisig"
+		}
+		a.SubjectType = orig.SubjectType
+		a.Alias = orig.Alias
+		a.AliasSuffix = orig.AliasSuffix
+		a.AvatarURL = orig.AvatarURL
+	}
+	return a
 }

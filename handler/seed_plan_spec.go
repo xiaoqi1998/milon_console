@@ -75,6 +75,11 @@ func seedPlanSpecFromActions(actions []seedResolvedAction) seedPlanSpec {
 	}
 	if p, ok := get("cmp.create_token"); ok {
 		s.Tokens.ComplianceCount = int(p.Int("count", 1))
+		// 合规代币是从 tok.create 的 count 里划走前 N 个;只勾合规动作(单实体造
+		// 合规代币)时 Tokens.Count 为 0 会校验失败,故至少抬到 ComplianceCount。
+		if s.Tokens.Count < s.Tokens.ComplianceCount {
+			s.Tokens.Count = s.Tokens.ComplianceCount
+		}
 	}
 
 	// ---------- sft ----------
