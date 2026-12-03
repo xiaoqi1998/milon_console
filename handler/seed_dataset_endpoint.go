@@ -26,6 +26,9 @@ type seedDatasetEntry struct {
 }
 
 func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
+	// 可选过滤:多数据集并存时前端须按当前 datasetId 取,不能硬取第一个
+	// (字典序第一个不是「当前正在用的」)。未知 id 返回空列表,不是 404。
+	wantID := strings.TrimSpace(c.Query("datasetId"))
 	st := LoadSeedState(h.statePath)
 	entries := map[string]*seedDatasetEntry{}
 	get := func(hash string) *seedDatasetEntry {
@@ -39,6 +42,9 @@ func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
 		module := key
 		if i := strings.Index(key, ":"); i >= 0 {
 			hash, module = key[:i], key[i+1:]
+		}
+		if wantID != "" && hash != wantID {
+			continue
 		}
 		e := get(hash)
 		e.Modules[module] = stages

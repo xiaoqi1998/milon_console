@@ -144,7 +144,7 @@ func seedActionCatalog() []SeedActionSpec {
 				desc("普通账号数量(admin/issuer 另计);账户曲线恒为抗量子 fndsa512"),
 			pUint("minBalance", "充足阈值", 2).unit("MIL").
 				desc("余额 ≥ 该值即跳过领水;2026-11-25 起水龙头单次仅 1 MIL"),
-			pBool("skipCooldown", "冷却中跳过", true).desc("链端 24h 冷却,命中即跳过不算失败"),
+			pBool("skipCooldown", "容忍领水被拒", true).desc("true=链端拒绝但余额足够时记为跳过;false=视为失败(严格模式)"),
 			pBool("adminMustSucceed", "admin 必须领到", true).
 				desc("admin 领水失败且余额不足时中止整轮(后续所有动作都要 admin 付 gas)"),
 		).perTarget().critical().tolerable(1059, 1064),

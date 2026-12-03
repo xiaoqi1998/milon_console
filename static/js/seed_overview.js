@@ -237,7 +237,13 @@ function seedFetchAccounts() {
     });
 }
 
-// 返回 datasets 数组(configHash 升序)+ updatedAt
+// 当前选中的 datasetId(下拉框);空 = 未选
+function seedCurrentDatasetId() {
+  var sel = document.getElementById('seedDatasetSel');
+  return sel ? (sel.value || '') : '';
+}
+
+// 返回 datasets 数组(datasetId 升序)+ updatedAt
 function seedFetchDataset() {
   return apiFetch('/api/tool/seed/dataset')
     .then(function (r) { return r.json(); })
@@ -1050,7 +1056,8 @@ function seedRenderDatasetEntities(datasets) {
     return;
   }
   seedRenderDatasetSelect(datasets);
-  var ds = datasets[0];
+  var ds = seedPickDataset(datasets);
+  if (!ds) { box.innerHTML = '<div class="vc-card-desc">请选择数据集</div>'; return; }
   var e = ds.entities || {};
 
   var sections = [
@@ -1127,4 +1134,26 @@ function seedRenderDatasetSelect(datasets) {
     html += '<option value="' + (d.datasetId || '') + '">' + label + '</option>';
   });
   sel.innerHTML = html || '<option value="">(无数据集)</option>';
+}
+
+// seedPickDataset 按当前下拉选中的 datasetId 挑;未选则取第一个。
+// 不能硬取 [0]:多数据集并存时字典序第一个不是"当前正在用的"。
+function seedPickDataset(datasets) {
+  if (!datasets || datasets.length === 0) return null;
+  var want = seedCurrentDatasetId();
+  if (want) {
+    for (var i = 0; i < datasets.length; i++) {
+      if (datasets[i].datasetId === want) return datasets[i];
+    }
+  }
+  return datasets[0];
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('DOMContentLoaded', function () {
+    var sel = document.getElementById('seedDatasetSel');
+    if (sel) sel.addEventListener('change', function () {
+      if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
+    });
+  });
 }

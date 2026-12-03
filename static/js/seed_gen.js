@@ -130,41 +130,23 @@ function seedParamInputHtml(actionId, p) {
   return '<input type="' + type + '" id="' + id + '" value="' + val + '">';
 }
 
-// seedLoadTargets perTarget 动作需要选已有实体;从 /dataset 的 entities 取候选。
+// seedLoadTargets perTarget 动作的说明区。
+// 后端 targets 只接受 targetKind 域名(如 sfts),不接受具体实体 key(set01)——
+// 校验见 seedTargetAllowed。所以这里不做"选某个已有 SFT"的选择器(会 400),
+// 只说明该动作会作用于计划内全部同类目标。
 function seedLoadTargets(group) {
   var box = document.getElementById('seedTargetPicker');
   if (!box) return;
-  var needsTarget = group.actions.some(function (id) {
+  var perTargetActions = group.actions.filter(function (id) {
     var spec = seedGenSpec(id);
     return spec && spec.perTarget;
   });
-  if (!needsTarget) { box.style.display = 'none'; box.innerHTML = ''; return; }
-  apiFetch('/api/tool/seed/dataset').then(function (r) { return r.json(); }).then(function (body) {
-    var datasets = (body && body.data && body.data.datasets) || [];
-    var cands = [];
-    if (datasets.length > 0) {
-      var ds = datasets[0];
-      var e = ds.entities || {};
-      if (group.key === 'slot') {
-        (e.sfts || []).forEach(function (s) { cands.push(s.key); });
-      } else if (group.key === 'vesting') {
-        (e.vestings || []).forEach(function (v) { cands.push(v.key); });
-      } else if (group.key === 'vc') {
-        (e.credentials || []).forEach(function (c) { cands.push(c.target); });
-      }
-    }
-    if (cands.length === 0) {
-      box.style.display = 'block';
-      box.innerHTML = '<div class="vc-card-desc">当前数据集里还没有可选的' +
-        group.label + ',先造一个再回来。</div>';
-      return;
-    }
-    var html = '<label class="vc-card-desc">目标实体</label><select id="seedTargetSel">';
-    cands.forEach(function (c) { html += '<option value="' + c + '">' + c + '</option>'; });
-    html += '</select>';
-    box.style.display = 'block';
-    box.innerHTML = html;
-  }).catch(function () { box.style.display = 'none'; });
+  if (perTargetActions.length === 0) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  box.innerHTML = '<div class="vc-card-desc" style="line-height:1.7">' +
+    '该实体的动作会作用于<b>计划内全部同类目标</b>(' + perTargetActions.join('、') + ')。' +
+    '<br><span style="color:var(--text-muted)">后端 targets 仅接受目标域(sfts/vestings 等),' +
+    '不支持指定单个已有实体;要只影响某一个,请调大 count 后在总览里核对。</span></div>';
 }
 
 // seedGenPayload 把表单态转成 {seedPhrase, actions[], runOptions}。
@@ -172,8 +154,6 @@ function seedGenPayload() {
   var group = null;
   SEED_ENTITY_GROUPS.forEach(function (g) { if (g.key === seedGenSelected) group = g; });
   if (!group) return null;
-  var targetSel = document.getElementById('seedTargetSel');
-  var target = targetSel ? targetSel.value : '';
   var actions = group.actions.map(function (actionId) {
     var spec = seedGenSpec(actionId);
     var params = {};
@@ -190,9 +170,9 @@ function seedGenPayload() {
       var n = Number(el.value);
       params[p.key] = isNaN(n) ? el.value : n;
     });
-    var item = { id: actionId, enabled: true, params: params };
-    if (target) item.targets = [target];
-    return item;
+    // 不发 targets:后端只接受 targetKind 域名(seedTargetAllowed 校验),
+    // 传具体实体 key(如 set01)会 400。动作按计划内全部同类目标执行。
+    return { id: actionId, enabled: true, params: params };
   });
   return {
     seedPhrase: seedGenSeedPhrase(),

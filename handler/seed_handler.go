@@ -291,6 +291,10 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	h.runningID = jobID
 	h.jobsMu.Unlock()
 
+	// 登记 datasetId → seedPhrase:前端下拉框要显示可读短语,查不到会被标 legacy。
+	// 失败不阻断任务(登记表是展示辅助,丢了顶多显示 hash)。
+	_ = ensureSeedDatasetRegistered(seedDatasetRegistryPath, ap.DatasetID, seedPhrase)
+
 	statePath := h.statePath
 	go func() {
 		// 后台任务防护:任何 panic 转为任务失败,不得拖崩整个进程
@@ -327,15 +331,17 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		err := r.runActions(ap)
 		// 报告与资产清单回显(即使失败也已落盘,状态里同步带出便于前端直读)
 		job.finish(r.rep != nil, r.report, r.assets, err)
-		// 落盘快照:进程重启后 /status 与 /runs 仍可查
-		if snap, ok := h.snapshotOf(jobID); ok {
-			_ = saveSeedJobSnapshot(snap)
-		}
+		// 先释放 runningID 再落盘:否则并发请求在这段窗口里看到
+		// 「runningID 指向已结束任务」,isRunningDataset 会误判为运行中。
 		h.jobsMu.Lock()
 		if h.runningID == jobID {
 			h.runningID = ""
 		}
 		h.jobsMu.Unlock()
+		// 落盘快照:进程重启后 /status 与 /runs 仍可查
+		if snap, ok := h.snapshotOf(jobID); ok {
+			_ = saveSeedJobSnapshot(snap)
+		}
 	}()
 
 	c.JSON(http.StatusAccepted, types.SuccessResponse(gin.H{
