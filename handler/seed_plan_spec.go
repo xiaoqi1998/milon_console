@@ -80,6 +80,10 @@ func seedPlanSpecFromActions(actions []seedResolvedAction) seedPlanSpec {
 		if s.Tokens.Count < s.Tokens.ComplianceCount {
 			s.Tokens.Count = s.Tokens.ComplianceCount
 		}
+		// 同理:count>0 时 decimals 不能为空,合规代币固定 6dp。
+		if len(s.Tokens.Decimals) == 0 {
+			s.Tokens.Decimals = []uint8{6}
+		}
 	}
 
 	// ---------- sft ----------

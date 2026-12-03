@@ -78,6 +78,15 @@ var seedAmbiguousNeedles = []string{
 // 513 出资方余额不足。这两类不落幂等键,续跑自动重试。
 var seedDeferredCodes = []int{541, 513}
 
+// seedDeferredNeedles 无码可读时的「延后」文案兜底。
+// 水龙头冷却:当下领不到、稍后可领,不落幂等键,下轮重试。
+// 曾把 "cooldown" 放在 idempotent 列表里,导致 vc.issue 整步 skipped,
+// 组织注册与凭证披露被掩盖(2026-12-03 合规链路 4 条连带失败)。
+var seedDeferredNeedles = []string{
+	"faucet cooldown",
+	"cooldown active",
+}
+
 // seedIdempotentCodes 链端幂等码:重复执行被拒但目标状态已达成。
 // 1059/1064 identity 域已存在;1073/1074/1033 已冻结/已撤销;
 // 1282/1283 SFT token 已烧/不存在;1290 已冻结;520 要求已存在。
@@ -85,7 +94,6 @@ var seedIdempotentCodes = []int{1059, 1064, 1073, 1074, 1033, 1282, 1283, 1290, 
 
 // seedIdempotentNeedles 无码可读时的文案兜底(新版 SDK 的 simulate 错误只回 Message)。
 var seedIdempotentNeedles = []string{
-	"cooldown",
 	"alias occupied",
 	"alreadyexist",
 	"already exists",
@@ -105,6 +113,9 @@ func seedClassifyErr(msg string) seedErrClass {
 		return seedErrFatal
 	}
 	if seedHasCode(msg, seedDeferredCodes...) {
+		return seedErrDeferred
+	}
+	if seedMatchAny(strings.ToLower(msg), seedDeferredNeedles) {
 		return seedErrDeferred
 	}
 	if seedIsIdempotentErr(msg) {

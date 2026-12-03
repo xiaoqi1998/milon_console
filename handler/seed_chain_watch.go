@@ -188,3 +188,25 @@ func saveSeedAutoConfig(path string, cfg seedAutoConfig) error {
 
 // seedNowMs 便于测试注入(当前实现直接取系统时间)。
 var seedNowMs = func() int64 { return time.Now().UnixMilli() }
+
+// pruneSeedNamespaces 清掉不在 keep 集合里的命名空间(链重置后旧链残留)。
+// 返回清理的模块键数。keep 为空 = 全清。
+func pruneSeedNamespaces(statePath string, keep map[string]bool) (int, error) {
+	st := LoadSeedState(statePath)
+	n := 0
+	for key := range st.Data() {
+		ns := key
+		if i := strings.Index(key, ":"); i >= 0 {
+			ns = key[:i]
+		}
+		if keep[ns] {
+			continue
+		}
+		st.DeleteKey(key)
+		n++
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	return n, st.Save()
+}

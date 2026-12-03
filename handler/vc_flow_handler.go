@@ -353,10 +353,20 @@ func vcFlowEnsureDID(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeye
 // OrganizationAlreadyExists(1032)亦视为已注册。
 func vcFlowEnsureOrganization(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeyer, pub *crypto.PublicKey, schemas []string) (flowStep, error) {
 	step := flowStep{}
+	var capsSnapshot map[string]any // 首次读到的组织能力(1032 分支判断缺失 schema 用)
+	// 幂等判断不能只看「组织是否存在」:链上组织在但缺目标 schema 时,
+	// CredentialId 查不到 → 合规链路报 1062 credential definition not found。
+	// 必须校验目标 schema 是否都在已注册列表里,缺的补注册。
 	if value, err := flowCallView(mc, vcFlowIdentityApp, "OrganizationCapabilities", provider.Args{"subject": addr.ToBase58()}); err == nil && flowViewOK(value) {
-		step.Skipped = true
-		step.Detail = "organization already registered"
-		return step, nil
+		caps, _ := value.(map[string]any)
+		capsSnapshot = caps
+		missing := seedMissingSchemas(caps, schemas)
+		if len(missing) == 0 {
+			step.Skipped = true
+			step.Detail = "organization already registered with all schemas"
+			return step, nil
+		}
+		step.Detail = "organization exists, registering missing schemas: " + strings.Join(missing, ",")
 	}
 
 	args := provider.Args{
@@ -371,6 +381,15 @@ func vcFlowEnsureOrganization(mc *milon.Client, addr crypto.Address, sk crypto.S
 	txHash, err := flowSendTx(mc, tx)
 	if err != nil {
 		if isTolerableChainError(err.Error(), "OrganizationAlreadyExists", "1032") {
+			// 组织已注册但缺目标 schema:链端 RegisterOrganization 不支持追加,
+			// 直接跳过会让下游 CredentialId 拿到无效 ID(1062 credential definition not found)。
+			// 明确报错,提示换 seedPhrase 或清理链上组织。
+			missing := seedMissingSchemas(capsSnapshot, schemas)
+			if len(missing) > 0 {
+				return step, fmt.Errorf(
+					"组织已注册但缺少 schema %v(链上只有 %v);链端不支持追加,请换 seedPhrase 或清理该组织",
+					missing, capsSnapshot["credential_schemas"])
+			}
 			step.Skipped = true
 			step.Detail = "organization already registered on chain: " + err.Error()
 			return step, nil
@@ -456,4 +475,30 @@ func vcFlowVerify(mc *milon.Client, userAddr, issuerAddr crypto.Address, creds [
 		items = append(items, item)
 	}
 	return items
+}
+
+// seedMissingSchemas 对比「已注册的 credential_schemas」与「需要的」，返回缺失项。
+// 用于修正「组织已存在就整体跳过」的幂等缺陷:链上组织在但缺目标 schema 时,
+// CredentialId 查不到 → 合规链路 1062 credential definition not found。
+func seedMissingSchemas(caps map[string]any, want []string) []string {
+	have := map[string]bool{}
+	switch v := caps["credential_schemas"].(type) {
+	case []any:
+		for _, x := range v {
+			if s, ok := x.(string); ok {
+				have[s] = true
+			}
+		}
+	case []string:
+		for _, s := range v {
+			have[s] = true
+		}
+	}
+	missing := []string{}
+	for _, s := range want {
+		if !have[s] {
+			missing = append(missing, s)
+		}
+	}
+	return missing
 }

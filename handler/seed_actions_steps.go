@@ -137,7 +137,19 @@ func (r *seedRunner) vcIssuerOf(user string) *SeedVcIssuerSpec {
 }
 
 // stepData 读已完成步骤的产物 map(供后续动作取 credentialId / vid 等)。
+// stepData 读某步骤的产物数据。
+// 优先本次运行的 report(内存,新鲜);找不到才回落 state(断点续跑的历史记录)。
+// 顺序很重要:state 跨任务持久化,链重置后会残留旧链的值(如已失效的
+// credentialId),直接用会让下游动作读到脏数据。
 func (r *seedRunner) stepData(actionID, target string) map[string]any {
+	if r.rep != nil {
+		for i := len(r.rep.rep.Steps) - 1; i >= 0; i-- {
+			st := r.rep.rep.Steps[i]
+			if st.Action == actionID && st.Target == target && st.Data != nil {
+				return st.Data
+			}
+		}
+	}
 	key := actionID
 	if target != "" {
 		key = actionID + ":" + target
@@ -1085,7 +1097,11 @@ func actVcIssue(x *seedActCtx) seedStepOutcome {
 		return x.failf("签发方/持证方不在计划中")
 	}
 	prefix := x.params.Str("schemaPrefix", vi.SchemaPrefix)
-	count := int(x.params.Int("schemaCount", int64(vi.SchemaCount)))
+	// schemaCount 0/缺省 → 用计划值(与 schemaPrefix 同语义)
+	count := int(x.params.Int("schemaCount", 0))
+	if count < 1 {
+		count = vi.SchemaCount
+	}
 	if count < 1 {
 		count = 1
 	}
@@ -1209,9 +1225,15 @@ func actCmpCreateToken(x *seedActCtx) seedStepOutcome {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
 	tok := r.acct(x.target)
-	admin := r.acct("admin")
 	if tok == nil {
 		return x.failf("合规代币账户 %q 不在计划中", x.target)
+	}
+	// owner 必须是持证用户:链端 CreateWithCompliance 要求 owner(作为接收方)
+	// 持有该 schema 的 VC,用 admin 会报
+	// 「VC `SeedKyc1` from issuer ... required for token recipient」。
+	owner := r.acct(c.CertifiedReceiver)
+	if owner == nil {
+		owner = r.acct("admin")
 	}
 	credID := r.stepStr("cmp.credential_id", x.target, "credentialId")
 	if credID == "" {
@@ -1222,9 +1244,9 @@ func actCmpCreateToken(x *seedActCtx) seedStepOutcome {
 		"decimals": uint32(c.Decimals), "icon": c.IconURL, "uri": c.URI,
 	}
 	txHash, err := seedSendDual(r.mc, seedTokenApp, "CreateWithCompliance", provider.Args{
-		"token": tok.Address, "owner": admin.Address,
+		"token": tok.Address, "owner": owner.Address,
 		"metadata": metadata, "credential_id": credID,
-	}, tok, admin)
+	}, tok, owner)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("create %s: %w", c.Symbol, err)}
 	}
@@ -1238,14 +1260,14 @@ func actCmpSetMode(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	c := r.cmpSpecOf(x.target)
 	tok := r.acct(x.target)
-	admin := r.acct("admin")
 	if c == nil || tok == nil {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
 	mode := x.params.Str("mode", c.Mode)
+	// owner 须是持证收款人(链端校验 role owner signer)
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "SetComplianceMode", provider.Args{
 		"token": tok.Address, "mode": mode,
-	}, admin)
+	}, r.cmpOwner(c))
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("set mode %s: %w", mode, err)}
 	}
@@ -1257,7 +1279,6 @@ func actCmpAddRequirement(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	c := r.cmpSpecOf(x.target)
 	tok := r.acct(x.target)
-	admin := r.acct("admin")
 	if c == nil || tok == nil {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
@@ -1272,7 +1293,7 @@ func actCmpAddRequirement(x *seedActCtx) seedStepOutcome {
 	}
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "AddComplianceRequirement", provider.Args{
 		"token": tok.Address, "credential_ids": ids,
-	}, admin)
+	}, r.cmpOwner(c))
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("add requirement: %w", err)}
 	}
@@ -1286,7 +1307,6 @@ func actCmpMintToMinter(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	c := r.cmpSpecOf(x.target)
 	tok := r.acct(x.target)
-	admin := r.acct("admin")
 	if c == nil || tok == nil {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
@@ -1304,9 +1324,10 @@ func actCmpMintToMinter(x *seedActCtx) seedStepOutcome {
 	if bal >= amount {
 		return x.skip(fmt.Sprintf("minter 余额 %d 已充足", bal))
 	}
+	// 合规代币的 Mint 须 owner 签名(链端校验 role owner signer)
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
 		"token": tok.Address, "to": []string{holder.Address}, "amount": []uint64{amount},
-	}, admin)
+	}, r.cmpOwner(c))
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("compliance mint: %w", err)}
 	}
@@ -1637,3 +1658,15 @@ func seedRatioBatchAmounts(balance uint64, ratio, n int) []uint64 {
 
 // seedDefaultTransferRatio 默认转账比例(%):留 2% 作 gas。
 const seedDefaultTransferRatio = 98
+
+
+// cmpOwner 合规代币的 owner = 持证收款人(链端要求 owner 持 VC)。
+// 用 admin 会报「requires role owner signer」。
+func (r *seedRunner) cmpOwner(c *SeedComplianceSpec) *SeedPlanAccount {
+	if c != nil {
+		if a := r.acct(c.CertifiedReceiver); a != nil {
+			return a
+		}
+	}
+	return r.acct("admin")
+}

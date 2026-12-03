@@ -22,7 +22,11 @@ import (
 // 身份解析、gas 保障、view 调用、交易构建/提交、幂等容错判断。
 // 各端点只负责自己的业务编排,不直接触碰底层 SDK 细节。
 
-const flowGasThreshold = 100 * 1_000_000 // 余额 ≥ 100 MIL 视为无需领水
+// flowGasThreshold 余额 ≥ 该值视为「无需领水」。
+// 2026-11-25 起 devNet 水龙头单次只给 1 MIL,旧的 100 MIL 阈值永远达不到——
+// 导致每次都要尝试领水、冷却期恒失败。改为 2 MIL(与 seedMinBalance 对齐):
+// 单笔交易 gas 约 9k,2 MIL 足够跑完一条发证/铸造链路。
+const flowGasThreshold = 2 * 1_000_000
 
 // flowStep 一步链上写操作的幂等执行结果。
 type flowStep struct {
@@ -74,9 +78,27 @@ func flowCallView(mc *milon.Client, appName, method string, args provider.Args) 
 }
 
 // flowViewOK 判断 view 解码值是否为 Ok 载荷(而非链端 Err 载荷)。
+// flowViewOK 判断 view 调用是否返回了「有效值」。
+// 失败形态有两种:SDK 的 *api.ApiFailure,以及 map 形式的
+// {"Message":..., "Code":...}(实测 /api/read 与部分 view 返回后者)。
+// 只判前者会把「组织不存在(1030)」误判成「已存在」——2026-12-03 合规链路
+// credential definition not found(1062) 的根因。
 func flowViewOK(value any) bool {
-	_, isFailure := value.(*api.ApiFailure)
-	return !isFailure
+	if value == nil {
+		return false
+	}
+	if _, isFailure := value.(*api.ApiFailure); isFailure {
+		return false
+	}
+	if m, ok := value.(map[string]any); ok {
+		if _, hasCode := m["Code"]; hasCode {
+			return false
+		}
+		if _, hasMsg := m["Message"]; hasMsg {
+			return false
+		}
+	}
+	return true
 }
 
 // flowBuildTx 构建一笔「自付 gas + 签 ix0」的交易(等价 /api/write 的 unified_payer_all)。

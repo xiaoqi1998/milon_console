@@ -29,6 +29,7 @@ type seedChainStatus struct {
 	FirstSeenAt      int64  `json:"firstSeenAt,omitempty"`
 	HasSeedData      bool   `json:"hasSeedData"`
 	ClearedStages    int    `json:"clearedStages,omitempty"`
+	PrunedNamespaces int    `json:"prunedNamespaces,omitempty"`
 	AutoEnabled      bool   `json:"autoEnabled"`
 	AutoPreset       string `json:"autoPreset"`
 	Suggestion       string `json:"suggestion"`
@@ -93,6 +94,16 @@ func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 			return
 		}
 		status.ClearedStages = n
+	} else {
+		// 未判重置,但仍可能有「检测上线前」积压的旧链命名空间:
+		// 以登记表为准,清掉查不到登记的孤儿命名空间。
+		keep := map[string]bool{}
+		for id := range loadSeedDatasetRegistry(seedDatasetRegistryPath) {
+			keep[id] = true
+		}
+		if n, perr := pruneSeedNamespaces(h.statePath, keep); perr == nil && n > 0 {
+			status.PrunedNamespaces = n
+		}
 	}
 
 	// 更新观测记录(重置后 FirstSeenAt 会刷新)

@@ -154,9 +154,11 @@ func TestSeedClassifyRealChainErrors(t *testing.T) {
 			want: seedErrIdempotent,
 		},
 		{
+			// 2026-12-03 语义修正:冷却 = 当下做不了、稍后可做,属 deferred。
+			// 原判 idempotent 会让 vc.issue 整步 skipped,掩盖组织注册/凭证披露。
 			name: "faucet cooldown",
 			msg:  "submit_tx returned error status 6: {Message:simulate tx error: faucet cooldown active}",
-			want: seedErrIdempotent,
+			want: seedErrDeferred,
 		},
 		{
 			name: "cliff 未到(541)",

@@ -115,12 +115,21 @@ func IssueVcToAccount(mc *milon.Client, issuer, subject *SeedPlanAccount, schema
 			logf(format, a...)
 		}
 	}
-	// [1] 双方领水(幂等)
-	if _, err := flowEnsureFaucet(mc, *issuer.ADR, issuer.SK, issuer.PUB); err != nil {
-		return nil, fmt.Errorf("issuer faucet: %w", err)
+	// [1] 双方领水(幂等)。冷却中被拒但余额足够时不应中断——后续交易需要 gas,
+	// 余额够就能继续;真正的余额不足会在提交时暴露。
+	if step, err := flowEnsureFaucet(mc, *issuer.ADR, issuer.SK, issuer.PUB); err != nil {
+		if !seedFaucetUsable(mc, *issuer.ADR, err) {
+			return nil, fmt.Errorf("issuer faucet: %w", err)
+		}
+		log("    ⚠ issuer 领水被拒但余额可用,继续: %v", err)
+		_ = step
 	}
-	if _, err := flowEnsureFaucet(mc, *subject.ADR, subject.SK, subject.PUB); err != nil {
-		return nil, fmt.Errorf("subject faucet: %w", err)
+	if step, err := flowEnsureFaucet(mc, *subject.ADR, subject.SK, subject.PUB); err != nil {
+		if !seedFaucetUsable(mc, *subject.ADR, err) {
+			return nil, fmt.Errorf("subject faucet: %w", err)
+		}
+		log("    ⚠ subject 领水被拒但余额可用,继续: %v", err)
+		_ = step
 	}
 	// [2][3] issuer 建 Organization DID + 注册组织/schema(幂等)
 	issuerOpts := &vcFlowDidOptions{Alias: issuer.Alias, Suffix: &issuer.AliasSuffix,
@@ -352,3 +361,25 @@ func mustParseAddressOrZero(addr string) crypto.Address {
 	}
 	return crypto.Address{}
 }
+
+
+// seedFaucetUsable 领水失败后判断余额是否仍够付 gas。
+// 冷却被拒(冷却期长达 24h)不该阻断整条发证链路——余额够就能继续。
+//
+// 阈值用 seedFaucetMinGas 而非 flowGasThreshold:后者是「无需领水」的充足线
+// (2 MIL),而 devNet 水龙头单次只给 1 MIL,余额经 gas 消耗后常在 99 万左右,
+// 永远达不到充足线却完全够跑完发证链路(单笔 gas 约 9k)。
+func seedFaucetUsable(mc *milon.Client, addr crypto.Address, err error) bool {
+	if err == nil {
+		return true
+	}
+	bal, berr := mc.BalanceOf(&addr)
+	if berr != nil {
+		return false
+	}
+	return bal >= seedFaucetMinGas
+}
+
+// seedFaucetMinGas 允许继续跑链路的余额下限。
+// 发证七步 + 若干前置约 20 笔 × 9k ≈ 180k,留一倍余量。
+const seedFaucetMinGas = uint64(400_000)

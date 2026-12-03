@@ -269,8 +269,8 @@ func seedActionCatalog() []SeedActionSpec {
 
 		// ---------- vc ----------
 		act(60, "vc.issue", "vc", "签发凭证(含建 schema 七步)", []string{"acct.did"}, []string{seedTargetUsers},
-			pStr("schemaPrefix", "schema 前缀", "seed-vc"),
-			pInt("schemaCount", "schema 数", 3).bounds(1, 20),
+			pStr("schemaPrefix", "schema 前缀", "").desc("留空 = 用计划里的 schemaPrefix(如 SeedKyc)"),
+			pInt("schemaCount", "schema 数", 0).bounds(0, 20).desc("留空/0 = 用计划里的 schemaCount"),
 
 		).perTarget(),
 
