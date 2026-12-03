@@ -1,0 +1,94 @@
+package handler
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// ==================== 账号本按数据集快照 ====================
+// 每个 datasetId 一份 data/account_book/<datasetId>.json,含地址/私钥/公钥。
+// 任务完成后自动写入;前端按当前数据集下拉联动读取。
+// 私钥由 seedPhrase 确定性派生,写盘供控制台复制使用(账号本本就是密钥库)。
+
+func TestAccountSnapshot_SaveAndLoad(t *testing.T) {
+	dir := t.TempDir()
+	rows := []AccountBookEntry{
+		{Name: "admin", Address: "A1", PrivateKey: "k1", PublicKey: "p1", KeyType: "fndsa512", Note: "owner"},
+		{Name: "test01", Address: "A2", PrivateKey: "k2", PublicKey: "p2", KeyType: "fndsa512"},
+	}
+	if err := saveAccountSnapshot(dir, "ds123", rows); err != nil {
+		t.Fatal(err)
+	}
+	got := loadAccountSnapshot(dir, "ds123")
+	if len(got) != 2 {
+		t.Fatalf("应读回 2 条, got %d", len(got))
+	}
+	if got[0].Name != "admin" || got[0].PrivateKey != "k1" {
+		t.Fatalf("字段不符: %+v", got[0])
+	}
+}
+
+func TestAccountSnapshot_MissingReturnsEmpty(t *testing.T) {
+	if got := loadAccountSnapshot(t.TempDir(), "nope"); len(got) != 0 {
+		t.Fatalf("缺文件应返回空, got %d", len(got))
+	}
+}
+
+func TestAccountSnapshot_ListDatasets(t *testing.T) {
+	dir := t.TempDir()
+	_ = saveAccountSnapshot(dir, "aaa", []AccountBookEntry{{Name: "a"}})
+	_ = saveAccountSnapshot(dir, "bbb", []AccountBookEntry{{Name: "b"}})
+	got := listAccountSnapshotIDs(dir)
+	if len(got) != 2 {
+		t.Fatalf("应列出 2 个数据集, got %v", got)
+	}
+}
+
+// TestAccountSnapshot_OverwriteIdempotent 同数据集重跑覆盖(不是追加)。
+func TestAccountSnapshot_OverwriteIdempotent(t *testing.T) {
+	dir := t.TempDir()
+	_ = saveAccountSnapshot(dir, "ds", []AccountBookEntry{{Name: "a"}, {Name: "b"}})
+	_ = saveAccountSnapshot(dir, "ds", []AccountBookEntry{{Name: "a"}})
+	if got := loadAccountSnapshot(dir, "ds"); len(got) != 1 {
+		t.Fatalf("重跑应覆盖为 1 条, got %d", len(got))
+	}
+}
+
+// TestAccountSnapshot_DeleteWithDataset 数据集删除时快照一并清理。
+func TestAccountSnapshot_DeleteWithDataset(t *testing.T) {
+	dir := t.TempDir()
+	_ = saveAccountSnapshot(dir, "ds", []AccountBookEntry{{Name: "a"}})
+	if err := removeAccountSnapshot(dir, "ds"); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadAccountSnapshot(dir, "ds"); len(got) != 0 {
+		t.Fatalf("删除后应为空, got %d", len(got))
+	}
+}
+
+// TestAccountSnapshot_FromPlanAccounts 由计划账户构造快照条目(含私钥)。
+func TestAccountSnapshot_FromPlanAccounts(t *testing.T) {
+	accts := map[string]*SeedPlanAccount{
+		"admin": {Name: "admin", Role: "admin", Curve: "fndsa512",
+			Address: "A1", PrivateKey: "k1", PublicKey: "p1"},
+		"test01": {Name: "test01", Role: "user", Curve: "fndsa512",
+			Address: "A2", PrivateKey: "k2", PublicKey: "p2"},
+	}
+	rows := accountSnapshotFromPlan(accts)
+	if len(rows) != 2 {
+		t.Fatalf("应 2 条, got %d", len(rows))
+	}
+	// admin 应排在前
+	if rows[0].Name != "admin" {
+		t.Fatalf("admin 应排首位, got %s", rows[0].Name)
+	}
+	for _, r := range rows {
+		if r.Address == "" || r.PrivateKey == "" || r.PublicKey == "" {
+			t.Fatalf("条目须含地址/私钥/公钥: %+v", r)
+		}
+	}
+}
+
+var _ = os.Stat
+var _ = filepath.Join

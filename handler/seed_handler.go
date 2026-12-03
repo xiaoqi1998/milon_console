@@ -666,6 +666,13 @@ func (h *SeedJobHandler) launchJob(mc *milon.Client, ap seedActionPlan, plan See
 		}
 		err := r.runActions(ap)
 		job.finish(r.rep != nil, r.report, r.assets, err)
+		// 账号本快照:把本次全部派生账户(含私钥)写进该数据集,
+		// 前端按数据集下拉联动读取。失败不影响任务结果。
+		if serr := h.seedSaveAccountSnapshotFor(plan, ap.DatasetID); serr != nil {
+			job.addLog("⚠ 账号本快照写入失败: %v", serr)
+		} else {
+			job.addLog("✓ 账号本快照已写入(data/account_book/%s.json)", ap.DatasetID)
+		}
 		h.jobsMu.Lock()
 		if h.runningID == jobID {
 			h.runningID = ""

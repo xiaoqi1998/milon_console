@@ -3544,3 +3544,31 @@ ZCode / Claude 通用片段：
 **判定「已造数」**：先看本地 `seed_state.json` 是否有非空记录；没有则抽查默认短语派生的 admin 地址余额是否 > 0。
 
 ---
+
+#### 80. 账号本按数据集快照
+
+播种任务完成后，本次派生的**全部账户**（admin / issuer / users / multisig / 代币资源账户 / SFT 资源账户）会自动写入该数据集的账号本快照，含**地址、私钥、公钥**——切数据集即切账号本，旧链账号仍可查。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| GET | `/api/tool/seed/account-snapshot?datasetId=xxx` | 取该数据集快照（含私钥）；不带参数时列出可用快照 |
+
+存储：`data/account_book/<datasetId>.json`（已 gitignore）。同数据集重跑覆盖，不追加。删除数据集时快照一并清理。
+
+**响应**
+
+```json
+{
+  "datasetId": "cd4910f9ff04100a",
+  "count": 5,
+  "accounts": [
+    {"name": "admin", "address": "46TJCbc5...", "privateKey": "...", "publicKey": "...", "keyType": "fndsa512", "note": "owner/admin"},
+    {"name": "test01", "address": "4Ae6cMM4...", "privateKey": "...", "publicKey": "...", "keyType": "fndsa512", "note": "普通测试账号"}
+  ],
+  "note": "含真实私钥,仅本地开发环境使用"
+}
+```
+
+私钥是 seedPhrase 确定性派生的结果，写盘供控制台复制使用——与账号本（`data/custom_accounts.json`）同一性质。前端账号本区域会跟随「总览」的数据集下拉自动切换。
+
+---

@@ -43,8 +43,9 @@ func (h *SeedJobHandler) SeedDeleteDataset(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
-	// 同步删登记项
+	// 同步删登记项与账号本快照
 	_ = removeSeedDatasetRegistered(seedDatasetRegistryPath, id)
+	_ = removeAccountSnapshot(seedAccountBookDir, id)
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"datasetId": id, "removedStages": removed,
 		"note": "仅删除本地记录，链上数据保持不变",

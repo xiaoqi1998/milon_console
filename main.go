@@ -181,6 +181,7 @@ func main() {
 		api.DELETE("/tool/seed/dataset/:id", seedJobHandler.SeedDeleteDataset)
 		api.DELETE("/tool/seed/dataset/:id/stage/:stage", seedJobHandler.SeedResetStage)
 		api.GET("/tool/seed/coverage", seedJobHandler.SeedCoverage)
+		api.GET("/tool/seed/account-snapshot", seedJobHandler.SeedAccountSnapshot)
 		api.GET("/tool/seed/chain-status", seedJobHandler.SeedChainStatus)
 		api.GET("/tool/seed/chain-watch", seedJobHandler.SeedChainWatchStatus)
 		api.POST("/tool/seed/chain-reset", seedJobHandler.SeedChainReset)
