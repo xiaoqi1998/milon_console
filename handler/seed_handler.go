@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -41,6 +42,8 @@ type SeedJobHandler struct {
 
 // NewSeedJobHandler 创建绑定 NetworkManager 的播种任务处理器。
 func NewSeedJobHandler(nm *client.NetworkManager) *SeedJobHandler {
+	// 启动时清理超过保留期的执行记录(7 天);运行中的不删
+	pruneSeedJobs(seedJobRetention)
 	return &SeedJobHandler{
 		nm:        nm,
 		statePath: seedStatePath,
@@ -324,6 +327,10 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		err := r.runActions(ap)
 		// 报告与资产清单回显(即使失败也已落盘,状态里同步带出便于前端直读)
 		job.finish(r.rep != nil, r.report, r.assets, err)
+		// 落盘快照:进程重启后 /status 与 /runs 仍可查
+		if snap, ok := h.snapshotOf(jobID); ok {
+			_ = saveSeedJobSnapshot(snap)
+		}
 		h.jobsMu.Lock()
 		if h.runningID == jobID {
 			h.runningID = ""
@@ -386,21 +393,25 @@ func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
 	}
 	h.jobsMu.Unlock()
 
+	// 内存无记录(服务重启):回落磁盘最新的落盘快照
+	if id == "" {
+		if list := listSeedJobSnapshots(1); len(list) > 0 {
+			s := list[0]
+			c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+				"jobId": s.ID, "status": s.Status, "datasetId": s.DatasetID,
+				"startedAt": s.StartedAt, "finishedAt": s.FinishedAt,
+			}, "ok"))
+			return
+		}
+	}
+
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"jobId": id, "status": status, "startedAt": startedAt, "finishedAt": finishedAt,
 	}, "ok"))
 }
 
-// SeedStatus 返回任务进度快照。
-func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
-	id := c.Param("id")
-	h.jobsMu.Lock()
-	job, ok := h.jobs[id]
-	h.jobsMu.Unlock()
-	if !ok {
-		c.JSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "job not found: "+id, nil))
-		return
-	}
+// buildSnapshot 由 job 构建快照(内存态)。SeedStatus 与落盘共用。
+func (h *SeedJobHandler) buildSnapshot(job *seedJob) seedJobSnapshot {
 	logs := job.logTail() // 先取日志再进临界区:mutex 非重入,嵌套取锁会死锁
 	job.mu.Lock()
 	snap := seedJobSnapshot{
@@ -426,20 +437,22 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 		as := *job.assets
 		snap.Assets = &as
 	}
-	configHash := job.ConfigHash
+	// 2026-12-03:命名空间前缀改为 datasetId(不再用 configHash)
+	datasetID := job.DatasetID
+	plan := job.plan
 	job.mu.Unlock()
 	snap.Stages = map[string][]string{}
 	st := LoadSeedState(h.statePath)
 	for module, stages := range st.Data() {
-		// v2 模块键为 "<configHash>:<module>":只回显本任务命名空间,显示时剥掉前缀;
-		// 无前缀键属 v1 遗留数据,归 configHash 为空的旧任务所有。
+		// 模块键为 "<datasetId>:<module>":只回显本任务命名空间,显示时剥掉前缀;
+		// 无前缀键属 v1 遗留数据,归 datasetId 为空的旧任务所有。
 		display := module
 		if i := strings.Index(module, ":"); i >= 0 {
-			if module[:i] != configHash {
+			if module[:i] != datasetID {
 				continue
 			}
 			display = module[i+1:]
-		} else if configHash != "" {
+		} else if datasetID != "" {
 			continue
 		}
 		names := make([]string, 0, len(stages))
@@ -448,8 +461,7 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 		}
 		snap.Stages[display] = names
 	}
-	if snap.Status == "completed" && job.plan != nil {
-		plan := job.plan
+	if snap.Status == "completed" && plan != nil {
 		// 地址表仅展示,私钥永不返回
 		if accts, err := SeedBuildAccounts(*plan); err == nil {
 			snap.Accounts = map[string]string{}
@@ -465,7 +477,53 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 			}
 		}
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
+	return snap
+}
+
+// snapshotOf 构建任务快照(内存未命中时返回 false)。
+func (h *SeedJobHandler) snapshotOf(id string) (seedJobSnapshot, bool) {
+	h.jobsMu.Lock()
+	job, ok := h.jobs[id]
+	h.jobsMu.Unlock()
+	if !ok {
+		return seedJobSnapshot{}, false
+	}
+	return h.buildSnapshot(job), true
+}
+
+// SeedStatus 返回任务进度快照。内存未命中回落磁盘(进程重启后仍可查)。
+func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
+	id := c.Param("id")
+	if snap, ok := h.snapshotOf(id); ok {
+		c.JSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
+		return
+	}
+	if snap, ok := loadSeedJobSnapshot(id); ok {
+		c.JSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
+		return
+	}
+	c.JSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "job not found: "+id, nil))
+}
+
+// SeedRuns 执行记录列表(GET /api/tool/seed/runs?limit=20)。
+// 数据来自落盘快照,进程重启后仍可查;保留 7 天(启动时清理)。
+func (h *SeedJobHandler) SeedRuns(c *gin.Context) {
+	limit := 20
+	if v := c.Query("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 200 {
+			limit = n
+		}
+	}
+	list := listSeedJobSnapshots(limit)
+	out := make([]gin.H, 0, len(list))
+	for _, s := range list {
+		out = append(out, gin.H{
+			"jobId": s.ID, "status": s.Status, "datasetId": s.DatasetID,
+			"startedAt": s.StartedAt, "finishedAt": s.FinishedAt,
+			"preset": s.Preset, "error": s.Error,
+		})
+	}
+	c.JSON(http.StatusOK, types.SuccessResponse(out, "ok"))
 }
 
 // SeedTemplatesList 列出内置动作预设。

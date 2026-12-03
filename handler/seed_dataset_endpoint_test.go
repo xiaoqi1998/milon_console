@@ -69,7 +69,7 @@ func TestSeedDataset_Namespaces(t *testing.T) {
 	byHash := map[string]map[string]any{}
 	for _, d := range ds {
 		m, _ := d.(map[string]any)
-		hash, _ := m["configHash"].(string)
+		hash, _ := m["datasetId"].(string)
 		byHash[hash] = m
 	}
 	// v2 命名空间:模块/阶段/产物原样透出
@@ -114,7 +114,7 @@ func TestSeedDataset_Sorted(t *testing.T) {
 	var order []string
 	for _, d := range ds {
 		m, _ := d.(map[string]any)
-		hash, _ := m["configHash"].(string)
+		hash, _ := m["datasetId"].(string)
 		order = append(order, hash)
 	}
 	if len(order) != 3 || order[0] != "aaaa" || order[1] != "mmmm" || order[2] != "zzzz" {

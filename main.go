@@ -174,6 +174,10 @@ func main() {
 		api.POST("/tool/seed", seedJobHandler.Seed)
 		api.GET("/tool/seed/status/:id", seedJobHandler.SeedStatus)
 		api.GET("/tool/seed/latest", seedJobHandler.SeedLatest)
+		api.GET("/tool/seed/runs", seedJobHandler.SeedRuns)
+		api.DELETE("/tool/seed/dataset/:id", seedJobHandler.SeedDeleteDataset)
+		api.DELETE("/tool/seed/dataset/:id/stage/:stage", seedJobHandler.SeedResetStage)
+		api.GET("/tool/seed/coverage", seedJobHandler.SeedCoverage)
 
 		// VC flow (faucet + DID + credentials issuance + disclosure, end-to-end)
 		api.POST("/tool/vc-flow", vcFlowHandler.VcFlow)

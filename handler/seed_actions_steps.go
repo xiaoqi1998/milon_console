@@ -182,6 +182,10 @@ func actFaucet(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: err}
 	}
 	if step.Skipped {
+		// skipCooldown=false 时「被链端拒绝但余额足够」升级为失败(用户要求严格)
+		if !x.params.Bool("skipCooldown", true) && containsFaucetRejected(step.Detail) {
+			return seedStepOutcome{Err: fmt.Errorf("领水被拒且未允许跳过冷却: %s", step.Detail)}
+		}
 		return x.skip(step.Detail)
 	}
 	return x.txOk(step.TxHash, fmt.Sprintf("领水 → %s", step.BalanceAfter),

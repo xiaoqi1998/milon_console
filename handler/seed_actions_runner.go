@@ -487,3 +487,26 @@ func seedOr(s, def string) string {
 	}
 	return s
 }
+
+// containsFaucetRejected 判断领水结果是否属于「被链端拒绝但余额足够」。
+func containsFaucetRejected(detail string) bool {
+	return strings.Contains(detail, "faucet rejected")
+}
+
+// seedClassifyWithTolerable 动作级容忍码优先:命中 spec.Tolerable 直接判幂等;
+// 否则回落全局分级(seed_fault.go 的 seedClassifyErr)。
+// 修的是「Tolerable 声明了却从不读取」——此前 20+ 处声明全是装饰品。
+func seedClassifyWithTolerable(spec SeedActionSpec, err error) seedErrClass {
+	if err == nil {
+		return seedErrBusiness
+	}
+	if len(spec.Tolerable) > 0 {
+		msg := err.Error()
+		for _, code := range spec.Tolerable {
+			if seedHasCode(msg, code) {
+				return seedErrIdempotent
+			}
+		}
+	}
+	return seedClassifyErr(err.Error())
+}

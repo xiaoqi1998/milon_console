@@ -32,7 +32,6 @@ var seedParamConsumers = map[string]string{
 	"ms.create.count":       "plan:spec.Multisig.Count",
 	"ms.create.signers":     "plan:spec.Multisig.Signers",
 	"ms.create.threshold":   "plan:spec.Multisig.Threshold",
-	"ms.create.weights":     "run:actMsCreate",
 	"ms.create.weightsCustom": "run:actMsCreate",
 
 	// ---------- tokens ----------
@@ -74,7 +73,6 @@ var seedParamConsumers = map[string]string{
 	"vest.create.periodSeconds":     "plan:spec.Vesting.PeriodSeconds",
 	"vest.create.periods":           "plan:spec.Vesting.Periods",
 	"vest.create.startDelaySeconds": "plan:spec.Vesting.StartDelaySeconds",
-	"vest.claim.who":                "run:actVestClaim",
 	"vest.claim.tolerateNoClaimable": "run:actVestClaim",
 
 	// ---------- vc ----------
@@ -89,7 +87,6 @@ var seedParamConsumers = map[string]string{
 	"cmp.credential_id.issuer": "run:actCmpCredentialId",
 	"cmp.credential_id.schema": "run:actCmpCredentialId",
 	"cmp.create_token.count":   "plan:spec.Tokens.ComplianceCount",
-	"cmp.create_token.decimals": "run:actCmpCreateToken",
 	"cmp.set_mode.mode":         "run:actCmpSetMode",
 	"cmp.add_requirement.credentialIds": "run:actCmpAddRequirement",
 	"cmp.mint_to_minter.amountHuman":    "run:actCmpMintToMinter",

@@ -181,8 +181,7 @@ func seedActionCatalog() []SeedActionSpec {
 			pInt("count", "多签组数", 1).plan().bounds(0, 20).desc("0 = 不建多签组"),
 			pInt("signers", "签名者数", 5).plan().bounds(2, 20),
 			pInt("threshold", "门槛", 3).plan().bounds(1, 20),
-			pEnum("weights", "权重", "equal", "equal", "custom"),
-			pIntList("weightsCustom", "自定义权重").desc("weights=custom 时按序取用,长度须等于签名者数"),
+			pIntList("weightsCustom", "自定义权重").desc("留空 = 等权;填了按序取用,长度须等于签名者数"),
 		).perTarget().tolerable(1059, 1064),
 
 		// ---------- tokens ----------
@@ -265,7 +264,6 @@ func seedActionCatalog() []SeedActionSpec {
 		).perTarget().tolerable(539),
 
 		act(52, "vest.claim", "vesting", "领取释放", []string{"vest.create"}, []string{seedTargetVestings},
-			pEnum("who", "领取人", "all", "all", "first"),
 			pBool("tolerateNoClaimable", "无可领时跳过", true).desc("541 = cliff 未到,不落幂等键,重跑再试"),
 		).perTarget().tolerable(541),
 
@@ -296,7 +294,6 @@ func seedActionCatalog() []SeedActionSpec {
 		act(71, "cmp.create_token", "compliance", "创建合规代币", []string{"cmp.credential_id"},
 			[]string{seedTargetCompliance},
 			pInt("count", "合规代币数", 1).plan().bounds(0, 20).desc("0 = 不建合规代币"),
-			pUint("decimals", "精度", 6).bounds(0, 9),
 		).perTarget().tolerable(516),
 
 		act(72, "cmp.set_mode", "compliance", "设置合规模式", []string{"cmp.create_token"},

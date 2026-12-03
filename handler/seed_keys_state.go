@@ -270,6 +270,18 @@ func (s *SeedState) Data() map[string]map[string]any {
 	return s.data
 }
 
+// DeleteKey 删除整个模块键(如 "abc123:actions")。数据集删除用。
+func (s *SeedState) DeleteKey(key string) {
+	delete(s.data, key)
+}
+
+// DeleteStageIn 删除指定模块键下的单个阶段(moduleKey 为完整键,如 "abc123:actions")。
+func (s *SeedState) DeleteStageIn(moduleKey, stage string) {
+	if m := s.data[moduleKey]; m != nil {
+		delete(m, stage)
+	}
+}
+
 // Save 原子落盘(tmp + rename),不留半截文件。
 func (s *SeedState) Save() error {
 	raw, err := json.MarshalIndent(s.data, "", " ")

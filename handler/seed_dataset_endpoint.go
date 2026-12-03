@@ -17,8 +17,11 @@ import (
 // 只读不改状态;产物原样透出,展示层自行取用。
 
 type seedDatasetEntry struct {
-	ConfigHash string                    `json:"configHash"` // v2 为 16 hex;v1 遗留(无前缀键)为 ""
-	Modules    map[string]map[string]any `json:"modules"`    // 模块 → 阶段 → 产物
+	DatasetID  string                    `json:"datasetId"`            // 16 hex;v1 遗留(无前缀键)为 ""
+	SeedPhrase string                    `json:"seedPhrase,omitempty"` // 从登记表取;未登记则空
+	Legacy     bool                      `json:"legacy"`               // 登记表里查不到 = 旧数据
+	Entities   seedDatasetEntities       `json:"entities"`             // 结构化实体视图
+	Modules    map[string]map[string]any `json:"modules"`              // 模块 → 阶段 → 产物(原始)
 	StageCount int                       `json:"stageCount"`
 }
 
@@ -27,7 +30,7 @@ func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
 	entries := map[string]*seedDatasetEntry{}
 	get := func(hash string) *seedDatasetEntry {
 		if entries[hash] == nil {
-			entries[hash] = &seedDatasetEntry{ConfigHash: hash, Modules: map[string]map[string]any{}}
+			entries[hash] = &seedDatasetEntry{DatasetID: hash, Modules: map[string]map[string]any{}}
 		}
 		return entries[hash]
 	}
@@ -41,6 +44,21 @@ func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
 		e.Modules[module] = stages
 		e.StageCount += len(stages)
 	}
+	// 补齐登记表信息 + 结构化实体视图
+	reg := loadSeedDatasetRegistry(seedDatasetRegistryPath)
+	for hash, e := range entries {
+		if meta, ok := reg[hash]; ok {
+			e.SeedPhrase = meta.SeedPhrase
+		} else if hash != "" {
+			e.Legacy = true // 登记表里没有 = 旧数据(命名空间口径变更前产生)
+		}
+		if stages, ok := e.Modules[seedActionsModule]; ok {
+			e.Entities = deriveSeedEntities(stages)
+		} else {
+			e.Entities = deriveSeedEntities(map[string]any{})
+		}
+	}
+
 	hashes := make([]string, 0, len(entries))
 	for hash := range entries {
 		hashes = append(hashes, hash)
