@@ -97,10 +97,10 @@ var seedParamConsumers = map[string]string{
 	"cmp.reject_uncertified.expectCodes":    "run:actCmpRejectUncertified",
 
 	// ---------- txs ----------
-	"tx.mil_transfer.amountMIL":  "run:actTxMilTransfer",
+	"tx.mil_transfer.ratioPercent":  "run:actTxMilTransfer",
 	"tx.batch_transfer.from":      "run:actTxBatchTransfer",
 	"tx.batch_transfer.toCount":   "run:actTxBatchTransfer",
-	"tx.batch_transfer.amountMIL": "run:actTxBatchTransfer",
+	"tx.batch_transfer.ratioPercent": "run:actTxBatchTransfer",
 	"tx.expect_fail.by":         "run:actTxExpectFail",
 	"tx.expect_fail.amountMIL":  "run:actTxExpectFail",
 	"tx.expect_fail.expectCode": "run:actTxExpectFail",

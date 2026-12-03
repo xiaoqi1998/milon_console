@@ -1448,16 +1448,16 @@ func actTxMilTransfer(x *seedActCtx) seedStepOutcome {
 	if src == nil || dst == nil {
 		return x.failf("转账双方不在计划中")
 	}
-	amount := x.params.Uint("amountMIL", 0)
-	if amount == 0 {
-		amount = tr.Amount
-	} else {
-		amount *= seedMil
-	}
 	bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
 		provider.Args{"token": api.MILToken.ToBase58(), "account": src.Address})
-	if err == nil && bal < amount {
-		return x.skip(fmt.Sprintf("余额 %d < %d,跳过", bal, amount))
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("查余额 %s: %w", tr.From, err)}
+	}
+	// 按余额比例转(默认 98%),留 2% 作 gas——devNet 水龙头单次 1 MIL 且有冷却,
+	// 转固定 1 MIL 会因前置动作消耗 gas 而恒失败。
+	amount := seedRatioAmount(bal, int(x.params.Int("ratioPercent", seedDefaultTransferRatio)))
+	if amount == 0 {
+		return x.skip(fmt.Sprintf("余额 %d 不足比例转账,跳过", bal))
 	}
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
 		"from": src.Address, "token": api.MILToken.ToBase58(),
@@ -1495,19 +1495,17 @@ func actTxBatchTransfer(x *seedActCtx) seedStepOutcome {
 	if len(tos) == 0 {
 		return x.skip("无收款人")
 	}
-	amounts := r.plan.Txs.BatchAmounts
-	per := x.params.Uint("amountMIL", 0)
-	if per > 0 {
-		amounts = make([]uint64, len(tos))
-		for i := range amounts {
-			amounts[i] = per * seedMil
-		}
+	// 按出资方余额比例均分(默认 98%),留 2% 作 gas。
+	// 原实现固定每笔 1 MIL,余额不足时整批失败(日志:644694 < 5000000)。
+	bal, berr := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+		provider.Args{"token": api.MILToken.ToBase58(), "account": src.Address})
+	if berr != nil {
+		return seedStepOutcome{Err: fmt.Errorf("查余额 %s: %w", from, berr)}
 	}
-	if len(amounts) != len(tos) {
-		amounts = make([]uint64, len(tos))
-		for i := range amounts {
-			amounts[i] = seedMil
-		}
+	amounts := seedRatioBatchAmounts(bal,
+		int(x.params.Int("ratioPercent", seedDefaultTransferRatio)), len(tos))
+	if sumU64(amounts) == 0 {
+		return x.skip(fmt.Sprintf("余额 %d 不足批量转账,跳过", bal))
 	}
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "TransferBatch", provider.Args{
 		"from": src.Address, "token": api.MILToken.ToBase58(),
@@ -1602,3 +1600,40 @@ func seedMergePqAccount(orig *SeedPlanAccount, name, curve string) *SeedPlanAcco
 	}
 	return a
 }
+
+// ==================== 转账金额:按余额百分比 ====================
+// devNet 水龙头单次 1 MIL + 4h 冷却,跑完前置动作后余额不足以转固定金额。
+// 改为按余额的 N%(默认 98)转账,留 2% 作 gas。
+
+// seedRatioAmount 余额 × ratio% (向下取整)。ratio<=0 用默认 98,>100 钳到 100。
+func seedRatioAmount(balance uint64, ratio int) uint64 {
+	if ratio <= 0 {
+		ratio = seedDefaultTransferRatio
+	}
+	if ratio > 100 {
+		ratio = 100
+	}
+	return balance * uint64(ratio) / 100
+}
+
+// seedRatioBatchAmounts 把余额的 ratio% 均分给 n 个收款人。
+func seedRatioBatchAmounts(balance uint64, ratio, n int) []uint64 {
+	if n <= 0 {
+		return nil
+	}
+	total := seedRatioAmount(balance, ratio)
+	out := make([]uint64, n)
+	per := total / uint64(n)
+	if per == 0 {
+		return out
+	}
+	for i := range out {
+		out[i] = per
+	}
+	// 余数给第一个,避免总额浪费
+	out[0] += total - per*uint64(n)
+	return out
+}
+
+// seedDefaultTransferRatio 默认转账比例(%):留 2% 作 gas。
+const seedDefaultTransferRatio = 98

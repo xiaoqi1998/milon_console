@@ -329,13 +329,15 @@ func seedActionCatalog() []SeedActionSpec {
 
 		// ---------- txs ----------
 		act(80, "tx.mil_transfer", "txs", "MIL 互转", []string{"acct.faucet"}, []string{seedTargetTxs},
-			pUint("amountMIL", "默认金额", 1).unit("MIL").desc("pairs 未带金额时使用"),
+			pInt("ratioPercent", "转账比例", 98).bounds(1, 100).unit("%").
+				desc("按出资方余额的百分比转,留余量作 gas(devNet 水龙头额度有限,固定金额会恒失败)"),
 		).perTarget().tolerable(513),
 
 		act(81, "tx.batch_transfer", "txs", "MIL 批量转账", []string{"acct.faucet"}, []string{seedTargetTxs},
 			pStr("from", "出资方", "admin"),
 			pInt("toCount", "收款人数", 0).bounds(0, 200).desc("0 = 用计划里的 batchTo"),
-			pUint("amountMIL", "每人金额", 1).unit("MIL"),
+			pInt("ratioPercent", "转账比例", 98).bounds(1, 100).unit("%").
+				desc("按出资方余额的百分比均分给各收款人,留余量作 gas"),
 		).tolerable(513),
 
 		act(82, "tx.expect_fail", "txs", "预期失败实测", []string{"acct.faucet"}, []string{seedTargetTxs},
