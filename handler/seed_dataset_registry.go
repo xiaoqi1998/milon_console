@@ -32,7 +32,7 @@ func loadSeedDatasetRegistry(path string) map[string]seedDatasetMeta {
 }
 
 func saveSeedDatasetRegistry(path string, reg map[string]seedDatasetMeta) error {
-	raw, err := json.MarshalIndent(reg, "", " ")
+	raw, err := seedMarshalIndent(reg)
 	if err != nil {
 		return err
 	}

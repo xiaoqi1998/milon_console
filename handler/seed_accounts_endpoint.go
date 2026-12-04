@@ -29,34 +29,34 @@ func (h *SeedJobHandler) SeedAccounts(c *gin.Context) {
 	var req seedStartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logParamError(c, "SeedAccounts", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
 	if err := seedLegacyFieldError(req); err != nil {
 		logParamError(c, "SeedAccounts", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	list, err := seedResolveActionList(req)
 	if err != nil {
 		logParamError(c, "SeedAccounts", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	ap, errs := seedResolveActions(list, seedBuildRunOptions(req), seedResolveSeedPhrase(seedStartRequest{Preset: req.Preset, Actions: req.Actions, SeedPhrase: req.SeedPhrase}))
 	if len(errs) > 0 {
 		logParamError(c, "SeedAccounts", fmt.Errorf("%v", errs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
 	plan, err := BuildSeedPlanFromActions(seedResolveSeedPhrase(req), ap.Actions)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	accts, err := SeedBuildAccounts(plan)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
 	rows := make([]seedAccountRow, 0, len(accts))
@@ -87,7 +87,7 @@ func (h *SeedJobHandler) SeedAccounts(c *gin.Context) {
 	for _, s := range plan.Sfts {
 		add(s.Key)
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"seedPhrase": plan.SeedPhrase,
 		"configHash": plan.ConfigHash,
 		"accounts":   rows,

@@ -17,11 +17,11 @@ import (
 func (h *SeedJobHandler) SeedDeleteDataset(c *gin.Context) {
 	id := c.Param("id")
 	if id == "" {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "datasetId 不能为空", nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "datasetId 不能为空", nil))
 		return
 	}
 	if h.isRunningDataset(id) {
-		c.JSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+		c.PureJSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 			"该数据集有任务正在运行,请等待结束后再删除", nil))
 		return
 	}
@@ -35,18 +35,18 @@ func (h *SeedJobHandler) SeedDeleteDataset(c *gin.Context) {
 		}
 	}
 	if removed == 0 {
-		c.JSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 			"数据集不存在或没有本地记录: "+id, nil))
 		return
 	}
 	if err := st.Save(); err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
 	// 同步删登记项与账号本快照
 	_ = removeSeedDatasetRegistered(seedDatasetRegistryPath, id)
 	_ = removeAccountSnapshot(seedAccountBookDir, id)
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"datasetId": id, "removedStages": removed,
 		"note": "仅删除本地记录，链上数据保持不变",
 	}, "ok"))
@@ -57,26 +57,26 @@ func (h *SeedJobHandler) SeedResetStage(c *gin.Context) {
 	id := c.Param("id")
 	stage := c.Param("stage")
 	if id == "" || stage == "" {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "datasetId/stage 不能为空", nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "datasetId/stage 不能为空", nil))
 		return
 	}
 	st := LoadSeedState(h.statePath)
 	key := id + ":" + seedActionsModule
 	stages, ok := st.Data()[key]
 	if !ok {
-		c.JSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "数据集不存在: "+id, nil))
+		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "数据集不存在: "+id, nil))
 		return
 	}
 	if _, ok := stages[stage]; !ok {
-		c.JSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "阶段不存在: "+stage, nil))
+		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "阶段不存在: "+stage, nil))
 		return
 	}
 	st.DeleteStageIn(key, stage)
 	if err := st.Save(); err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"datasetId": id, "stage": stage,
 		"note": "仅删除本地记录，链上数据保持不变",
 	}, "ok"))

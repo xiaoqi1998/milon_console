@@ -45,7 +45,7 @@ func loadChainSeenAll(path string) map[string]chainSeenRecord {
 }
 
 func saveChainSeenAll(path string, all map[string]chainSeenRecord) error {
-	raw, err := json.MarshalIndent(all, "", " ")
+	raw, err := seedMarshalIndent(all)
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,7 @@ func saveSeedAutoConfig(path string, cfg seedAutoConfig) error {
 	if cfg.Preset == "" {
 		cfg.Preset = "standard"
 	}
-	raw, err := json.MarshalIndent(cfg, "", " ")
+	raw, err := seedMarshalIndent(cfg)
 	if err != nil {
 		return err
 	}

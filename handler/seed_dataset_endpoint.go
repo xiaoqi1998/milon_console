@@ -78,7 +78,7 @@ func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
 	if fi, err := os.Stat(h.statePath); err == nil {
 		updatedAt = fi.ModTime().UnixMilli()
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"datasets":  out,
 		"updatedAt": updatedAt,
 	}, "ok"))

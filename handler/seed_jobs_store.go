@@ -25,7 +25,7 @@ func saveSeedJobSnapshotTo(dir string, snap seedJobSnapshot) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	raw, err := json.MarshalIndent(snap, "", " ")
+	raw, err := seedMarshalIndent(snap)
 	if err != nil {
 		return err
 	}

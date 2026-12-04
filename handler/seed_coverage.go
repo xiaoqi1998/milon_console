@@ -153,7 +153,7 @@ func seedCoverageReport(idlApps []idlAppMeta) seedCoverageResult {
 func (h *SeedJobHandler) SeedCoverage(c *gin.Context) {
 	mc := middleware.ClientFrom(c)
 	if mc == nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "no active network client", nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "no active network client", nil))
 		return
 	}
 	allPd := mc.GetAllPd()
@@ -161,5 +161,5 @@ func (h *SeedJobHandler) SeedCoverage(c *gin.Context) {
 	for name, pd := range allPd {
 		apps = append(apps, buildAppMeta(name, pd))
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(seedCoverageReport(apps), "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(seedCoverageReport(apps), "ok"))
 }

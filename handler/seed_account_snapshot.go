@@ -36,7 +36,7 @@ func saveAccountSnapshot(dir, datasetID string, rows []AccountBookEntry) error {
 	if rows == nil {
 		rows = []AccountBookEntry{}
 	}
-	raw, err := json.MarshalIndent(rows, "", " ")
+	raw, err := seedMarshalIndent(rows)
 	if err != nil {
 		return err
 	}
@@ -173,14 +173,14 @@ func (h *SeedJobHandler) seedSaveAccountSnapshotFor(plan SeedPlan, datasetID str
 func (h *SeedJobHandler) SeedAccountSnapshot(c *gin.Context) {
 	id := strings.TrimSpace(c.Query("datasetId"))
 	if id == "" {
-		c.JSON(200, types.SuccessResponse(gin.H{
+		c.PureJSON(200, types.SuccessResponse(gin.H{
 			"datasets": listAccountSnapshotIDs(seedAccountBookDir),
 			"note":     "带 ?datasetId= 取具体快照",
 		}, "ok"))
 		return
 	}
 	rows := loadAccountSnapshot(seedAccountBookDir, id)
-	c.JSON(200, types.SuccessResponse(gin.H{
+	c.PureJSON(200, types.SuccessResponse(gin.H{
 		"datasetId": id,
 		"accounts":  rows,
 		"count":     len(rows),

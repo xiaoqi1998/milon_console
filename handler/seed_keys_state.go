@@ -284,7 +284,7 @@ func (s *SeedState) DeleteStageIn(moduleKey, stage string) {
 
 // Save 原子落盘(tmp + rename),不留半截文件。
 func (s *SeedState) Save() error {
-	raw, err := json.MarshalIndent(s.data, "", " ")
+	raw, err := seedMarshalIndent(s.data)
 	if err != nil {
 		return err
 	}

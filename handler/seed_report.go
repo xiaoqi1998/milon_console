@@ -2,7 +2,6 @@
 package handler
 
 import (
-	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -517,7 +516,7 @@ func seedWriteJSON(path string, v any) error {
 			return err
 		}
 	}
-	raw, err := json.MarshalIndent(v, "", " ")
+	raw, err := seedMarshalIndent(v)
 	if err != nil {
 		return err
 	}

@@ -231,19 +231,19 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	var req seedStartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logParamError(c, "Seed", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
 	// 已移除字段显式报错(不静默忽略)
 	if err := seedLegacyFieldError(req); err != nil {
 		logParamError(c, "Seed", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	list, err := seedResolveActionList(req)
 	if err != nil {
 		logParamError(c, "Seed", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	// 动作清单归一(自动补前置 + 参数校验 + 排序)
@@ -252,32 +252,32 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 	ap, errs := seedResolveActions(list, opts, seedPhrase)
 	if len(errs) > 0 {
 		logParamError(c, "Seed", fmt.Errorf("%v", errs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
 	plan, err := BuildSeedPlanFromActions(seedPhrase, ap.Actions)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 
 	mc := middleware.ClientFrom(c)
 	if mc == nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "no current network", nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "no current network", nil))
 		return
 	}
 
 	jobID, modules, err := h.launchJob(mc, ap, plan, req)
 	if err != nil {
 		if _, isConflict := err.(*seedJobConflict); isConflict {
-			c.JSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+			c.PureJSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 			return
 		}
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
 
-	c.JSON(http.StatusAccepted, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusAccepted, types.SuccessResponse(gin.H{
 		"jobId": jobID, "status": "running", "preset": req.Preset,
 		"modules": modules,
 		"actions": seedActionsSummary(ap.Actions), "configHash": ap.ConfigHash,
@@ -336,7 +336,7 @@ func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
 	if id == "" {
 		if list := listSeedJobSnapshots(1); len(list) > 0 {
 			s := list[0]
-			c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+			c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 				"jobId": s.ID, "status": s.Status, "datasetId": s.DatasetID,
 				"startedAt": s.StartedAt, "finishedAt": s.FinishedAt,
 			}, "ok"))
@@ -344,7 +344,7 @@ func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
 		}
 	}
 
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"jobId": id, "status": status, "startedAt": startedAt, "finishedAt": finishedAt,
 	}, "ok"))
 }
@@ -434,14 +434,14 @@ func (h *SeedJobHandler) snapshotOf(id string) (seedJobSnapshot, bool) {
 func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 	id := c.Param("id")
 	if snap, ok := h.snapshotOf(id); ok {
-		c.JSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
+		c.PureJSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
 		return
 	}
 	if snap, ok := loadSeedJobSnapshot(id); ok {
-		c.JSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
+		c.PureJSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
 		return
 	}
-	c.JSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "job not found: "+id, nil))
+	c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "job not found: "+id, nil))
 }
 
 // SeedRuns 执行记录列表(GET /api/tool/seed/runs?limit=20)。
@@ -462,12 +462,12 @@ func (h *SeedJobHandler) SeedRuns(c *gin.Context) {
 			"preset": s.Preset, "error": s.Error,
 		})
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(out, "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(out, "ok"))
 }
 
 // SeedTemplatesList 列出内置动作预设。
 func (h *SeedJobHandler) SeedTemplatesList(c *gin.Context) {
-	c.JSON(http.StatusOK, types.SuccessResponse(seedActionPresets(), "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(seedActionPresets(), "ok"))
 }
 
 // SeedPlanV2 计划预览(不上链)。body: {preset} | {actions} | 两者混合。
@@ -475,34 +475,34 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 	var req seedStartRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logParamError(c, "SeedPlanV2", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
 	if err := seedLegacyFieldError(req); err != nil {
 		logParamError(c, "SeedPlanV2", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	list, err := seedResolveActionList(req)
 	if err != nil {
 		logParamError(c, "SeedPlanV2", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	// 动作清单归一(与 /tool/seed 同一套口径),预览同时下发生效动作,前端据此回显勾选态
 	ap, actErrs := seedResolveActions(list, seedBuildRunOptions(req), seedResolveSeedPhrase(req))
 	if len(actErrs) > 0 {
 		logParamError(c, "SeedPlanV2", fmt.Errorf("%v", actErrs))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 			"动作清单校验失败", actErrs))
 		return
 	}
 	plan, err := BuildSeedPlanFromActions(seedResolveSeedPhrase(req), ap.Actions)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"plan": plan, "summary": SeedPlanSummary(plan),
 		"configHash": ap.ConfigHash,
 		"actions": seedActionsSummary(ap.Actions),
@@ -515,7 +515,7 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 // 以后新增动作 = 后端目录注册一条,页面自动长出该项。
 func (h *SeedJobHandler) SeedActionsList(c *gin.Context) {
 	standard, _ := SeedActionsForPreset("standard")
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"actions": SeedActionCatalog(),
 		// 旧 config(standard 模板)转译出的默认清单:前端「一键恢复默认」用
 		"defaults":    standard,
@@ -534,7 +534,7 @@ func (h *SeedJobHandler) SeedActionsList(c *gin.Context) {
 func (h *SeedJobHandler) SeedPlanPreview(c *gin.Context) {
 	scale := c.DefaultQuery("scale", "full")
 	if scale != "full" && scale != "small" {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "scale must be full or small", nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "scale must be full or small", nil))
 		return
 	}
 	preset := scale
@@ -543,22 +543,22 @@ func (h *SeedJobHandler) SeedPlanPreview(c *gin.Context) {
 	}
 	list, err := SeedActionsForPreset(preset)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	phrase := c.DefaultQuery("seedPhrase", SeedDefaultPhrase)
 	ap, errs := seedResolveActions(list, seedDefaultRunOptions(), phrase)
 	if len(errs) > 0 {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "动作清单校验失败", errs))
 		return
 	}
 	plan, err := BuildSeedPlanFromActions(phrase, ap.Actions)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
 		return
 	}
 	plan.Scale = scale
-	c.JSON(http.StatusOK, types.SuccessResponse(plan, "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(plan, "ok"))
 }
 
 // seedNormalizeModules 校验并补齐模块依赖(compliance → vc)。

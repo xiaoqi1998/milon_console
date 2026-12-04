@@ -59,12 +59,12 @@ func chainHeadInfo(mc *milon.Client) (chainID, height uint64, genesisHash string
 func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 	mc := middleware.ClientFrom(c)
 	if mc == nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "no active network client", nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "no active network client", nil))
 		return
 	}
 	chainID, height, gHash, gTime, err := chainHeadInfo(mc)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "查链头失败: "+err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, "查链头失败: "+err.Error(), nil))
 		return
 	}
 
@@ -89,7 +89,7 @@ func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 	if reset {
 		n, cerr := clearStaleSeedData(h.statePath, seedDatasetRegistryPath, seedJobDir())
 		if cerr != nil {
-			c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR,
+			c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR,
 				"清空旧数据失败: "+cerr.Error(), nil))
 			return
 		}
@@ -108,7 +108,7 @@ func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 
 	// 更新观测记录(重置后 FirstSeenAt 会刷新)
 	if err := recordChainSeen(seedChainSeenPath, chainID, gHash, gTime, seedNowMs()); err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR,
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR,
 			"写链标识记录失败: "+err.Error(), nil))
 		return
 	}
@@ -129,7 +129,7 @@ func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 		status.Suggestion = "本链数据已就绪,无需重建"
 	}
 
-	c.JSON(http.StatusOK, types.SuccessResponse(status, "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(status, "ok"))
 }
 
 // hasSeedDataForChain 判定本链是否已造过数:本地记录优先,无记录时抽查 admin 余额。
@@ -165,7 +165,7 @@ func (h *SeedJobHandler) hasSeedDataForChain(mc *milon.Client, chainID uint64) b
 
 // SeedAutoConfigGet GET /api/tool/seed/auto —— 读自动生成配置。
 func (h *SeedJobHandler) SeedAutoConfigGet(c *gin.Context) {
-	c.JSON(http.StatusOK, types.SuccessResponse(loadSeedAutoConfig(seedAutoConfigPath), "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(loadSeedAutoConfig(seedAutoConfigPath), "ok"))
 }
 
 // SeedAutoConfigSet POST /api/tool/seed/auto —— 改自动生成配置。
@@ -174,37 +174,37 @@ func (h *SeedJobHandler) SeedAutoConfigSet(c *gin.Context) {
 	var req seedAutoConfig
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logParamError(c, "SeedAutoConfigSet", err)
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
+		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid request body: "+err.Error(), nil))
 		return
 	}
 	if req.Preset != "" {
 		if _, err := SeedActionsForPreset(req.Preset); err != nil {
-			c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+			c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 				"未知预设: "+req.Preset+"(可选 minimal/standard/full)", nil))
 			return
 		}
 	}
 	if err := saveSeedAutoConfig(seedAutoConfigPath, req); err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(loadSeedAutoConfig(seedAutoConfigPath), "ok"))
+	c.PureJSON(http.StatusOK, types.SuccessResponse(loadSeedAutoConfig(seedAutoConfigPath), "ok"))
 }
 
 // SeedChainReset POST /api/tool/seed/chain-reset —— 手动清空本地旧数据。
 // 用于「我知道链重置了但想自己重来」的场景;不动 seed_chain_seen.json。
 func (h *SeedJobHandler) SeedChainReset(c *gin.Context) {
 	if h.isAnyRunning() {
-		c.JSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+		c.PureJSON(http.StatusConflict, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 			"有任务正在运行,请等待结束后再清空", nil))
 		return
 	}
 	n, err := clearStaleSeedData(h.statePath, seedDatasetRegistryPath, seedJobDir())
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
+	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"clearedStages": n,
 		"note":          "已清空本地记录(状态/登记表/执行记录),链上数据不受影响",
 	}, "ok"))

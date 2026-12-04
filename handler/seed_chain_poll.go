@@ -166,5 +166,5 @@ func (w *chainWatcher) setError(msg string) {
 
 // SeedChainWatchStatus GET /api/tool/seed/chain-watch —— 轮询器最近一次结果。
 func (h *SeedJobHandler) SeedChainWatchStatus(c *gin.Context) {
-	c.JSON(200, types.SuccessResponse(seedChainWatcher.snapshot(), "ok"))
+	c.PureJSON(200, types.SuccessResponse(seedChainWatcher.snapshot(), "ok"))
 }
