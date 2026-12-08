@@ -105,10 +105,13 @@ func seedOtherHolders(names []string, hold string) []string {
 	return out
 }
 
-// seedScenarioV2 单场景规格:key 决定行为族,tokensPerSlot 决定分发笔数。
-func seedScenarioV2(sftKey, key string, names []string, tokensPerSlot int, postOps bool) SeedScenario {
-	u := func(i int) string { return names[i%len(names)] }
-	hold := u(0)
+// seedScenarioV2 单场景规格:key 决定行为族,tokensPerSlot 决定分发笔数,
+// ordinal 是全局槽序号(rotate 轮流用),holderMode 决定持有人。
+func seedScenarioV2(sftKey, key string, names []string, tokensPerSlot int, postOps bool, ordinal int, holderMode string) SeedScenario {
+	hold := names[0]
+	if holderMode == "rotate" && len(names) > 0 {
+		hold = names[ordinal%len(names)]
+	}
 	slotAttr := func(extra string) string {
 		return seedAttr("scenario="+key, extra)
 	}
@@ -219,7 +222,6 @@ func BuildSeedPlanV2(cfg SeedConfig) (SeedPlan, error) {
 	}
 
 	// 普通代币:跳过前 complianceCount 个序号(合规代币由 compliance 模块创建,规格 §4)
-	freezeApplied := false
 	for i := 0; i < cfg.Tokens.Count; i++ {
 		if i < cfg.Tokens.ComplianceCount {
 			continue
@@ -231,9 +233,9 @@ func BuildSeedPlanV2(cfg SeedConfig) (SeedPlan, error) {
 			IconURL: seedTokenIconURL(symbol), URI: seedTokenURI(symbol),
 			MintAmounts: seedMintMatrix(d, distNames),
 		}
-		if cfg.Tokens.FreezeDemo && !freezeApplied {
-			freezeApplied = true
-			spec.FreezeDemoUser = names[4%len(names)]
+		// 冻结演示覆盖每个普通代币(F4:曾只给第一个代币配冻结人,8 个里 7 个被跳过)
+		if cfg.Tokens.FreezeDemo {
+			spec.FreezeDemoUser = names[(i+4)%len(names)]
 		}
 		p.Tokens = append(p.Tokens, spec)
 	}
@@ -360,24 +362,36 @@ func BuildSeedPlanV2(cfg SeedConfig) (SeedPlan, error) {
 		}
 		for k := 0; k < cfg.SFT.SlotsPerSft; k++ {
 			scKey := cfg.SFT.Scenarios[k%len(cfg.SFT.Scenarios)]
-			sc := seedScenarioV2(key, scKey, names, cfg.SFT.TokensPerSlot, cfg.SFT.PostOps)
+			ordinal := s*cfg.SFT.SlotsPerSft + k
+			sc := seedScenarioV2(key, scKey, names, cfg.SFT.TokensPerSlot,
+				cfg.SFT.PostOps, ordinal, cfg.SFT.HolderMode)
 			sc.Index = k/len(cfg.SFT.Scenarios) + 1
 			spec.Scenarios = append(spec.Scenarios, sc)
 		}
 		p.Sfts = append(p.Sfts, spec)
 	}
 
-	// VC 证书链:kycorg 双 schema 给 admin+全员;生命周期演示(≥3 人时)
+	// VC 证书链:kycorg 双 schema 给 admin+全员(末尾留 N 个无证用户供合规拦截实测);
+	// 生命周期演示取「持证名单」的末尾两人(避开无证用户,冻结/撤销要求 subject 持证)。
 	if cfg.Accounts.VcCert {
-		certifies := append([]string{"admin"}, names...)
+		n := len(names)
+		leave := cfg.Accounts.LeaveUncertified
+		if leave > n-1 {
+			leave = n - 1 // 至少保留 1 个持证用户
+		}
+		if leave < 0 {
+			leave = 0
+		}
+		certNames := names[:n-leave]
+		certifies := append([]string{"admin"}, certNames...)
 		p.VcIssuers = []SeedVcIssuerSpec{
 			{IssuerName: "kycorg", SchemaPrefix: "SeedKyc", SchemaCount: 2, Schema: "SeedKyc1",
 				Certifies: certifies},
 		}
-		if len(names) >= 3 {
+		if n >= 3 && len(certNames) >= 2 {
 			p.VcLifecycle = []SeedLifecycleOp{
-				{IssuerName: "kycorg", Kind: "freeze", User: names[len(names)-2]},
-				{IssuerName: "kycorg", Kind: "revoke", User: names[len(names)-1]},
+				{IssuerName: "kycorg", Kind: "freeze", User: certNames[len(certNames)-2]},
+				{IssuerName: "kycorg", Kind: "revoke", User: certNames[len(certNames)-1]},
 			}
 		}
 	}

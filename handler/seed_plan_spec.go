@@ -37,8 +37,9 @@ func seedPlanSpecFromActions(actions []seedResolvedAction) seedPlanSpec {
 			s.Accounts.BalanceTiers = tiers
 		}
 	}
-	if _, ok := byID["vc.issue"]; ok {
+	if p, ok := get("vc.issue"); ok {
 		s.Accounts.VcCert = true
+		s.Accounts.LeaveUncertified = int(p.Int("leaveUncertified", 0))
 	}
 	s.Accounts.Curves = []string{"fndsa512"}
 
@@ -102,6 +103,7 @@ func seedPlanSpecFromActions(actions []seedResolvedAction) seedPlanSpec {
 		if sc := p.StrList("scenarios", nil); len(sc) > 0 {
 			s.SFT.Scenarios = sc
 		}
+		s.SFT.HolderMode = p.Str("holderMode", "rotate")
 	}
 	// 后置:任一 sft.post_* 启用即需要计划生成后置记录(双向:全关则为 false)
 	for _, id := range seedSftPostActionIDs {

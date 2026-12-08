@@ -39,12 +39,13 @@ type SeedConfig struct {
 }
 
 type SeedAccountsCfg struct {
-	Count        int      `json:"count"`
-	Curves       []string `json:"curves"`
-	Faucet       bool     `json:"faucet"`
-	BalanceTiers []string `json:"balanceTiers"`
-	DID          bool     `json:"did"`
-	VcCert       bool     `json:"vcCert"`
+	Count            int      `json:"count"`
+	Curves           []string `json:"curves"`
+	Faucet           bool     `json:"faucet"`
+	BalanceTiers     []string `json:"balanceTiers"`
+	DID              bool     `json:"did"`
+	VcCert           bool     `json:"vcCert"`
+	LeaveUncertified int      `json:"leaveUncertified,omitempty"` // 留作无证的用户数(合规拦截实测需要)
 }
 
 type SeedMultisigCfg struct {
@@ -68,6 +69,7 @@ type SeedSftCfg struct {
 	TokensPerSlot int      `json:"tokensPerSlot"`
 	Scenarios     []string `json:"scenarios"`
 	PostOps       bool     `json:"postOps"`
+	HolderMode    string   `json:"holderMode,omitempty"` // rotate=按槽位轮流;first=全给第一个账号;空串按 first
 }
 
 // SeedVestingCfg 代币分配计划(Vesting)旋钮。plans=0 整块关闭。
@@ -136,6 +138,12 @@ func ValidateSeedConfig(c SeedConfig) []string {
 
 	if c.Accounts.Count < 1 || c.Accounts.Count > 200 {
 		addf("accounts.count: 须在 1..200, got %d", c.Accounts.Count)
+	}
+	if c.Accounts.LeaveUncertified < 0 || c.Accounts.LeaveUncertified > 5 {
+		addf("accounts.leaveUncertified: 须在 0..5, got %d", c.Accounts.LeaveUncertified)
+	}
+	if c.Accounts.LeaveUncertified > 0 && c.Accounts.LeaveUncertified >= c.Accounts.Count {
+		addf("accounts.leaveUncertified: %d 须小于普通账号数 %d(至少保留 1 个持证用户)", c.Accounts.LeaveUncertified, c.Accounts.Count)
 	}
 	if len(c.Accounts.Curves) == 0 {
 		addf("accounts.curves: 不能为空")
@@ -230,12 +238,17 @@ func ValidateSeedConfig(c SeedConfig) []string {
 			if !seedScenarioKeys[s] {
 				addf("sft.scenarios[%s]: 非法场景(可选 transferable/frozen/merge/burn/reject_transfer)", s)
 			}
-			if sseen[s] {
-				addf("sft.scenarios[%s]: 重复", s)
-			}
-			sseen[s] = true
+		if sseen[s] {
+			addf("sft.scenarios[%s]: 重复", s)
 		}
+		sseen[s] = true
 	}
+	switch c.SFT.HolderMode {
+	case "", "rotate", "first":
+	default:
+		addf("sft.holderMode: 非法取值 %q(可选 rotate/first)", c.SFT.HolderMode)
+	}
+}
 
 	if c.Vesting.Plans < 0 || c.Vesting.Plans > 20 {
 		addf("vesting.plans: 须在 0..20, got %d", c.Vesting.Plans)

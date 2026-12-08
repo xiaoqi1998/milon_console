@@ -217,6 +217,8 @@ func seedActionCatalog() []SeedActionSpec {
 			pInt("tokensPerSlot", "每槽位代币数", 3).plan().bounds(1, 100),
 			pStrList("scenarios", "场景", "transferable", "frozen", "merge", "burn", "reject_transfer").plan().
 				desc("transferable/frozen/merge/burn/reject_transfer"),
+			pEnum("holderMode", "持有人分配", "rotate", "rotate", "first").plan().
+				desc("rotate=100 个槽在账号间轮流(每槽代币全给同一人);first=全给第一个账号"),
 		).perTarget(),
 
 		act(42, "sft.post_burn", "sft", "后置:烧卡", []string{"sft.slot"}, []string{seedTargetSfts},
@@ -271,6 +273,8 @@ func seedActionCatalog() []SeedActionSpec {
 		act(60, "vc.issue", "vc", "签发凭证(含建 schema 七步)", []string{"acct.did"}, []string{seedTargetUsers},
 			pStr("schemaPrefix", "schema 前缀", "").desc("留空 = 用计划里的 schemaPrefix(如 SeedKyc)"),
 			pInt("schemaCount", "schema 数", 0).bounds(0, 20).desc("留空/0 = 用计划里的 schemaCount"),
+			pInt("leaveUncertified", "留作无证的用户数", 0).plan().bounds(0, 5).
+				desc("从签发名单末尾留出 N 个无证用户,供合规拦截实测"),
 
 		).perTarget(),
 

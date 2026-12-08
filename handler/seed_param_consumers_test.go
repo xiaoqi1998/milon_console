@@ -51,6 +51,7 @@ var seedParamConsumers = map[string]string{
 	"sft.slot.slotsPerSft":   "plan:spec.SFT.SlotsPerSft",
 	"sft.slot.tokensPerSlot": "plan:spec.SFT.TokensPerSlot",
 	"sft.slot.scenarios":     "plan:spec.SFT.Scenarios",
+	"sft.slot.holderMode":    "plan:spec.SFT.HolderMode",
 	"sft.post_burn.tokenIndex": "run:actSftPostBurn",
 	"sft.post_burn.amount":     "run:actSftPostBurn",
 	"sft.post_transfer.tokenIndex": "run:actSftPostTransfer",
@@ -78,6 +79,7 @@ var seedParamConsumers = map[string]string{
 	// ---------- vc ----------
 	"vc.issue.schemaPrefix":  "run:actVcIssue",
 	"vc.issue.schemaCount":   "run:actVcIssue",
+	"vc.issue.leaveUncertified": "plan:spec.Accounts.LeaveUncertified",
 	"vc.freeze.user":         "run:actVcLifecycle",
 	"vc.freeze.schema":       "run:actVcLifecycle",
 	"vc.revoke.user":         "run:actVcLifecycle",
