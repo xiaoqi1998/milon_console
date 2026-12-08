@@ -405,8 +405,10 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 	}
 	start := time.Now()
 
-	// 幂等命中:直接记 skipped 并复用已落盘产物(资产清单靠它汇总)
-	if r.state.IsDone(seedActionsModule, stageKey) {
+	// 幂等命中:直接记 skipped 并复用已落盘产物(资产清单靠它汇总)。
+	// 声明 SkipIdempotentKey 的动作不查键:它按实时状态重算(归集),
+	// 旧键会让「上次没补上的缺口」永远补不上。
+	if !spec.SkipIdempotentKey && r.state.IsDone(seedActionsModule, stageKey) {
 		data, _ := r.state.Get(seedActionsModule, stageKey).(map[string]any)
 		r.rep.add(SeedStepResult{
 			Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
@@ -481,6 +483,13 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 	r.recordSuccess(ra, target, status, out.TxHash, out.Detail, out.Data, start)
 }
 
+// seedShouldMarkIdempotent 是否该为该动作落幂等键。
+// 声明了 SkipIdempotentKey 的动作不落:它们按实时状态重算(如归集),
+// 落了键会被永久挡住,缺口再也补不上。
+func seedShouldMarkIdempotent(spec SeedActionSpec) bool {
+	return !spec.SkipIdempotentKey
+}
+
 // recordSuccess 成功/跳过/断言命中:落幂等键 + 记报告。
 func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash, detail string,
 	data map[string]any, start time.Time) {
@@ -499,7 +508,9 @@ func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash
 	for k, v := range data {
 		store[k] = v
 	}
-	r.state.Mark(seedActionsModule, stageKey, store)
+	if seedShouldMarkIdempotent(spec) {
+		r.state.Mark(seedActionsModule, stageKey, store)
+	}
 	// sft.slot 主键完成 → 清掉断点键,避免状态文件残留一堆 progress
 	if spec.ID == "sft.slot" && target != "" {
 		r.state.DeleteStage(seedActionsModule, seedSlotProgressKey(target))

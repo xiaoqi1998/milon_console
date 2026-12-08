@@ -106,6 +106,11 @@ type SeedActionSpec struct {
 	Defaults   map[string]any  `json:"defaults,omitempty"`   // 由 Params 派生,便于前端一次取全
 	Tolerable  []int           `json:"tolerableCodes,omitempty"`
 	ExpectCode int             `json:"expectCode,omitempty"` // 断言型默认期望码
+	// SkipIdempotentKey 为 true 时执行器不落幂等键:每次跑都重新执行。
+	// 用于「按实时状态重算」的整块动作(如 acct.consolidate 归集管理员 gas):
+	// 它的语义是「补足缺口」,余额变了就该重算;落了键会被永久挡住,
+	// 缺口再也补不上(2026-12-08 实跑回归)。
+	SkipIdempotentKey bool `json:"skipIdempotentKey,omitempty"`
 }
 
 func (a SeedActionSpec) desc(s string) SeedActionSpec      { a.Desc = s; return a }
@@ -116,6 +121,9 @@ func (a SeedActionSpec) tolerable(codes ...int) SeedActionSpec {
 	a.Tolerable = codes
 	return a }
 func (a SeedActionSpec) expect(code int) SeedActionSpec { a.ExpectCode = code; return a }
+
+// skipIdem 声明「不落幂等键」:按实时状态重算的整块动作用。
+func (a SeedActionSpec) skipIdem() SeedActionSpec { a.SkipIdempotentKey = true; return a }
 
 // act 目录条目构造器:Defaults 自动从参数 schema 收集。
 func act(order int, id, module, label string, requires, targets []string, params ...SeedParamSpec) SeedActionSpec {
@@ -172,7 +180,7 @@ func seedActionCatalog() []SeedActionSpec {
 				desc("按实测成本表估算管理员支出后乘该系数"),
 			pInt("maxAccounts", "最多归集户数", 20).bounds(0, 200).
 				desc("0 = 不限;按计划里的用户顺序逐个收"),
-		).desc("整块执行:估算本轮管理员 gas 缺口,从用户归集补足(按实时余额计算,天然幂等)"),
+		).desc("整块执行:估算本轮管理员 gas 缺口,从用户归集补足(按实时余额计算,天然幂等)").skipIdem(),
 
 		// ---------- multisig ----------
 		act(20, "ms.pq_owner", "multisig", "多签账户 PQ 密钥准备", nil, []string{seedTargetMultisig}).
