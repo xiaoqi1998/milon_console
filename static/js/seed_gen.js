@@ -148,7 +148,15 @@ function seedLoadTargets(group) {
     if (ds && ds.entities) {
       var e = ds.entities;
       if (group.key === 'slot') {
-        (e.sfts || []).forEach(function (x) { if (x.key) cands.push(x.key); });
+        (e.sfts || []).forEach(function (x) {
+          if (!x.key) return;
+          cands.push(x.key);
+          // 槽位级候选:带序号的键原样透传(后端支持 set01|transferable#2)
+          (x.slots || []).forEach(function (s) {
+            if (!s.scenario) return;
+            cands.push(x.key + '|' + s.scenario + (s.index > 1 ? '#' + s.index : ''));
+          });
+        });
       } else if (group.key === 'vesting') {
         (e.vestings || []).forEach(function (x) { if (x.key) cands.push(x.key); });
       }

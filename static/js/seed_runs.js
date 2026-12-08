@@ -9,6 +9,18 @@ function seedFmtTime(ms) {
     ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
 }
 
+// seedStatusLabel 状态列按 counts 显示中文(后端状态枚举不再直接外露)。
+// completed_with_errors 现在只表示「确有失败」;只有延后时是 completed + counts.deferred>0。
+function seedStatusLabel(status, counts) {
+  if (status === 'running') return '运行中';
+  if (status === 'failed') return '失败';
+  if (status === 'completed_with_errors') return '有失败';
+  if (status === 'completed') {
+    return (counts && counts.deferred > 0) ? '完成 · 有延后' : '完成';
+  }
+  return status || '-';
+}
+
 function seedLoadRuns() {
   apiFetch('/api/tool/seed/runs?limit=20').then(function (r) { return r.json(); }).then(function (body) {
     if (!body.success) { showToast(body.message || '执行记录加载失败', 'error'); return; }
@@ -32,7 +44,7 @@ function seedRenderRuns(list) {
     '</tr></thead><tbody>';
   list.forEach(function (r) {
     html += '<tr><td>' + seedFmtTime(r.startedAt) + '</td>' +
-      '<td>' + (r.status || '-') + '</td>' +
+      '<td>' + seedStatusLabel(r.status, r.counts) + '</td>' +
       '<td><code>' + (r.datasetId || '-') + '</code></td>' +
       '<td>' + (r.preset || '-') + '</td>' +
       '<td><button class="btn btn-secondary btn-sm seed-run-open" data-job="' +

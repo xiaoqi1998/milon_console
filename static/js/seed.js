@@ -101,11 +101,17 @@ function seedShowErrors(message, errs) {
     '\n' + lines.join('\n');
 }
 
-function seedRenderSummary(s) {
+function seedRenderSummary(s, est) {
   var sumBox = seedEl('seedSummary');
   if (!sumBox || !s) return;
   var line = '账号 ' + s.accounts + ' · 多签 ' + s.multisig + ' · 代币 ' + s.tokens + '(合规 ' + s.tokensCompliance + ')' +
     ' · SFT ' + s.sftSets + ' 套 / ' + s.sftSlots + ' slot / ' + s.sftTokens + ' 枚 · 预估交易 ≈ ' + s.txEstimate;
+  if (est) {
+    line += '\n预估 ≈ ' + est.txCount + ' 笔 · 约 ' + Math.max(1, Math.round(est.durationSec / 60)) +
+      ' 分钟 · 管理员 gas ' + (est.adminGasSafe / 1e6).toFixed(2) + ' MIL(需归集 ' +
+      est.consolidateAccounts + ' 户)' +
+      (est.waitSec > 0 ? ' · 托管等待 ' + est.waitSec + 's' : '');
+  }
   var warns = s.warnings || [];
   if (warns.length) line += '\n⚠ ' + warns.join('\n⚠ ');
   sumBox.textContent = line;
@@ -129,8 +135,18 @@ function seedRenderPlanTree(plan) {
     L.push('代币 ' + t.symbol + '(' + t.name + ') 精度 ' + t.decimals + (t.freezeDemoUser ? ' 冻结演示→' + t.freezeDemoUser : ''));
   });
   (plan.sfts || []).forEach(function (s) {
-    var parts = (s.scenarios || []).map(function (sc) {
-      return sc.key + '(' + (sc.dists || []).length + ' 枚' + ((sc.postOps || []).length ? ',' + sc.postOps.length + ' 后置' : '') + ')';
+    // 同场景多个槽聚合计数(槽位目标键带序号后,一个场景可有 #1/#2…)
+    var counts = {};
+    var perSlot = {};
+    var postOps = {};
+    (s.scenarios || []).forEach(function (sc) {
+      counts[sc.key] = (counts[sc.key] || 0) + 1;
+      perSlot[sc.key] = (sc.dists || []).length;
+      postOps[sc.key] = (sc.postOps || []).length;
+    });
+    var parts = Object.keys(counts).map(function (k) {
+      return k + (counts[k] > 1 ? ' ×' + counts[k] : '') + '(' + perSlot[k] + ' 枚' +
+        (postOps[k] ? ',' + postOps[k] + ' 后置' : '') + ')';
     });
     L.push('SFT ' + s.key + '(' + s.symbol + '): ' + parts.join(' / '));
   });
@@ -164,7 +180,7 @@ function seedPreviewNow() {
       }
       var box = seedEl('seedPreview');
       if (box) box.classList.remove('is-error');
-      seedRenderSummary(body.data.summary);
+      seedRenderSummary(body.data.summary, body.data.estimate);
       seedRenderPlanTree(body.data.plan);
       seedRenderActionTrace(body.data.actions);
       // 计划缓存给总览 VC/多签/代币卡补规格信息(seed_overview.js 加载时存在)

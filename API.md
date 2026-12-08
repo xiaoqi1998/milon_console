@@ -2796,19 +2796,52 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 
 | 旋钮 | minimal 极简 | standard 标准（=默认配置） | full 全量 |
 | --- | --- | --- | --- |
-| accounts.count | 3 | 8 | 12 |
+| accounts.count | 3 | 8 | 100 |
 | accounts.curves | fndsa512 | fndsa512 | fndsa512 |
 | accounts.faucet / did / vcCert | true / false / false | true / true / true | true / true / true |
-| accounts.balanceTiers | one | one | hundred, thousand, ten_k |
-| multisig.count（signers/threshold，faucet/did） | 0 | 1（5/3，true/true） | 2（5/3，true/true） |
-| tokens.count / decimals / complianceCount | 1 / [6] / 0 | 3 / [0,6,9] / 1 | 10 / [0..9] / 2 |
-| tokens.freezeDemo | false | true | true |
-| sft.count / slotsPerSft / tokensPerSlot | 1 / 1 / 3 | 2 / 2 / 3 | 3 / 2 / 3 |
+| accounts.balanceTiers | one | one（`acct.faucet` 内部给） | one（`acct.faucet` 内部给） |
+| accounts.leaveUncertified | 0 | 0 | 1 |
+| multisig.count（signers/threshold，faucet/did） | 0 | 1（5/3，true/true） | 5（5/3，true/true） |
+| tokens.count / decimals / complianceCount | 1 / [6] / 0 | 3 / [0,6,9] / 1 | 20 / [0..9] / 2 |
+| tokens.freezeDemo | false | true | true（覆盖全部普通代币） |
+| sft.count / slotsPerSft / tokensPerSlot | 1 / 1 / 3 | 2 / 5 / 3 | 10 / 10 / 20（2000 张） |
 | sft.scenarios | transferable | 全部五场景 | 全部五场景 |
 | sft.postOps | false | true | true |
-| vesting.plans（recipients 等其余参数） | 0（关闭） | 0（关闭） | 0（关闭） |
+| sft.holderMode | first | rotate | rotate |
+| vesting.plans（recipients） | 0（关闭） | 0（关闭） | 10（3 人 + 领取） |
 
 > 场景五键：`transferable`（可转+后置互转）/ `frozen`（铸后冻结）/ `merge`（两枚合一）/ `burn`（销毁一枚）/ `reject_transfer`（不可转 slot，转账预期被拒）。
+
+#### 71z. 2026-12-08 full 扩量（规模优先·大量）
+
+**预设**
+- `full`：100 账号 · 20 代币（含 2 合规）· 5 多签（3-of-5）· 10 SFT × 10 槽 × 20 张（2000 张）· 10 托管计划（每计划 3 人 + 领取）；目录动作全开（含 `acct.consolidate`）；约 50 分钟。
+- `standard`：规模不变，`sft.slot.slotsPerSft` 2 → 5（五种场景各有一个槽），不再含 `acct.balance_tiers`。
+- `minimal`：不变。
+
+**新增动作**
+- `acct.consolidate`（order 13，整块执行）：按实测成本表估算本轮管理员 gas 缺口，从用户归集补足。参数 `keepPerAccount`（默认 200000）、`safetyPercent`（默认 130，100..300）、`maxAccounts`（默认 20，0 = 不限）。产物 `{need, adminBalance, collected, from, shortfall, failed}`。
+
+**新增参数**
+- `sft.slot.batchMint`（默认 true）、`sft.slot.maxPerTx`（默认 60，1..62）：一槽的代币打包进尽量少的交易；`gas = 4000 + 1428 × 指令数`。提交阶段被拒自动回退逐笔并告警。
+- `sft.slot.holderMode`（`rotate` 默认 / `first`）：每槽代币全给同一持有人，槽位在账号间轮流。
+- `vest.claim.maxWaitSec`（默认 240，0..900）：距可领时刻不超过该值就等待后再领。
+- `vc.issue.leaveUncertified`（默认 0，0..5）：从签发名单末尾留 N 个无证用户供合规拦截实测。
+
+**槽位目标键**
+- 同场景第 n 个槽的目标键为 `set01|transferable#n`（第 1 个不带 `#`）。`targets` 里写 `set01|transferable` = 该场景全部槽；写 `set01|transferable#2` = 只那一个槽。旧键向后兼容。
+
+**响应新增字段（只追加）**
+- `POST/GET /api/tool/seed/plan`：`estimate {txCount, adminGas, adminGasSafe, consolidateAccounts, durationSec, waitSec}`。
+- `GET /api/tool/seed/status/:id`：`progress {total, done, action, label, percent, elapsedMs, etaMs}`。
+- `GET /api/tool/seed/runs`：每条追加 `counts`（`SeedReportCounts`）。
+- `GET /api/tool/seed/auto`：`lastJob {id, preset, genesisHash, startedAt, resumeCount}`（服务端写入，`POST` 入参不接受）。
+- `GET /api/tool/seed/chain-watch`：`autoJob {id, status, counts, progress}`。
+
+**状态语义**
+- `completed_with_errors` 只在 `counts.failed > 0` 时出现；只有延后（`counts.deferred > 0`）时状态为 `completed`，前端按 counts 显示「完成 · 有延后」。
+- 任务启动时与每个动作结束后落盘 running 态快照；进程重启后轮询器发现上一个自动任务仍 running 且无结束时间，会用同一预设续跑（幂等键直接跳过已完成步骤），最多 5 次。
+- 目录动作数由 34 增至 35（新增 `acct.consolidate`）。
 
 #### 71a. GET /api/tool/seed/actions（动作目录）
 

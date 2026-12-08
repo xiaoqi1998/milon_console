@@ -1094,6 +1094,7 @@ function seedRenderDatasetEntities(datasets) {
           html += '<tr><td colspan="' + (sec.cols.length + 1) + '"><div class="seed-nest">';
           r.slots.forEach(function (s) {
             html += '<div class="row">slot ' + s.slotId +
+              ' · ' + (s.scenario || '') + (s.index > 1 ? ' #' + s.index : '') +
               ' · transferable=' + s.transferable +
               ' · tokens [' + (s.tokenIds || []).join(', ') + ']</div>';
           });
