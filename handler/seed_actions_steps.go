@@ -1600,7 +1600,9 @@ func actCmpRejectUncertified(x *seedActCtx) seedStepOutcome {
 		return x.failf("无证用户 %s 竟然收到合规代币——环境异常!", victimName)
 	}
 	expect := x.params.IntList("expectCodes", []int64{521, 522})
-	if !seedHasCode(err.Error(), seedCodesInt(expect)...) {
+	// 链端只回文案时数字码提取不到,须用 seedVcRejected 的文案兜底
+	// (2026-12-08 实跑:「VC policy required for token recipient」无数字码)
+	if !seedHasCode(err.Error(), seedCodesInt(expect)...) && !seedVcRejected(err.Error()) {
 		return seedStepOutcome{Err: fmt.Errorf("无证拦截错误码异常(期望 %v): %v", expect, truncateErr(err))}
 	}
 	return x.expected(fmt.Sprintf("无证用户 %s 被拦截", victimName), map[string]any{

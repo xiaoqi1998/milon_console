@@ -10,9 +10,30 @@ package handler
 // 实测最贵的自付动作是 DID 创建约 9.6k,留 2.5 倍余量。
 const seedSelfPayGasPerTx = uint64(25_000)
 
+// seedTxDemoPayerReserve 交易演示出资方的预留:足够大以阻止归集。
+// tx.mil_transfer / tx.batch_transfer 是**演示动作**,作用就是把钱转出去;
+// 归集把出资方的钱收走(只留 keepPerAccount 作 gas),演示就没余额可转
+// (2026-12-08 实跑:test01 余额只剩 303,批量转账报 513)。
+const seedTxDemoPayerReserve = uint64(1_000_000_000)
+
+// seedIsTxDemoPayer 该账户是否是交易演示的出资方(互转 / 批量转账)。
+func seedIsTxDemoPayer(plan SeedPlan, name string) bool {
+	for _, tr := range plan.Txs.MilTransfers {
+		if tr.From == name {
+			return true
+		}
+	}
+	return plan.Txs.BatchFrom == name
+}
+
 // seedSelfPayReserve 账户后续自付操作需要的 MIL 预留(向上取整到 10 万)。
-// 与该账户无关时不返回 0 之外的任何值 —— 避免过度保留导致归集收不到钱。
+// 交易演示出资方直接给极大预留 → 归集跳过它。
 func seedSelfPayReserve(plan SeedPlan, name string) uint64 {
+	// 交易演示出资方:钱要留着演示转账,不参与归集
+	if seedIsTxDemoPayer(plan, name) {
+		return seedTxDemoPayerReserve
+	}
+
 	need := uint64(0)
 
 	// 合规链路:owner / minter / victim 各自要签若干笔
@@ -20,16 +41,6 @@ func seedSelfPayReserve(plan SeedPlan, name string) uint64 {
 		if c.CertifiedReceiver == name || c.MinterUser == name || c.UncertifiedVictim == name {
 			need += 6 * seedSelfPayGasPerTx
 		}
-	}
-	// MIL 互转:出资方付费
-	for _, tr := range plan.Txs.MilTransfers {
-		if tr.From == name {
-			need += seedSelfPayGasPerTx
-		}
-	}
-	// 批量转账:出资方付费
-	if plan.Txs.BatchFrom == name {
-		need += seedSelfPayGasPerTx
 	}
 	// SFT 后置:持有人自付
 	for _, s := range plan.Sfts {

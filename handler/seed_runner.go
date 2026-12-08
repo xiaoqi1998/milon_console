@@ -57,8 +57,24 @@ func seedHasCode(msg string, codes ...int) bool {
 
 // seedVcRejected 判定无证收款被合规拦截(521 VcRequired / 522 VcPolicyRequired;
 // 包装层码语义可能漂移,两者皆视为拦截)。
+// 2026-12-08 实跑回归:新版 SDK 的 simulate 错误只回文案
+// 「VC policy required for token recipient」,没有数字码 —— 必须按文案兜底,
+// 否则断言型动作 cmp.reject_uncertified 永远判失败。
 func seedVcRejected(msg string) bool {
-	return seedHasCode(msg, 521, 522)
+	if seedHasCode(msg, 521, 522) {
+		return true
+	}
+	for _, needle := range []string{
+		"vcpolicyrequired",
+		"vcrequired",
+		"vc policy required",
+		"vc required",
+	} {
+		if containsFold(msg, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 // seedTokenAlreadyExists token 已存在:516 数值码、TokenAlreadyExists 错误名,
