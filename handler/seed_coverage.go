@@ -21,6 +21,7 @@ var seedCoverageMap = map[string][]string{
 	"acct.faucet":              {"account.Create", "token.ClaimFaucet"},
 	"acct.did":                 {"identity.Create", "identity.CreateWithAlias", "identity.SetAlias", "identity.AddService", "identity.SetAvatarUri"},
 	"acct.balance_tiers":       {"token.Transfer", "token.BalanceOf"},
+	"acct.consolidate":         {"token.Transfer", "token.BalanceOf"},
 	"ms.pq_owner":              {},
 	"ms.faucet":                {"token.ClaimFaucet"},
 	"ms.did":                   {"identity.Create", "identity.SetAlias"},

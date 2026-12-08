@@ -12,6 +12,7 @@ func TestSeedCatalog_TargetsImpliesPerTarget(t *testing.T) {
 	// 这些动作是「整块执行」的,允许 targets 非空但非 perTarget
 	bulkAllowed := map[string]bool{
 		"acct.balance_tiers": true, // 整块补差,内部自行遍历
+		"acct.consolidate":   true, // 整块归集,内部自行遍历用户
 		"tx.batch_transfer":  true, // 一笔批量交易
 	}
 	for _, spec := range seedActionCatalog() {

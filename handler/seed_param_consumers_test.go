@@ -24,7 +24,10 @@ var seedParamConsumers = map[string]string{
 	"acct.balance_tiers.tiers":       "plan:spec.Accounts.BalanceTiers",
 	"acct.balance_tiers.strategy":    "run:actBalanceTiers",
 	"acct.balance_tiers.adminReserve": "run:actBalanceTiers",
-	"acct.balance_tiers.onShortfall": "run:actBalanceTiers",
+	"acct.balance_tiers.onShortfall":  "run:actBalanceTiers",
+	"acct.consolidate.keepPerAccount": "run:actConsolidate",
+	"acct.consolidate.safetyPercent":  "run:actConsolidate",
+	"acct.consolidate.maxAccounts":    "run:actConsolidate",
 
 	// ---------- multisig ----------
 	"ms.faucet.minBalance":  "run:actMsFaucet",

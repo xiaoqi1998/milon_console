@@ -25,6 +25,7 @@ var seedActionHandlers = map[string]seedActionFn{
 	"acct.faucet":             actFaucet,
 	"acct.did":                actDid,
 	"acct.balance_tiers":      actBalanceTiers,
+	"acct.consolidate":         actConsolidate,
 	"ms.pq_owner":             actMsPqOwner,
 	"ms.faucet":               actMsFaucet,
 	"ms.did":                  actMsDid,
@@ -353,6 +354,83 @@ func seedTierSplitEven(avail uint64, gaps []uint64) []uint64 {
 		}
 	}
 	return out
+}
+
+// actConsolidate 归集管理员 gas(整块执行)。
+// 水龙头每地址 1 MIL / 24h,full 规模下管理员约需 4.5 MIL,差额从前几个用户收取,
+// 每个用户自留 keepPerAccount。按实时余额计算 → 重跑不会重复收。
+func actConsolidate(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	admin := r.acct("admin")
+	if admin == nil {
+		return x.failf("admin 账户未派生")
+	}
+	keep := x.params.Uint("keepPerAccount", 200_000)
+	safety := x.params.Int("safetyPercent", 130)
+	maxAccounts := int(x.params.Int("maxAccounts", 20))
+
+	need := seedEstimateAdminGas(r.actPlan, r.plan) * uint64(safety) / 100
+	adminBal, err := r.mc.BalanceOf(admin.ADR)
+	if err != nil && !isAccountNotFoundErr(err.Error()) {
+		return seedStepOutcome{Err: fmt.Errorf("查 admin 余额: %w", err)}
+	}
+	if adminBal >= need {
+		return x.skip(fmt.Sprintf("管理员 gas 充足(%d ≥ 需 %d)", adminBal, need))
+	}
+
+	balances := make([]uint64, len(r.plan.Users))
+	for i, u := range r.plan.Users {
+		a := r.acct(u.Name)
+		if a == nil {
+			continue
+		}
+		if b, berr := r.mc.BalanceOf(a.ADR); berr == nil {
+			balances[i] = b
+		}
+	}
+	plan := seedConsolidationPlan(need, adminBal, balances, keep, maxAccounts)
+
+	collected := uint64(0)
+	failed := 0
+	from := []string{}
+	for i, give := range plan {
+		if give == 0 {
+			continue
+		}
+		name := r.plan.Users[i].Name
+		u := r.acct(name)
+		if u == nil {
+			continue
+		}
+		if _, serr := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+			"from": u.Address, "token": api.MILToken.ToBase58(),
+			"to": admin.Address, "amount": give,
+		}, u); serr != nil {
+			// 单户失败不影响其它户
+			failed++
+			r.logf("    ⚠ 归集 %s 失败(跳过): %v", name, truncateErr(serr))
+			continue
+		}
+		collected += give
+		from = append(from, name)
+	}
+
+	shortfall := uint64(0)
+	if need > adminBal+collected {
+		shortfall = need - adminBal - collected
+		r.logf("    ⚠ 归集后仍缺 %d gas;后续动作会在余额不足时各自延后", shortfall)
+	}
+	detail := fmt.Sprintf("需 %d / 管理员 %d / 归集 %d(来自 %d 户)", need, adminBal, collected, len(from))
+	if failed > 0 {
+		detail += fmt.Sprintf(" / %d 户失败", failed)
+	}
+	if shortfall > 0 {
+		detail += fmt.Sprintf(" / 仍缺 %d", shortfall)
+	}
+	return x.ok(detail, map[string]any{
+		"need": need, "adminBalance": adminBal, "collected": collected,
+		"from": from, "shortfall": shortfall, "failed": failed,
+	})
 }
 
 // ---------- multisig ----------

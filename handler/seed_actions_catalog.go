@@ -164,6 +164,16 @@ func seedActionCatalog() []SeedActionSpec {
 			pEnum("onShortfall", "额度不足时", "warn_skip", "warn_skip", "fail"),
 		).tolerable(513).desc("整块执行:先算 admin 可用额度,再按策略分配给各户"),
 
+		act(13, "acct.consolidate", "accounts", "归集管理员 gas", []string{"acct.faucet"},
+			[]string{seedTargetUsers},
+			pUint("keepPerAccount", "每账号自留", 200000).unit("最小单位").
+				desc("每个被归集的账号留下的余额(够它自己后续自付的操作)"),
+			pInt("safetyPercent", "安全系数", 130).bounds(100, 300).unit("%").
+				desc("按实测成本表估算管理员支出后乘该系数"),
+			pInt("maxAccounts", "最多归集户数", 20).bounds(0, 200).
+				desc("0 = 不限;按计划里的用户顺序逐个收"),
+		).desc("整块执行:估算本轮管理员 gas 缺口,从用户归集补足(按实时余额计算,天然幂等)"),
+
 		// ---------- multisig ----------
 		act(20, "ms.pq_owner", "multisig", "多签账户 PQ 密钥准备", nil, []string{seedTargetMultisig}).
 			desc("链端 2026-11-12 起多签授权全 PQ 化,曲线固定 fndsa512").perTarget(),
