@@ -71,9 +71,12 @@ func deriveSeedEntities(stages map[string]any) seedDatasetEntities {
 			if i := strings.Index(target, "|"); i >= 0 {
 				sftKey, scen = target[:i], target[i+1:]
 			}
+			// 场景段可带 #序号:拆成 scenario + index 两个字段,前端据此展示
+			scenKey, scenIdx := seedParseSlotScene(scen)
 			slots := sftSlots[sftKey]
 			slots = append(slots, map[string]any{
-				"scenario": scen, "slotId": seedEntityUint(payload["slotId"]),
+				"scenario": scenKey, "index": scenIdx,
+				"slotId": seedEntityUint(payload["slotId"]),
 				"transferable": payload["transferable"], "tokenIds": payload["tokenIds"],
 			})
 			sftSlots[sftKey] = slots

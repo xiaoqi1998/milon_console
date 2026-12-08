@@ -635,8 +635,14 @@ func seedEntityKeyInPlan(key string, plan SeedPlan) bool {
 		if scene == "" {
 			return true
 		}
+		// 场景段不带 # = 该场景任意序号;带 #n = 精确序号
+		key, idx := seedParseSlotScene(scene)
+		exact := strings.Contains(scene, "#")
 		for _, sc := range s.Scenarios {
-			if sc.Key == scene {
+			if sc.Key != key {
+				continue
+			}
+			if !exact || seedScenarioMatches(sc, key, idx) {
 				return true
 			}
 		}

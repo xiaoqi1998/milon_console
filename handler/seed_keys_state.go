@@ -282,6 +282,13 @@ func (s *SeedState) DeleteStageIn(moduleKey, stage string) {
 	}
 }
 
+// DeleteStage 删除当前命名空间下某模块的单个阶段(带 prefix)。
+func (s *SeedState) DeleteStage(module, stage string) {
+	if m := s.data[s.key(module)]; m != nil {
+		delete(m, stage)
+	}
+}
+
 // Save 原子落盘(tmp + rename),不留半截文件。
 func (s *SeedState) Save() error {
 	raw, err := seedMarshalIndent(s.data)

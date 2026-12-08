@@ -70,14 +70,22 @@ func (r *seedRunner) sftSpecOf(key string) *SeedSftSpec {
 	return nil
 }
 
-// scenarioOf 按 key 取 SFT 场景。
-func (r *seedRunner) scenarioOf(sftKey, scenKey string) *SeedScenario {
+// scenarioOf 按场景段取 SFT 场景(场景段可带 #序号;不带 = 第一个)。
+func (r *seedRunner) scenarioOf(sftKey, scene string) *SeedScenario {
 	s := r.sftSpecOf(sftKey)
 	if s == nil {
 		return nil
 	}
+	key, idx := seedParseSlotScene(scene)
 	for i := range s.Scenarios {
-		if s.Scenarios[i].Key == scenKey {
+		if idx == 0 {
+			// 非法序号:按场景名原样匹配(交给上层报错)
+			if s.Scenarios[i].Key == key {
+				return &s.Scenarios[i]
+			}
+			continue
+		}
+		if seedScenarioMatches(s.Scenarios[i], key, idx) {
 			return &s.Scenarios[i]
 		}
 	}
@@ -698,7 +706,7 @@ func actSftCreate(x *seedActCtx) seedStepOutcome {
 	})
 }
 
-// actSftSlot 建槽位并逐笔分发。target 形如 "<sftKey>|<scenarioKey>"。
+// actSftSlot 建槽位并逐笔分发。target 形如 "<sftKey>|<scenarioKey>[#n]"。
 func actSftSlot(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	sftKey, scenKey := seedSplitSceneTarget(x.target)
@@ -746,18 +754,18 @@ func actSftSlot(x *seedActCtx) seedStepOutcome {
 			"tokenIds": ids, "transferable": sc.Transferable})
 }
 
-// actSftPostBurn 烧卡。默认取该场景最后一个 tokenId(负数下标),与原实现一致。
+// actSftPostBurn 烧卡。默认取该槽位最后一个 tokenId(负数下标),与原实现一致。
 func actSftPostBurn(x *seedActCtx) seedStepOutcome {
-	sftKey, scenKey := seedSplitSceneTarget(x.target)
-	ids := x.r.sftTokenIds(sftKey, scenKey)
+	sftKey, _ := seedSplitSceneTarget(x.target)
+	ids := x.r.sftTokenIds(x.target)
 	if len(ids) == 0 {
-		return x.skip("该场景无 tokenId,跳过烧卡")
+		return x.skip("该槽位无 tokenId,跳过烧卡")
+	}
+	holder, op := x.r.sftOpAccount(x.target, "burn")
+	if holder == nil {
+		return x.skip("该槽位无烧卡后置,跳过")
 	}
 	tid := seedPickTokenId(ids, int(x.params.Int("tokenIndex", -1)))
-	holder, op := x.r.sftOpAccount(sftKey, scenKey, "burn")
-	if holder == nil {
-		return x.failf("烧卡持有人不在计划中")
-	}
 	amount := x.params.Uint("amount", 1)
 	addr := x.r.acct(sftKey).Address
 	txHash, err := seedSendSingle(x.r.mc, sftFlowIdentityApp, "Burn", provider.Args{
@@ -773,14 +781,14 @@ func actSftPostBurn(x *seedActCtx) seedStepOutcome {
 // actSftPostTransfer 转移:持有人是分发对象(不是 admin);已完成则凭接收方持有作旁证跳过。
 func actSftPostTransfer(x *seedActCtx) seedStepOutcome {
 	r := x.r
-	sftKey, scenKey := seedSplitSceneTarget(x.target)
-	ids := r.sftTokenIds(sftKey, scenKey)
+	sftKey, _ := seedSplitSceneTarget(x.target)
+	ids := r.sftTokenIds(x.target)
 	if len(ids) == 0 {
-		return x.skip("该场景无 tokenId,跳过转移")
+		return x.skip("该槽位无 tokenId,跳过转移")
 	}
-	holders, op := r.sftOpAccount(sftKey, scenKey, "transfer")
+	holders, op := r.sftOpAccount(x.target, "transfer")
 	if holders == nil {
-		return x.failf("转移持有人不在计划中")
+		return x.skip("该槽位无转移后置,跳过")
 	}
 	sftAddr := r.acct(sftKey).Address
 	holder := holders
@@ -817,24 +825,22 @@ func actSftPostTransfer(x *seedActCtx) seedStepOutcome {
 }
 
 // actSftPostReject 断言:不可转移槽位的转移必须被链端拦截。
+// 只在计划配了 reject_transfer 后置的槽位上跑(后置归位 F5):
+// 曾经对可转移槽也跑并报「已确认被拦截」——假阳性。
 func actSftPostReject(x *seedActCtx) seedStepOutcome {
 	r := x.r
-	sftKey, scenKey := seedSplitSceneTarget(x.target)
-	ids := r.sftTokenIds(sftKey, scenKey)
+	sftKey, _ := seedSplitSceneTarget(x.target)
+	ids := r.sftTokenIds(x.target)
 	if len(ids) == 0 {
-		return x.skip("该场景无 tokenId,跳过拦截实测")
+		return x.skip("该槽位无 tokenId,跳过拦截实测")
 	}
-	by, opTo := r.sftOpAccount(sftKey, scenKey, "reject_transfer")
+	by, opTo := r.sftOpAccount(x.target, "reject_transfer")
 	if by == nil {
-		return x.failf("发起人不在计划中")
+		return x.skip("该槽位无拦截后置,跳过")
 	}
 	toName := x.params.Str("to", opTo)
 	if toName == "" {
-		// 计划里没配该场景的 reject_transfer 后置:自动挑一个非持有人
-		toName = seedPickRejectTarget(r.plan, by.Name)
-		if toName == "" {
-			return x.skip("无其它账号可作接收人,跳过拦截实测")
-		}
+		return x.skip("未指定接收人")
 	}
 	to := r.acct(toName)
 	if to == nil {
@@ -847,27 +853,27 @@ func actSftPostReject(x *seedActCtx) seedStepOutcome {
 	}, by)
 	if err == nil {
 		if x.params.Bool("requireBlocked", true) {
-			return x.failf("[%s/%s] 不可转移槽位竟然转移成功——环境异常", sftKey, scenKey)
+			return x.failf("[%s] 不可转移槽位竟然转移成功——环境异常", x.target)
 		}
 		return x.ok("转移成功(requireBlocked=false,不视为异常)", nil)
 	}
 	// 被拦截即为断言通过;错误码交给执行器记录
 	return x.expected("已确认被链端拦截", map[string]any{
-		"key": sftKey, "scenario": scenKey, "blocked": true, "code": firstCode(err.Error()),
+		"key": sftKey, "blocked": true, "code": firstCode(err.Error()),
 	})
 }
 
 // actSftPostFreeze 冻结 token(admin 作 freezer)。
 func actSftPostFreeze(x *seedActCtx) seedStepOutcome {
 	r := x.r
-	sftKey, scenKey := seedSplitSceneTarget(x.target)
-	ids := r.sftTokenIds(sftKey, scenKey)
+	sftKey, _ := seedSplitSceneTarget(x.target)
+	ids := r.sftTokenIds(x.target)
 	if len(ids) == 0 {
-		return x.skip("该场景无 tokenId,跳过冻结")
+		return x.skip("该槽位无 tokenId,跳过冻结")
 	}
-	owner, op := r.sftOpAccount(sftKey, scenKey, "freeze")
+	owner, op := r.sftOpAccount(x.target, "freeze")
 	if owner == nil {
-		return x.failf("持币人不在计划中")
+		return x.skip("该槽位无冻结后置,跳过")
 	}
 	admin := r.acct("admin")
 	tid := seedPickTokenId(ids, int(x.params.Int("tokenIndex", 0)))
@@ -884,14 +890,14 @@ func actSftPostFreeze(x *seedActCtx) seedStepOutcome {
 
 // actSftPostMerge 合并两个 tokenId。
 func actSftPostMerge(x *seedActCtx) seedStepOutcome {
-	sftKey, scenKey := seedSplitSceneTarget(x.target)
-	ids := x.r.sftTokenIds(sftKey, scenKey)
+	sftKey, _ := seedSplitSceneTarget(x.target)
+	ids := x.r.sftTokenIds(x.target)
 	if len(ids) < 2 {
-		return x.skip(fmt.Sprintf("merge 需 ≥2 token,该场景仅 %d", len(ids)))
+		return x.skip(fmt.Sprintf("merge 需 ≥2 token,该槽位仅 %d", len(ids)))
 	}
-	holder, _ := x.r.sftOpAccount(sftKey, scenKey, "merge")
+	holder, _ := x.r.sftOpAccount(x.target, "merge")
 	if holder == nil {
-		return x.failf("合并持有人不在计划中")
+		return x.skip("该槽位无合并后置,跳过")
 	}
 	from := seedPickTokenId(ids, int(x.params.Int("fromIndex", 0)))
 	to := seedPickTokenId(ids, int(x.params.Int("toIndex", 1)))
@@ -914,9 +920,9 @@ func seedSplitSceneTarget(target string) (string, string) {
 	return target, ""
 }
 
-// sftTokenIds 从槽位步骤产物里取该场景的 tokenId 列表。
-func (r *seedRunner) sftTokenIds(sftKey, scenKey string) []uint64 {
-	m := r.stepData("sft.slot", sftKey+"|"+scenKey)
+// sftTokenIds 从槽位步骤产物里取该槽的 tokenId 列表(target = "set01|transferable#2")。
+func (r *seedRunner) sftTokenIds(target string) []uint64 {
+	m := r.stepData("sft.slot", target)
 	if m == nil {
 		return nil
 	}
@@ -931,9 +937,12 @@ func (r *seedRunner) sftTokenIds(sftKey, scenKey string) []uint64 {
 	return out
 }
 
-// sftOpAccount 在场景的 postOps 里找指定类型的第一条,返回执行账户与配套名(接收人/持有者)。
-func (r *seedRunner) sftOpAccount(sftKey, scenKey, opKind string) (*SeedPlanAccount, string) {
-	sc := r.scenarioOf(sftKey, scenKey)
+// sftOpAccount 在槽位的 postOps 里找指定类型的第一条,返回执行账户与配套名(接收人/持有者)。
+// 计划里没有该类型 → 返回 nil(调用方记跳过)。不再回退到第一个分发对象:
+// 回退会让后置操作跑到不该跑的场景上(F5)。
+func (r *seedRunner) sftOpAccount(target, opKind string) (*SeedPlanAccount, string) {
+	sftKey, scene := seedSplitSceneTarget(target)
+	sc := r.scenarioOf(sftKey, scene)
 	if sc == nil {
 		return nil, ""
 	}
@@ -946,10 +955,6 @@ func (r *seedRunner) sftOpAccount(sftKey, scenKey, opKind string) (*SeedPlanAcco
 			continue
 		}
 		return by, op.To
-	}
-	// 计划里没有该类型 → 回退到第一个分发对象(它就是持有人)
-	if len(sc.Dists) > 0 {
-		return r.acct(sc.Dists[0].To), ""
 	}
 	return nil, ""
 }

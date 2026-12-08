@@ -116,12 +116,13 @@ type SeedDist struct {
 }
 
 type SeedScenario struct {
-	Key          string       `json:"key"`
-	Name         string       `json:"name"`
-	Transferable bool         `json:"transferable"`
+	Key          string         `json:"key"`
+	Name         string         `json:"name"`
+	Index        int            `json:"index,omitempty"` // 同场景第几个槽(从 1 起;0 = 旧数据,按 1 处理)
+	Transferable bool           `json:"transferable"`
 	SlotMeta     map[string]any `json:"slotMeta"`
-	Dists        []SeedDist   `json:"dists"`
-	PostOps      []SeedPostOp `json:"postOps,omitempty"`
+	Dists        []SeedDist     `json:"dists"`
+	PostOps      []SeedPostOp   `json:"postOps,omitempty"`
 }
 
 type SeedSftSpec struct {

@@ -360,8 +360,9 @@ func BuildSeedPlanV2(cfg SeedConfig) (SeedPlan, error) {
 		}
 		for k := 0; k < cfg.SFT.SlotsPerSft; k++ {
 			scKey := cfg.SFT.Scenarios[k%len(cfg.SFT.Scenarios)]
-			spec.Scenarios = append(spec.Scenarios,
-				seedScenarioV2(key, scKey, names, cfg.SFT.TokensPerSlot, cfg.SFT.PostOps))
+			sc := seedScenarioV2(key, scKey, names, cfg.SFT.TokensPerSlot, cfg.SFT.PostOps)
+			sc.Index = k/len(cfg.SFT.Scenarios) + 1
+			spec.Scenarios = append(spec.Scenarios, sc)
 		}
 		p.Sfts = append(p.Sfts, spec)
 	}

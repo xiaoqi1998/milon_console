@@ -211,16 +211,22 @@ func (r *seedRunner) resolveTargets(ra seedResolvedAction) []string {
 				push(t.Symbol)
 			}
 		case seedTargetSfts:
-			// sft.create 按集合;槽位与后置动作按「集合|场景」细分——
-			// 一个集合有多个场景,场景级幂等键才能让单条失败不拖累同集合其他场景
+			// sft.create 按集合;槽位与后置动作按「集合|场景#序号」细分——
+			// 场景级幂等键才能让单条失败不拖累同集合其他场景。
 			sceneLevel := spec.ID != "sft.create"
+			wantOp, isPost := seedSftPostOpOf[spec.ID]
 			for _, s := range r.plan.Sfts {
 				if !sceneLevel {
 					push(s.Key)
 					continue
 				}
 				for _, sc := range s.Scenarios {
-					push(s.Key + "|" + sc.Key)
+					// 后置归位(F5):只产出「该场景 PostOps 含此操作」的槽,
+					// 避免烧卡/冻结/拦截跑到不该跑的场景上(拦截实测曾假阳性)。
+					if isPost && !seedScenarioHasPostOp(sc, wantOp) {
+						continue
+					}
+					push(seedSlotTarget(s.Key, sc))
 				}
 			}
 		case seedTargetVestings:
@@ -318,11 +324,22 @@ func (r *seedRunner) matchExplicitTargets(spec SeedActionSpec, keys []string) []
 				continue
 			}
 			if scene != "" {
-				push(sft.Key + "|" + scene)
+				// 不带 # = 该场景全部槽;带 #n = 只那一个槽;非法 #n 展开为空交校验报错
+				key, idx := seedParseSlotScene(scene)
+				exact := strings.Contains(scene, "#")
+				for _, sc := range sft.Scenarios {
+					if sc.Key != key {
+						continue
+					}
+					if exact && !seedScenarioMatches(sc, key, idx) {
+						continue
+					}
+					push(seedSlotTarget(sft.Key, sc))
+				}
 				continue
 			}
 			for _, sc := range sft.Scenarios {
-				push(sft.Key + "|" + sc.Key)
+				push(seedSlotTarget(sft.Key, sc))
 			}
 		}
 		if matchedSft {
