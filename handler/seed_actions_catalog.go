@@ -229,6 +229,10 @@ func seedActionCatalog() []SeedActionSpec {
 				desc("transferable/frozen/merge/burn/reject_transfer"),
 			pEnum("holderMode", "持有人分配", "rotate", "rotate", "first").plan().
 				desc("rotate=100 个槽在账号间轮流(每槽代币全给同一人);first=全给第一个账号"),
+			pBool("batchMint", "打包铸造", true).
+				desc("一槽的代币打包进尽量少的交易(每笔 ≤ maxPerTx 条指令);关掉回到逐笔"),
+			pInt("maxPerTx", "每笔指令上限", 60).bounds(1, 62).
+				desc("链端单笔最多 62 条指令"),
 		).perTarget(),
 
 		act(42, "sft.post_burn", "sft", "后置:烧卡", []string{"sft.slot"}, []string{seedTargetSfts},

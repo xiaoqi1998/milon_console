@@ -784,52 +784,120 @@ func actSftCreate(x *seedActCtx) seedStepOutcome {
 	})
 }
 
-// actSftSlot 建槽位并逐笔分发。target 形如 "<sftKey>|<scenarioKey>[#n]"。
+// actSftSlot 建槽位并分发。target 形如 "<sftKey>|<scenarioKey>[#n]"。
+// 三段式带断点:①建槽或复用(立即落盘)②从 minted 偏移继续铸造(每笔交易落盘)
+// ③收尾返回 tokenIds / txHashes / holder。打包铸造在提交阶段被拒(未落链)时,
+// 该包回退逐笔并告警;可能已落链的模糊错不重试。
 func actSftSlot(x *seedActCtx) seedStepOutcome {
 	r := x.r
-	sftKey, scenKey := seedSplitSceneTarget(x.target)
+	sftKey, scene := seedSplitSceneTarget(x.target)
 	spec := r.sftSpecOf(sftKey)
-	sc := r.scenarioOf(sftKey, scenKey)
+	sc := r.scenarioOf(sftKey, scene)
 	admin := r.acct("admin")
 	res := r.acct(sftKey)
 	if spec == nil || sc == nil || res == nil {
 		return x.failf("SFT 场景 %q 不在计划中", x.target)
 	}
-	isTransferable := sc.Transferable
-	slotRes, err := sftFlowEnsureSlot(r.mc, &sftFlowSlotOptions{
-		SlotId:         0,
-		Metadata:       seedOverrideFromMap(sc.SlotMeta),
-		IsTransferable: &isTransferable,
-	}, parseSeedAddr(res.Address), *admin.ADR, admin.SK, admin.PUB)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("slot %s/%s: %w", sftKey, scenKey, err)}
+	sftAddr := parseSeedAddr(res.Address)
+	batch, maxPerTx := seedSftMintKnobs(x.params)
+
+	// ① 建槽或复用(有断点则复用断点里的 slotId)
+	progKey := seedSlotProgressKey(x.target)
+	prog, hasProg := seedSlotProgressLoad(r.state.Get(seedActionsModule, progKey))
+	if !hasProg {
+		isTransferable := sc.Transferable
+		slotRes, err := sftFlowEnsureSlot(r.mc, &sftFlowSlotOptions{
+			SlotId:         0,
+			Metadata:       seedOverrideFromMap(sc.SlotMeta),
+			IsTransferable: &isTransferable,
+		}, sftAddr, *admin.ADR, admin.SK, admin.PUB)
+		if err != nil {
+			return seedStepOutcome{Err: fmt.Errorf("slot %s: %w", x.target, err)}
+		}
+		if slotRes == nil {
+			return x.failf("slot %s: 建槽无返回", x.target)
+		}
+		prog = seedSlotProgress{SlotId: slotRes.SlotId}
+		if slotRes.TxHash != "" {
+			prog.TxHashes = append(prog.TxHashes, slotRes.TxHash)
+		}
+		r.state.Mark(seedActionsModule, progKey, prog)
+		r.state.Save()
 	}
-	slotId := uint64(0)
-	if slotRes != nil {
-		slotId = slotRes.SlotId
-	}
-	tokenIds := []uint64{}
+
+	// ② 铸造(从断点偏移继续,每笔交易落盘)
+	dists := make([]sftFlowDistribution, 0, len(sc.Dists))
 	for _, d := range sc.Dists {
 		to := r.acct(d.To)
 		if to == nil {
 			return x.failf("分发对象 %q 不在计划中", d.To)
 		}
-		mint, merr := sftFlowMintOne(r.mc, parseSeedAddr(res.Address), slotId,
-			sftFlowDistribution{To: to.Address, Amount: d.Amount,
-				Metadata: seedOverrideFromMap(d.Override)},
-			*admin.ADR, admin.SK, admin.PUB)
-		if merr != nil {
-			return seedStepOutcome{Err: fmt.Errorf("dist slot %d → %s: %w", slotId, d.To, merr)}
-		}
-		tokenIds = append(tokenIds, mint.TokenId)
+		dists = append(dists, sftFlowDistribution{To: to.Address, Amount: d.Amount,
+			Metadata: seedOverrideFromMap(d.Override)})
 	}
-	ids := make([]any, 0, len(tokenIds))
-	for _, id := range tokenIds {
+	if prog.Minted > len(dists) {
+		return x.failf("断点偏移 %d 超出分发数 %d", prog.Minted, len(dists))
+	}
+	fallback := false
+	for _, pk := range seedSftMintPacks(len(dists)-prog.Minted, maxPerTx) {
+		lo, hi := prog.Minted+pk[0], prog.Minted+pk[1]
+		pack := dists[lo:hi]
+		var minted []sftFlowMintResult
+		var txHash string
+		if batch && !fallback {
+			var err error
+			minted, txHash, err = sftFlowMintBatch(r.mc, sftAddr, prog.SlotId, pack,
+				*admin.ADR, admin.SK, admin.PUB)
+			if err != nil {
+				// 已提交(txHash 非空)或模糊错 → 可能已落链,不重试,交执行器分级
+				if txHash != "" || seedClassifyErr(err.Error()) == seedErrAmbiguous {
+					return seedStepOutcome{Err: fmt.Errorf("batch mint %s[%d:%d]: %w", x.target, lo, hi, err)}
+				}
+				r.logf("    ⚠ 打包铸造被拒,本包回退逐笔: %v", truncateErr(err))
+				fallback = true
+			}
+		}
+		if !batch || fallback {
+			minted = make([]sftFlowMintResult, 0, len(pack))
+			for _, d := range pack {
+				one, merr := sftFlowMintOne(r.mc, sftAddr, prog.SlotId, d,
+					*admin.ADR, admin.SK, admin.PUB)
+				if merr != nil {
+					return seedStepOutcome{Err: fmt.Errorf("dist slot %d → %s: %w", prog.SlotId, d.To, merr)}
+				}
+				minted = append(minted, one)
+				txHash = one.TxHash
+			}
+		}
+		for _, m := range minted {
+			prog.TokenIds = append(prog.TokenIds, m.TokenId)
+		}
+		if txHash != "" {
+			prog.TxHashes = append(prog.TxHashes, txHash)
+		}
+		prog.Minted = hi
+		r.state.Mark(seedActionsModule, progKey, prog)
+		r.state.Save()
+	}
+
+	// ③ 收尾
+	ids := make([]any, 0, len(prog.TokenIds))
+	for _, id := range prog.TokenIds {
 		ids = append(ids, id)
 	}
-	return x.ok(fmt.Sprintf("slot %d transferable=%v tokens=%v", slotId, sc.Transferable, tokenIds),
-		map[string]any{"key": sftKey, "scenario": scenKey, "slotId": slotId,
-			"tokenIds": ids, "transferable": sc.Transferable})
+	scenKey, scenIdx := seedParseSlotScene(scene)
+	holder := ""
+	if len(sc.Dists) > 0 {
+		holder = sc.Dists[0].To
+	}
+	first := ""
+	if len(prog.TxHashes) > 0 {
+		first = prog.TxHashes[0]
+	}
+	return x.txOk(first, fmt.Sprintf("slot %d transferable=%v tokens=%d", prog.SlotId, sc.Transferable, len(prog.TokenIds)),
+		map[string]any{"key": sftKey, "scenario": scenKey, "index": scenIdx,
+			"slotId": prog.SlotId, "tokenIds": ids, "transferable": sc.Transferable,
+			"holder": holder, "txHashes": prog.TxHashes, "batchMint": batch && !fallback})
 }
 
 // actSftPostBurn 烧卡。默认取该槽位最后一个 tokenId(负数下标),与原实现一致。

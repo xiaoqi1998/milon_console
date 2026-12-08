@@ -768,6 +768,103 @@ func sftFlowEventU64(mc *milon.Client, pd *provider.Provider, history *api.TxHis
 	return 0, fmt.Errorf("event %s not found in receipt", eventName)
 }
 
+// sftFlowEventU64All 从回执事件里按顺序取出**全部**指定事件的 u64 字段。
+// 打包铸造一笔交易含多条 Mint 指令 → 回执里有多个 TokenMintedEvent,
+// 顺序须与指令顺序一致(调用方按事件数与指令数核对)。
+func sftFlowEventU64All(mc *milon.Client, pd *provider.Provider, history *api.TxHistory, eventName, fieldName string) ([]uint64, error) {
+	var typeTag uint64
+	found := false
+	for tag, event := range pd.EventByTypeTag {
+		if event.Name == eventName {
+			typeTag = tag
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("event %s not found in %s IDL", eventName, sftFlowIdentityApp)
+	}
+	out := []uint64{}
+	for _, event := range history.Receipt.Events {
+		if event.TypeTag != typeTag {
+			continue
+		}
+		decoded, err := mc.GetProviderManager().DecodeEventDataByTag(event.TypeTag, event.Value)
+		if err != nil {
+			return nil, fmt.Errorf("failed to decode event %s: %w", eventName, err)
+		}
+		data, ok := decoded["data"].(map[string]any)
+		if !ok {
+			return nil, fmt.Errorf("decoded event %s has no data payload", eventName)
+		}
+		v, err := sftFlowToU64(data[fieldName])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// sftFlowMintBatch 一笔交易内打包多条 Mint 指令:owner 签全部指令并付 gas
+// (与 /api/write/multi 的 unified_payer_all 同款构建)。
+// gas = 4000 + 1428 × 指令数(实测),单笔上限 62 条;每条指令的 metadata 覆盖不同,
+// 不会触发 duplicate ix hash。token_id 从回执的多个 TokenMintedEvent 按序取出;
+// 事件数与指令数不符 → 报错(归入 ambiguous,不自动重试)。
+func sftFlowMintBatch(mc *milon.Client, sftAddr crypto.Address, slotId uint64, dists []sftFlowDistribution, ownerAddr crypto.Address, ownerSK crypto.SecretKeyer, ownerPub *crypto.PublicKey) ([]sftFlowMintResult, string, error) {
+	pd, ok := mc.GetAllPd()[sftFlowIdentityApp]
+	if !ok {
+		return nil, "", fmt.Errorf("IDL app %q not found", sftFlowIdentityApp)
+	}
+	wires := make([]api.PackedInstruction, 0, len(dists))
+	for _, d := range dists {
+		args := provider.Args{
+			"minter":  ownerAddr.ToBase58(),
+			"sft":     sftAddr.ToBase58(),
+			"slot_id": slotId,
+			"to":      d.To,
+			"amount":  d.Amount,
+			// 顶层 option 参数同样要求键存在:nil = None(不覆盖)
+			"metadata": nil,
+		}
+		if d.Metadata != nil {
+			args["metadata"] = metadataOverrideArgs(d.Metadata)
+		}
+		wire, err := encodeWithCoercion(pd, "Mint", args)
+		if err != nil {
+			return nil, "", fmt.Errorf("failed to encode Mint: %w", err)
+		}
+		wires = append(wires, wire)
+	}
+	mode, err := normalizeSignatureModeForAccount(mc, ownerAddr, lib.PubKeySignatureMode{PublicKey: *ownerPub})
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to resolve signature mode for %s: %w", ownerAddr.ToBase58(), err)
+	}
+	tx, err := lib.NewTransactionBuilder(wires).
+		WithPayer(&ownerAddr).
+		AddIxesSig(ownerAddr, ownerSK, allIxIndices(len(wires)), true, mode).
+		Build()
+	if err != nil {
+		return nil, "", fmt.Errorf("failed to build batch mint tx: %w", err)
+	}
+	history, txHash, err := sftFlowSendWait(mc, tx)
+	if err != nil {
+		return nil, txHash, err
+	}
+	ids, err := sftFlowEventU64All(mc, pd, history, "TokenMintedEvent", "token_id")
+	if err != nil {
+		return nil, txHash, err
+	}
+	if len(ids) != len(dists) {
+		return nil, txHash, fmt.Errorf("打包铸造事件数 %d 与指令数 %d 不符", len(ids), len(dists))
+	}
+	out := make([]sftFlowMintResult, len(dists))
+	for i, d := range dists {
+		out[i] = sftFlowMintResult{To: d.To, Amount: d.Amount, TokenId: ids[i], TxHash: txHash}
+	}
+	return out, txHash, nil
+}
+
 // sftFlowToU64 宽容地把 view/事件解码值转成 u64(动态解码可能给出
 // uint64/int/float64/json.Number 等载体类型)。
 func sftFlowToU64(v any) (uint64, error) {

@@ -477,6 +477,10 @@ func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash
 		store[k] = v
 	}
 	r.state.Mark(seedActionsModule, stageKey, store)
+	// sft.slot 主键完成 → 清掉断点键,避免状态文件残留一堆 progress
+	if spec.ID == "sft.slot" && target != "" {
+		r.state.DeleteStage(seedActionsModule, seedSlotProgressKey(target))
+	}
 	r.state.Save()
 	r.rep.add(SeedStepResult{
 		Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,

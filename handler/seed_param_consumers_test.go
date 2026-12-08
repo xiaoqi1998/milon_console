@@ -55,6 +55,8 @@ var seedParamConsumers = map[string]string{
 	"sft.slot.tokensPerSlot": "plan:spec.SFT.TokensPerSlot",
 	"sft.slot.scenarios":     "plan:spec.SFT.Scenarios",
 	"sft.slot.holderMode":    "plan:spec.SFT.HolderMode",
+	"sft.slot.batchMint":     "run:actSftSlot",
+	"sft.slot.maxPerTx":      "run:actSftSlot",
 	"sft.post_burn.tokenIndex": "run:actSftPostBurn",
 	"sft.post_burn.amount":     "run:actSftPostBurn",
 	"sft.post_transfer.tokenIndex": "run:actSftPostTransfer",
