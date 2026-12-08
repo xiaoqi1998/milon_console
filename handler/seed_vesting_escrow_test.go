@@ -25,7 +25,8 @@ func TestSeedVestingEscrowNeed(t *testing.T) {
 }
 
 // TestSeedEstimateAdminGas_IncludesVestingEscrow 预估须把托管出资本金算进 admin 需求。
-// full 规模:10 计划 × 3 人 × 110 万 = 3,300 万。
+// 出资规模由预设决定(full 为 10 计划 × 3 人 × 10 万 = 300 万,见
+// TestSeedPreset_FullVestingTotalIsAffordable 为什么不取更大的值)。
 func TestSeedEstimateAdminGas_IncludesVestingEscrow(t *testing.T) {
 	ap, plan := seedEstimatePlanOf(t, "full")
 	gasOnly := seedEstimateAdminGas(ap, plan)
@@ -42,8 +43,15 @@ func TestSeedEstimateAdminGas_IncludesVestingEscrow(t *testing.T) {
 	if gasOnly >= need {
 		t.Fatal("含托管出资的需求须大于纯 gas 预估")
 	}
-	if escrow < 30_000_000 {
-		t.Errorf("full 托管出资 %d 应约 3,300 万", escrow)
+	// 出资须与预设的每人 total 对得上:3 人 × 10 计划 × total
+	wantEscrow := uint64(0)
+	for _, v := range plan.Vestings {
+		for _, r := range v.Recipients {
+			wantEscrow += r.Total
+		}
+	}
+	if escrow != wantEscrow {
+		t.Fatalf("托管出资 %d 与计划 recipients 合计 %d 不一致", escrow, wantEscrow)
 	}
 }
 

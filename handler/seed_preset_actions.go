@@ -111,7 +111,15 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "sft.post_freeze", Enabled: true},
 		{ID: "sft.post_merge", Enabled: true},
 		{ID: "vest.mint_escrow", Enabled: true},
-		{ID: "vest.create", Enabled: true, Params: map[string]any{"plans": 10, "recipients": 3}},
+		// total 显式降到 10 万:CreateVesting 要 admin 用 MIL 支付托管总额
+		// (3 人 × 10 计划 × total)。目录默认的 100 万会让出资达 3,300 万,
+		// 而链上 100 个用户余额合计仅约 1,218 万 —— 归集补不够,后段必然 513
+		// (2026-12-08 实跑回归)。
+		// initial 须同步降到 2 万:首释 + 每期释放量必须 ≤ total(链端 537),
+		// 默认 initial=10 万会把总额吃光,每期释放量变 0。
+		{ID: "vest.create", Enabled: true, Params: map[string]any{
+			"plans": 10, "recipients": 3, "total": 100000, "initial": 20000,
+		}},
 		{ID: "vest.claim", Enabled: true},
 		{ID: "vc.issue", Enabled: true, Params: map[string]any{"leaveUncertified": 1}},
 		{ID: "vc.freeze", Enabled: true},
