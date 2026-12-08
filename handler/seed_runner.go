@@ -197,6 +197,14 @@ type seedRunner struct {
 	assets     *SeedAssets          // 链上资产清单(收尾后生成)
 	stopOnFail bool                 // runOptions.onError == "stop" → 任一失败即中止
 	fatal      error                // 非 nil = 中止整轮(fatal 级或 critical 动作失败)
+
+	// ---- 进度与落盘(2026-12-08)----
+	progTotal  int
+	progDone   int
+	progAction string
+	progLabel  string
+	progStart  time.Time
+	checkpoint func() // 每个动作结束后调用:把 running 态快照落盘,供中断续跑判定
 }
 
 // ensureAccounts 派生运行期账户(幂等)。派生失败属根基级故障:没有账户任何动作都做不了。

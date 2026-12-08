@@ -150,9 +150,11 @@ func uintToString(v uint64) string {
 // ==================== 自动生成配置 ====================
 
 // seedAutoConfig 自动生成开关(默认关闭——会消耗水龙头额度)。
+// LastJob 由服务端写入(首次启动 / 续跑),POST /auto 的入参不接受它。
 type seedAutoConfig struct {
-	Enabled bool   `json:"enabled"`
-	Preset  string `json:"preset"`
+	Enabled bool        `json:"enabled"`
+	Preset  string      `json:"preset"`
+	LastJob *seedAutoJob `json:"lastJob,omitempty"`
 }
 
 func loadSeedAutoConfig(path string) seedAutoConfig {

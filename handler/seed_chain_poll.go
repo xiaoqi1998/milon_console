@@ -34,12 +34,15 @@ var seedChainWatcher = &chainWatcher{}
 
 func (w *chainWatcher) snapshot() gin.H {
 	w.mu.Lock()
-	defer w.mu.Unlock()
+	lastJob := w.lastAutoJob
+	lastCheck, lastErr, lastStatus := w.lastCheck, w.lastError, w.lastStatus
+	w.mu.Unlock()
 	return gin.H{
-		"lastCheckAt":   w.lastCheck,
-		"lastError":     w.lastError,
-		"lastAutoJobId": w.lastAutoJob,
-		"status":        w.lastStatus,
+		"lastCheckAt":   lastCheck,
+		"lastError":     lastErr,
+		"lastAutoJobId": lastJob,
+		"status":        lastStatus,
+		"autoJob":       seedAutoJobView(lastJob),
 	}
 }
 
@@ -126,20 +129,40 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 		status.Suggestion = "本链数据已就绪,无需重建"
 	}
 
-	// 自动生成:开关打开 + (重置 或 无数据) + 当前无任务在跑
-	if auto.Enabled && (reset || !status.HasSeedData) {
-		if h.isAnyRunning() {
-			status.Suggestion += "(有任务在运行,本轮跳过自动生成)"
-		} else {
-			if jobID, aerr := h.startAutoSeed(mc, auto.Preset); aerr != nil {
+	// 自动生成:开关打开 + 当前无任务在跑 + (重置 / 无数据 → 首次;否则检测中断续跑)
+	if auto.Enabled && !h.isAnyRunning() {
+		needFirst := reset || !status.HasSeedData
+		snap, found := seedJobSnapshot{}, false
+		if auto.LastJob != nil {
+			snap, found = loadSeedJobSnapshot(auto.LastJob.ID)
+		}
+		resume := !needFirst && seedShouldResumeAuto(auto, gHash, snap, found, false)
+		if needFirst || resume {
+			jobID, aerr := h.startAutoSeed(mc, auto.Preset)
+			if aerr != nil {
 				seedChainWatcher.setError("自动生成启动失败: " + aerr.Error())
 			} else {
+				count := 0
+				if resume && auto.LastJob != nil {
+					count = auto.LastJob.ResumeCount + 1
+				}
+				auto.LastJob = &seedAutoJob{ID: jobID, Preset: auto.Preset,
+					GenesisHash: gHash, StartedAt: seedNowMs(), ResumeCount: count}
+				if serr := saveSeedAutoConfig(seedAutoConfigPath, auto); serr != nil {
+					seedChainWatcher.setError("写自动生成记录失败: " + serr.Error())
+				}
 				seedChainWatcher.mu.Lock()
 				seedChainWatcher.lastAutoJob = jobID
 				seedChainWatcher.mu.Unlock()
-				status.Suggestion += fmt.Sprintf("(已自动启动任务 %s)", jobID)
+				if resume {
+					status.Suggestion += fmt.Sprintf("(已续跑中断的任务 %s,第 %d 次)", jobID, count)
+				} else {
+					status.Suggestion += fmt.Sprintf("(已自动启动任务 %s)", jobID)
+				}
 			}
 		}
+	} else if auto.Enabled {
+		status.Suggestion += "(有任务在运行,本轮跳过自动生成)"
 	}
 
 	seedChainWatcher.mu.Lock()

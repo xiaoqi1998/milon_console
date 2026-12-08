@@ -92,6 +92,20 @@ func (r *seedRunner) runActions(ap seedActionPlan) error {
 		return err
 	}
 
+	// 进度总步数:perTarget 动作按目标数计,整块动作按 1 计(与 resolveTargets 同源)
+	r.progStart = time.Now()
+	r.progTotal, r.progDone = 0, 0
+	for _, ra := range ap.Actions {
+		if ra.Spec.PerTarget {
+			r.progTotal += len(r.resolveTargets(ra))
+		} else {
+			r.progTotal++
+		}
+	}
+	if r.checkpoint != nil {
+		r.checkpoint()
+	}
+
 	for _, ra := range ap.Actions {
 		if r.fatal != nil {
 			break
@@ -111,8 +125,13 @@ func (r *seedRunner) runActions(ap seedActionPlan) error {
 				break
 			}
 			r.execStep(ra, t)
+			r.progDone++
+			r.progAction, r.progLabel = spec.ID, spec.Label
 		}
 		r.state.Save()
+		if r.checkpoint != nil {
+			r.checkpoint()
+		}
 	}
 
 	rep := r.rep.finish(r.fatalErrMsg())

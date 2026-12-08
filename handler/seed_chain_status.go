@@ -184,6 +184,9 @@ func (h *SeedJobHandler) SeedAutoConfigSet(c *gin.Context) {
 			return
 		}
 	}
+	// lastJob 由服务端管理:请求里带的一律丢弃,沿用磁盘上的值
+	prev := loadSeedAutoConfig(seedAutoConfigPath)
+	req.LastJob = prev.LastJob
 	if err := saveSeedAutoConfig(seedAutoConfigPath, req); err != nil {
 		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return

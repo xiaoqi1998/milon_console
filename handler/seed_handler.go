@@ -142,6 +142,9 @@ type seedJob struct {
 	report     *SeedReport
 	assets     *SeedAssets
 
+	// 进度(2026-12-08):由执行器每步更新,快照与落盘共用
+	progress *seedProgress
+
 	mu   sync.Mutex
 	logs []string
 }
@@ -203,6 +206,13 @@ func (j *seedJob) logTail() []string {
 	return append([]string{}, j.logs...)
 }
 
+// setProgress 由执行器 checkpoint 调用:更新进度(落盘由调用方随后做)。
+func (j *seedJob) setProgress(p seedProgress) {
+	j.mu.Lock()
+	j.progress = &p
+	j.mu.Unlock()
+}
+
 type seedJobSnapshot struct {
 	ID         string   `json:"id"`
 	Scale      string   `json:"scale"`
@@ -224,6 +234,7 @@ type seedJobSnapshot struct {
 	Actions  []map[string]any `json:"actions,omitempty"`
 	Report   *SeedReport      `json:"report,omitempty"`
 	Assets   *SeedAssets      `json:"assets,omitempty"`
+	Progress *seedProgress    `json:"progress,omitempty"`
 }
 
 // Seed 启动播种任务(异步,立即返回 jobId)。
@@ -358,6 +369,7 @@ func (h *SeedJobHandler) buildSnapshot(job *seedJob) seedJobSnapshot {
 		Error: job.Error, StartedAt: job.StartedAt, FinishedAt: job.FinishedAt,
 		Logs: logs,
 		Preset: job.Preset, ConfigHash: job.ConfigHash, DatasetID: job.DatasetID,
+		Progress: job.progress,
 	}
 	if job.plan != nil {
 		// plan 发布后只读,读取无需额外同步
@@ -456,11 +468,15 @@ func (h *SeedJobHandler) SeedRuns(c *gin.Context) {
 	list := listSeedJobSnapshots(limit)
 	out := make([]gin.H, 0, len(list))
 	for _, s := range list {
-		out = append(out, gin.H{
+		row := gin.H{
 			"jobId": s.ID, "status": s.Status, "datasetId": s.DatasetID,
 			"startedAt": s.StartedAt, "finishedAt": s.FinishedAt,
 			"preset": s.Preset, "error": s.Error,
-		})
+		}
+		if s.Report != nil {
+			row["counts"] = s.Report.Counts
+		}
+		out = append(out, row)
 	}
 	c.PureJSON(http.StatusOK, types.SuccessResponse(out, "ok"))
 }
@@ -641,6 +657,11 @@ func (h *SeedJobHandler) launchJob(mc *milon.Client, ap seedActionPlan, plan See
 	// 登记 datasetId → seedPhrase:前端下拉框要显示可读短语,查不到会被标 legacy。
 	_ = ensureSeedDatasetRegistered(seedDatasetRegistryPath, ap.DatasetID, plan.SeedPhrase)
 
+	// 启动即落盘:进程若在跑的中途重启,轮询器靠这份 running 快照判定续跑(D7)
+	if snap, ok := h.snapshotOf(jobID); ok {
+		_ = saveSeedJobSnapshot(snap)
+	}
+
 	statePath := h.statePath
 	go func() {
 		defer func() {
@@ -672,6 +693,17 @@ func (h *SeedJobHandler) launchJob(mc *milon.Client, ap seedActionPlan, plan See
 				return st
 			}(),
 			logf: job.addLog,
+		}
+		// checkpoint 引用 r 自身,故在字面量之外挂上
+		r.checkpoint = func() {
+			job.setProgress(seedProgress{
+				Total: r.progTotal, Done: r.progDone,
+				Action: r.progAction, Label: r.progLabel,
+				ElapsedMs: time.Since(r.progStart).Milliseconds(),
+			}.withElapsed(0))
+			if snap, ok := h.snapshotOf(jobID); ok {
+				_ = saveSeedJobSnapshot(snap)
+			}
 		}
 		err := r.runActions(ap)
 		job.finish(r.rep != nil, r.report, r.assets, err)
