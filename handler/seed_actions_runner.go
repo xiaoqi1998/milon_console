@@ -127,6 +127,10 @@ func (r *seedRunner) runActions(ap seedActionPlan) error {
 			r.execStep(ra, t)
 			r.progDone++
 			r.progAction, r.progLabel = spec.ID, spec.Label
+			// 逐步更新内存进度(不落盘):长动作内页面也能看到 done 在涨
+			if r.progress != nil {
+				r.progress(r.progDone, r.progTotal, r.progAction, r.progLabel)
+			}
 		}
 		r.state.Save()
 		if r.checkpoint != nil {

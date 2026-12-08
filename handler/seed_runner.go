@@ -204,7 +204,12 @@ type seedRunner struct {
 	progAction string
 	progLabel  string
 	progStart  time.Time
-	checkpoint func() // 每个动作结束后调用:把 running 态快照落盘,供中断续跑判定
+	// progress 每个目标执行完后调用:只更新内存进度,不落盘。
+	// 回归:原先只有 checkpoint(每个动作结束)更新进度,而领水是 1 个动作 ×
+	// 100 个目标,整个动作期间 progress.done 恒为 0 —— 50 分钟的任务看起来像卡死。
+	progress func(done, total int, action, label string)
+	// checkpoint 每个动作结束后调用:把 running 态快照落盘,供中断续跑判定。
+	checkpoint func()
 }
 
 // ensureAccounts 派生运行期账户(幂等)。派生失败属根基级故障:没有账户任何动作都做不了。

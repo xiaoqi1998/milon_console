@@ -694,6 +694,13 @@ func (h *SeedJobHandler) launchJob(mc *milon.Client, ap seedActionPlan, plan See
 			}(),
 			logf: job.addLog,
 		}
+		// progress:每个目标后更新内存进度(不落盘,避免 100 步 × 写整份快照)
+		r.progress = func(done, total int, action, label string) {
+			job.setProgress(seedProgress{
+				Total: total, Done: done, Action: action, Label: label,
+				ElapsedMs: time.Since(r.progStart).Milliseconds(),
+			}.withElapsed(0))
+		}
 		// checkpoint 引用 r 自身,故在字面量之外挂上
 		r.checkpoint = func() {
 			job.setProgress(seedProgress{
