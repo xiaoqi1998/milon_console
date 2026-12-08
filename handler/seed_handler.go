@@ -507,6 +507,7 @@ func (h *SeedJobHandler) SeedPlanV2(c *gin.Context) {
 		"configHash": ap.ConfigHash,
 		"actions": seedActionsSummary(ap.Actions),
 		"runOptions": ap.RunOpts,
+		"estimate": seedEstimateRun(ap, plan),
 	}, "ok"))
 }
 
@@ -558,6 +559,14 @@ func (h *SeedJobHandler) SeedPlanPreview(c *gin.Context) {
 		return
 	}
 	plan.Scale = scale
+	// 形状兼容:plan 字段仍在顶层,只追加 estimate(不破坏既有调用方)
+	raw, mErr := json.Marshal(plan)
+	var merged map[string]any
+	if mErr == nil && json.Unmarshal(raw, &merged) == nil {
+		merged["estimate"] = seedEstimateRun(ap, plan)
+		c.PureJSON(http.StatusOK, types.SuccessResponse(merged, "ok"))
+		return
+	}
 	c.PureJSON(http.StatusOK, types.SuccessResponse(plan, "ok"))
 }
 
