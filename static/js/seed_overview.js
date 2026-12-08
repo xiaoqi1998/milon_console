@@ -987,7 +987,11 @@ function seedRenderSftHoldingsCard() {
 }
 
 // seedOverviewSeedPhrase 当前生效的 seed 短语(读页面输入框)。
+// 无 DOM 环境(node 直抽测试)回落默认短语,不抛 ReferenceError。
 function seedOverviewSeedPhrase() {
+  if (typeof document === 'undefined' || typeof document.getElementById !== 'function') {
+    return 'milon-devnet-seed-v1';
+  }
   var el = document.getElementById('seedPhrase');
   return el && el.value.trim() ? el.value.trim() : 'milon-devnet-seed-v1';
 }

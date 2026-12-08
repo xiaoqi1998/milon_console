@@ -82,11 +82,15 @@ check('产物 分配计划解析', art.vestings && art.vestings.length === 1 &&
   JSON.stringify(art.vestings));
 
 // 5.5 发证书 + 三卡链上实查:纯函数
-const issuePayload = vcIssuePayload(
-  { seedPhrase: 'p', accounts: { count: 3 } }, 'kycorg', 'test02', 'SeedKyc', 2);
+// 回归(2026-12-08):vcIssuePayload 只收 4 个参数、phrase 从页面读,
+// 且 seedOverviewSeedPhrase 在无 DOM 的直抽环境里必须回落默认短语
+// (原先直接 document.getElementById → node 直抽时 ReferenceError,整个测试文件挂掉)。
+check('无 DOM 时短语回落默认', seedOverviewSeedPhrase() === 'milon-devnet-seed-v1');
+const issuePayload = vcIssuePayload('kycorg', 'test02', 'SeedKyc', 2);
 check('vcIssuePayload 字段', issuePayload.issuerName === 'kycorg' && issuePayload.subjectName === 'test02' &&
   issuePayload.schemaPrefix === 'SeedKyc' && issuePayload.count === 2 &&
-  issuePayload.config.seedPhrase === 'p', JSON.stringify(issuePayload));
+  issuePayload.seedPhrase === 'milon-devnet-seed-v1' &&
+  Array.isArray(issuePayload.actions), JSON.stringify(issuePayload));
 
 const hv = vcHoldingsView('3R4xzbWqd5N9VKUUeCvxFHKj5mTv');
 check('DisclosedVcs 视图调用', hv.appName === 'identity' && hv.methodName === 'DisclosedVcs' &&
@@ -127,6 +131,7 @@ check('异短语警告', seedPhraseMismatch('8rHKRGW4irtL') === true);
 check('空短语不警告', seedPhraseMismatch('') === false);
 
 // 7. 数据层取数封装:POST accounts / GET dataset
+// 2026-12-03 起后端只认 {seedPhrase, actions};config 字段已 400。
 let captured = null;
 global.apiFetch = (url, init) => Promise.resolve({
   json: async () => {
@@ -134,9 +139,12 @@ global.apiFetch = (url, init) => Promise.resolve({
     return { success: true, data: { accounts: rows, seedPhrase: 'milon-devnet-seed-v1', configHash: 'h' } };
   },
 });
-seedFetchAccounts({ accounts: { count: 3 } }).then((res) => {
+seedFetchAccounts().then((res) => {
   check('fetch accounts URL', captured.url === '/api/tool/seed/accounts');
-  check('fetch accounts body', JSON.parse(captured.init.body).config.accounts.count === 3);
+  const sent = JSON.parse(captured.init.body);
+  check('fetch accounts body 为 {seedPhrase, actions}',
+    sent.seedPhrase === 'milon-devnet-seed-v1' && Array.isArray(sent.actions) && !('config' in sent),
+    JSON.stringify(sent));
   check('fetch accounts 返回含派生私钥', res.accounts && res.accounts[0] &&
     res.accounts[0].privateKey === VECTORS[0][3], JSON.stringify(res.accounts && res.accounts[0]));
   return seedFetchDataset();
