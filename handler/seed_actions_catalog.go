@@ -155,7 +155,7 @@ func seedActionCatalog() []SeedActionSpec {
 			pBool("skipCooldown", "容忍领水被拒", true).desc("true=链端拒绝但余额足够时记为跳过;false=视为失败(严格模式)"),
 			pBool("adminMustSucceed", "admin 必须领到", true).
 				desc("admin 领水失败且余额不足时中止整轮(后续所有动作都要 admin 付 gas)"),
-		).perTarget().critical().tolerable(1059, 1064),
+		).perTarget().critical().tolerable(1059, 1064).skipIdem(),
 
 		act(11, "acct.did", "accounts", "创建 DID", []string{"acct.faucet"}, seedAllPeople,
 			pBool("aliasOptional", "别名被占则跳过", true).desc("别名是装饰性数据,占用不影响 DID 本体"),
