@@ -657,14 +657,14 @@ func actTokMint(x *seedActCtx) seedStepOutcome {
 		return x.skip("无持有目标")
 	}
 
-	have := map[string]uint64{}
-	for addr := range want {
-		bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
+	// 对账:并发查各持有人链上余额(只读 view,互不依赖)。
+	// 串行时每个代币要 ~105 × 557ms ≈ 58 秒,18 个代币累计约 17 分钟纯查询。
+	have, err := seedQueryBalances(seedMapKeys(want), seedBalanceQueryConcurrency, func(addr string) (uint64, error) {
+		return seedViewU64(r.mc, seedTokenApp, "BalanceOf",
 			provider.Args{"token": tok.Address, "account": addr})
-		if err != nil {
-			return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", spec.Symbol, err)}
-		}
-		have[addr] = bal
+	})
+	if err != nil {
+		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", spec.Symbol, err)}
 	}
 	addrs, amounts := seedMintDiffs(want, have)
 	if len(addrs) == 0 {
