@@ -16,8 +16,10 @@ func TestSeedConsolidate_NotIdempotentKeyed(t *testing.T) {
 	if !spec.SkipIdempotentKey {
 		t.Fatal("acct.consolidate 须声明 SkipIdempotentKey:按实时余额重算,不落幂等键")
 	}
-	// 对照:普通动作不得误标
-	for _, id := range []string{"acct.faucet", "tok.create", "sft.slot"} {
+	// 对照:普通动作不得误标。
+	// (acct.faucet 也声明了 SkipIdempotentKey —— 余额被抽干后须能重新领水,
+	//  见 seed_faucet_idem_test.go,故不在对照列表里)
+	for _, id := range []string{"tok.create", "sft.slot", "vest.create"} {
 		s := seedActionCatalogEntry(t, id)
 		if s.SkipIdempotentKey {
 			t.Errorf("%s 不应声明 SkipIdempotentKey", id)
