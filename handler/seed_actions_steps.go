@@ -673,11 +673,12 @@ func actTokMint(x *seedActCtx) seedStepOutcome {
 	retryMax := int(x.params.Int("retryMax", 3))
 	retryWait := x.params.Int("retryWaitSec", 5)
 	var lastErr error
+	var txHash string
 	for attempt := 0; attempt <= retryMax; attempt++ {
 		if attempt > 0 {
 			seedSleepSeconds(retryWait)
 		}
-		if _, lastErr = seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
+		if txHash, lastErr = seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
 			"token": tok.Address, "to": addrs, "amount": amounts,
 		}, admin); lastErr == nil {
 			minted := map[string]any{}
@@ -688,7 +689,7 @@ func actTokMint(x *seedActCtx) seedStepOutcome {
 				}
 				minted[n] = amounts[i]
 			}
-			return x.txOk("", fmt.Sprintf("补铸 %d 人(合计 %d)", len(addrs), sumU64(amounts)),
+			return x.txOk(txHash, fmt.Sprintf("补铸 %d 人(合计 %d)", len(addrs), sumU64(amounts)),
 				map[string]any{"symbol": spec.Symbol, "holders": minted,
 					"amount": sumU64(amounts), "attempts": attempt + 1})
 		}
@@ -774,11 +775,12 @@ func actSftCreate(x *seedActCtx) seedStepOutcome {
 	if existing {
 		return x.skip("链上已存在,复用")
 	}
-	if _, err := sftFlowCreateSft(r.mc, *res.ADR, res.SK, res.PUB,
-		meta, spec.RoyaltyBps, *admin.ADR, admin.SK, admin.PUB); err != nil {
+	txHash, err := sftFlowCreateSft(r.mc, *res.ADR, res.SK, res.PUB,
+		meta, spec.RoyaltyBps, *admin.ADR, admin.SK, admin.PUB)
+	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("create sft %s: %w", spec.Key, err)}
 	}
-	return x.ok("SFT 集合已创建", map[string]any{
+	return x.txOk(txHash, "SFT 集合已创建", map[string]any{
 		"key": spec.Key, "address": res.Address, "sftSymbol": spec.Symbol,
 		"royaltyBps": spec.RoyaltyBps,
 	})
@@ -1198,6 +1200,7 @@ func actVestCreate(x *seedActCtx) seedStepOutcome {
 		v.Symbol, len(v.Recipients), shortAddr(vid), v.StartDelaySeconds), map[string]any{
 		"key": v.Key, "symbol": v.Symbol, "token": tok.Address,
 		"vid": vid, "recipients": len(v.Recipients),
+		"createdAt": seedNowMillis(),
 	})
 }
 
@@ -1219,6 +1222,28 @@ func actVestClaim(x *seedActCtx) seedStepOutcome {
 	vid := r.stepStr("vest.create", key, "vid")
 	if vid == "" {
 		return x.skip("vesting_id 未知(创建被 539 容忍且无落盘 vid)")
+	}
+	// F6:距可领时刻不远就等一下再领,避免每次都落「延后」
+	var cliff uint64
+	for _, rr := range v.Recipients {
+		if rr.Name == who {
+			cliff = rr.InitialPeriodSeconds
+			break
+		}
+	}
+	createdAt := int64(0)
+	if m := r.stepData("vest.create", key); m != nil {
+		if n, ok := seedCoerceInt(m["createdAt"]); ok {
+			createdAt = n
+		}
+	}
+	maxWait := x.params.Int("maxWaitSec", 240)
+	if maxWait > 900 {
+		maxWait = 900
+	}
+	if waitMs := seedVestingClaimWaitMs(createdAt, v.StartDelaySeconds, cliff, maxWait); waitMs > 0 {
+		r.logf("    ⏳ %s 等待 %ds 后领取(cliff 未到)", who, waitMs/1000)
+		time.Sleep(time.Duration(waitMs) * time.Millisecond)
 	}
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "ClaimVesting", provider.Args{
 		"claimant": holder.Address, "vesting_id": vid,
@@ -1256,7 +1281,7 @@ func actVcIssue(x *seedActCtx) seedStepOutcome {
 	if count < 1 {
 		count = 1
 	}
-	items, err := IssueVcToAccount(r.mc, issuer, user, prefix, count, r.logf)
+	items, hashes, err := IssueVcToAccountWithHashes(r.mc, issuer, user, prefix, count, r.logf)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("vc %s→%s: %w", vi.IssuerName, x.target, err)}
 	}
@@ -1268,7 +1293,7 @@ func actVcIssue(x *seedActCtx) seedStepOutcome {
 	}
 	return x.ok(fmt.Sprintf("%d 张凭证(非有效 %v)", len(items), invalid), map[string]any{
 		"issuer": vi.IssuerName, "schema": vi.Schema,
-		"count": len(items), "invalid": invalid,
+		"count": len(items), "invalid": invalid, "txHashes": hashes,
 	})
 }
 

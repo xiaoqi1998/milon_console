@@ -80,6 +80,7 @@ var seedParamConsumers = map[string]string{
 	"vest.create.periods":           "plan:spec.Vesting.Periods",
 	"vest.create.startDelaySeconds": "plan:spec.Vesting.StartDelaySeconds",
 	"vest.claim.tolerateNoClaimable": "run:actVestClaim",
+	"vest.claim.maxWaitSec":           "run:actVestClaim",
 
 	// ---------- vc ----------
 	"vc.issue.schemaPrefix":  "run:actVcIssue",

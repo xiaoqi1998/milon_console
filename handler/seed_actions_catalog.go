@@ -281,6 +281,8 @@ func seedActionCatalog() []SeedActionSpec {
 
 		act(52, "vest.claim", "vesting", "领取释放", []string{"vest.create"}, []string{seedTargetVestings},
 			pBool("tolerateNoClaimable", "无可领时跳过", true).desc("541 = cliff 未到,不落幂等键,重跑再试"),
+			pInt("maxWaitSec", "最多等待", 240).bounds(0, 900).unit("s").
+				desc("距可领时刻不超过该值就等待后再领;超出照旧延后(重跑再试)"),
 		).perTarget().tolerable(541),
 
 		// ---------- vc ----------
@@ -352,7 +354,7 @@ func seedActionCatalog() []SeedActionSpec {
 		).perTarget().tolerable(513),
 
 		act(81, "tx.batch_transfer", "txs", "MIL 批量转账", []string{"acct.faucet"}, []string{seedTargetTxs},
-			pStr("from", "出资方", "admin"),
+			pStr("from", "出资方", "").desc("留空 = 用计划里的 batchFrom(默认 admin 会把管理员余额转走)"),
 			pInt("toCount", "收款人数", 0).bounds(0, 200).desc("0 = 用计划里的 batchTo"),
 			pInt("ratioPercent", "转账比例", 98).bounds(1, 100).unit("%").
 				desc("按出资方余额的百分比均分给各收款人,留余量作 gas"),

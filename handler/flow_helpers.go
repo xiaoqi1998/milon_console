@@ -210,8 +210,11 @@ func flowEnsureFaucet(mc *milon.Client, addr crypto.Address, sk crypto.SecretKey
 		return step, fmt.Errorf("build faucet tx: %w", err)
 	}
 	if err := submitClaimFaucetTx(mc, tx); err != nil {
-		// 常见幂等场景:24h 内重复领水被拒,但余额足够 → 放行
-		if after, berr := mc.BalanceOf(&addr); berr == nil && after >= flowGasThreshold {
+		// 常见幂等场景:24h 内重复领水被拒,但余额够付后续交易 → 放行。
+		// 「够用」用 seedFaucetMinGas(40 万)而非 flowGasThreshold(200 万):
+		// 后者是「无需领水」的充足线,水龙头单次只给 1 MIL,余额永远达不到它,
+		// 于是每次被拒都被判成失败(P10)。
+		if after, berr := mc.BalanceOf(&addr); berr == nil && after >= seedFaucetMinGas {
 			step.Skipped = true
 			step.BalanceAfter = fmt.Sprint(after)
 			step.Detail = "faucet rejected but balance is sufficient: " + err.Error()
@@ -222,7 +225,7 @@ func flowEnsureFaucet(mc *milon.Client, addr crypto.Address, sk crypto.SecretKey
 
 	txHash := txHashHex(tx)
 	if _, err := mc.WaitForTransaction(txHash, milon.WithWaitRequestID(lib.RequestID(1))); err != nil {
-		if after, berr := mc.BalanceOf(&addr); berr == nil && after >= flowGasThreshold {
+		if after, berr := mc.BalanceOf(&addr); berr == nil && after >= seedFaucetMinGas {
 			step.Claimed = true
 			step.TxHash = txHash
 			step.BalanceAfter = fmt.Sprint(after)

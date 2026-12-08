@@ -110,33 +110,44 @@ func seedAccountFromExternalKey(addr, privKey, curve, pubKey string) (*SeedPlanA
 // 幂等:领水/DID/组织注册/披露全部可重入;重复发同一 schema → already。
 // 全部凭证上链返回 nil;HasValidVcFromIssuer=false(冻结/撤销)不算失败,是正常生命周期状态。
 func IssueVcToAccount(mc *milon.Client, issuer, subject *SeedPlanAccount, schemaPrefix string, count int, logf func(string, ...any)) ([]vcFlowVerifyItem, error) {
+	items, _, err := IssueVcToAccountWithHashes(mc, issuer, subject, schemaPrefix, count, logf)
+	return items, err
+}
+
+// IssueVcToAccountWithHashes 同上,额外返回披露交易的 txHash 列表(F8:报告须能反查 gas)。
+func IssueVcToAccountWithHashes(mc *milon.Client, issuer, subject *SeedPlanAccount, schemaPrefix string, count int, logf func(string, ...any)) ([]vcFlowVerifyItem, []string, error) {
 	log := func(format string, a ...any) {
 		if logf != nil {
 			logf(format, a...)
 		}
 	}
-	// [1] 双方领水(幂等)。冷却中被拒但余额足够时不应中断——后续交易需要 gas,
-	// 余额够就能继续;真正的余额不足会在提交时暴露。
-	if step, err := flowEnsureFaucet(mc, *issuer.ADR, issuer.SK, issuer.PUB); err != nil {
-		if !seedFaucetUsable(mc, *issuer.ADR, err) {
-			return nil, fmt.Errorf("issuer faucet: %w", err)
+	// [1] 双方 gas:余额够用(≥ seedFaucetMinGas)就不再调领水——冷却期长达 24h,
+	// 每次都试一次只会刷一屏必败的噪音(P10:那次任务 24 次)。
+	// 真正的余额不足会在后续提交时暴露。
+	ensureGas := func(who string, acct *SeedPlanAccount) error {
+		if bal, berr := mc.BalanceOf(acct.ADR); berr == nil && bal >= seedFaucetMinGas {
+			return nil
 		}
-		log("    ⚠ issuer 领水被拒但余额可用,继续: %v", err)
-		_ = step
+		if _, err := flowEnsureFaucet(mc, *acct.ADR, acct.SK, acct.PUB); err != nil {
+			if !seedFaucetUsable(mc, *acct.ADR, err) {
+				return fmt.Errorf("%s faucet: %w", who, err)
+			}
+			log("    ⚠ %s 领水被拒但余额可用,继续: %v", who, err)
+		}
+		return nil
 	}
-	if step, err := flowEnsureFaucet(mc, *subject.ADR, subject.SK, subject.PUB); err != nil {
-		if !seedFaucetUsable(mc, *subject.ADR, err) {
-			return nil, fmt.Errorf("subject faucet: %w", err)
-		}
-		log("    ⚠ subject 领水被拒但余额可用,继续: %v", err)
-		_ = step
+	if err := ensureGas("issuer", issuer); err != nil {
+		return nil, nil, err
+	}
+	if err := ensureGas("subject", subject); err != nil {
+		return nil, nil, err
 	}
 	// [2][3] issuer 建 Organization DID + 注册组织/schema(幂等)
 	issuerOpts := &vcFlowDidOptions{Alias: issuer.Alias, Suffix: &issuer.AliasSuffix,
 		AvatarURI: issuer.AvatarURL, AliasOptional: true}
 	issuerDidStep, err := vcFlowEnsureDID(mc, *issuer.ADR, issuer.SK, issuer.PUB, "Organization", issuerOpts)
 	if err != nil {
-		return nil, fmt.Errorf("issuer did: %w", err)
+		return nil, nil, fmt.Errorf("issuer did: %w", err)
 	}
 	if strings.Contains(issuerDidStep.Detail, "alias occupied") {
 		log("    ⚠ 别名 %s 已被占用,跳过绑定(DID 本体不受影响)", issuer.Alias)
@@ -146,14 +157,14 @@ func IssueVcToAccount(mc *milon.Client, issuer, subject *SeedPlanAccount, schema
 		schemas = append(schemas, fmt.Sprintf("%s%d", schemaPrefix, i))
 	}
 	if _, err := vcFlowEnsureOrganization(mc, *issuer.ADR, issuer.SK, issuer.PUB, schemas); err != nil {
-		return nil, fmt.Errorf("register organization: %w", err)
+		return nil, nil, fmt.Errorf("register organization: %w", err)
 	}
 	// [4] subject 建 Personal DID(幂等)
 	subjectOpts := &vcFlowDidOptions{Alias: subject.Alias, Suffix: &subject.AliasSuffix,
 		AvatarURI: subject.AvatarURL, AliasOptional: true}
 	subjectDidStep, err := vcFlowEnsureDID(mc, *subject.ADR, subject.SK, subject.PUB, "Personal", subjectOpts)
 	if err != nil {
-		return nil, fmt.Errorf("subject did: %w", err)
+		return nil, nil, fmt.Errorf("subject did: %w", err)
 	}
 	if strings.Contains(subjectDidStep.Detail, "alias occupied") {
 		log("    ⚠ 别名 %s 已被占用,跳过绑定(DID 本体不受影响)", subject.Alias)
@@ -161,17 +172,22 @@ func IssueVcToAccount(mc *milon.Client, issuer, subject *SeedPlanAccount, schema
 	// [5] 链下签发 count 张
 	chainID, err := flowChainID(mc)
 	if err != nil {
-		return nil, fmt.Errorf("chain id: %w", err)
+		return nil, nil, fmt.Errorf("chain id: %w", err)
 	}
 	creds, err := buildVcFlowCredentials(chainID, *issuer.ADR, *subject.ADR,
 		issuer.SK, issuer.PUB, schemaPrefix, count, nil)
 	if err != nil {
-		return nil, fmt.Errorf("build credentials: %w", err)
+		return nil, nil, fmt.Errorf("build credentials: %w", err)
 	}
 	// [6] 逐张披露(幂等)
+	txHashes := []string{}
 	for _, cred := range creds {
-		if _, _, _, err := vcFlowDisclose(mc, *subject.ADR, subject.SK, subject.PUB, *issuer.ADR, cred); err != nil {
-			return nil, fmt.Errorf("disclose %s: %w", cred.Schema, err)
+		_, _, txHash, derr := vcFlowDisclose(mc, *subject.ADR, subject.SK, subject.PUB, *issuer.ADR, cred)
+		if derr != nil {
+			return nil, nil, fmt.Errorf("disclose %s: %w", cred.Schema, derr)
+		}
+		if txHash != "" {
+			txHashes = append(txHashes, txHash)
 		}
 	}
 	// [7] 回读验证:披露上链即链路完成
@@ -184,9 +200,9 @@ func IssueVcToAccount(mc *milon.Client, issuer, subject *SeedPlanAccount, schema
 		}
 	}
 	if !allOnChain {
-		return nil, fmt.Errorf("凭证披露丢失: %v", items)
+		return nil, nil, fmt.Errorf("凭证披露丢失: %v", items)
 	}
-	return items, nil
+	return items, txHashes, nil
 }
 
 // VcIssue POST /api/tool/vc-issue — 给派生账户发证书。
