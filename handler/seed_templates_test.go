@@ -30,26 +30,15 @@ func TestSeedPresets_ThreeValid(t *testing.T) {
 }
 
 func TestSeedPresets_Matrix(t *testing.T) {
-	specOf := func(k string) seedPlanSpec {
-		list, err := SeedActionsForPreset(k)
-		if err != nil {
-			t.Fatal(err)
-		}
-		resolved, errs := seedNormalizeActions(list, seedDefaultRunOptions())
-		if len(errs) > 0 {
-			t.Fatalf("预设 %s 归一失败: %v", k, errs)
-		}
-		return seedPlanSpecFromActions(resolved)
-	}
-	mini, full := specOf("minimal"), specOf("full")
+	mini, full := seedPresetSpec(t, "minimal"), seedPresetSpec(t, "full")
 	if mini.Accounts.Count != 3 || mini.Multisig.Count != 0 || mini.Accounts.VcCert {
 		t.Errorf("minimal 矩阵不符: %+v", mini)
 	}
 	if mini.Tokens.Count != 1 || len(mini.Tokens.Decimals) != 1 || mini.Tokens.Decimals[0] != 6 {
 		t.Errorf("minimal 代币矩阵不符: %+v", mini.Tokens)
 	}
-	if full.Accounts.Count != 12 || full.Multisig.Count != 2 || full.Tokens.Count != 10 ||
-		full.Tokens.ComplianceCount != 2 || full.SFT.Count != 3 || !full.SFT.PostOps {
+	if full.Accounts.Count != 100 || full.Multisig.Count != 5 || full.Tokens.Count != 20 ||
+		full.Tokens.ComplianceCount != 2 || full.SFT.Count != 10 || !full.SFT.PostOps {
 		t.Errorf("full 矩阵不符: %+v", full)
 	}
 	if len(full.Tokens.Decimals) != 10 {

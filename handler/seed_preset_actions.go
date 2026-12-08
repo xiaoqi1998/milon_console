@@ -44,13 +44,10 @@ func seedActionPresets() []SeedActionPreset {
 		}},
 	}
 
-	// ---------- standard:8 账号 · 3 代币(1 合规) · 1 多签 · 2 SFT ----------
+	// ---------- standard:8 账号 · 3 代币(1 合规) · 1 多签 · 2 SFT×5 槽 ----------
 	standard := []SeedActionConfig{
 		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 8}},
 		{ID: "acct.did", Enabled: true},
-		{ID: "acct.balance_tiers", Enabled: true, Params: map[string]any{
-			"tiers": []any{"one"},
-		}},
 		{ID: "ms.create", Enabled: true, Params: map[string]any{
 			"count": 1, "signers": 5, "threshold": 3,
 		}},
@@ -71,8 +68,9 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "cmp.reject_uncertified", Enabled: true},
 		{ID: "cmp.verify_config", Enabled: true},
 		{ID: "sft.create", Enabled: true, Params: map[string]any{"count": 2}},
+		// slotsPerSft 2 → 5:五种场景各有一个槽(原先只有 2 种场景能成为槽位)
 		{ID: "sft.slot", Enabled: true, Params: map[string]any{
-			"slotsPerSft": 2, "tokensPerSlot": 3,
+			"slotsPerSft": 5, "tokensPerSlot": 3,
 			"scenarios": []any{"transferable", "frozen", "merge", "burn", "reject_transfer"},
 		}},
 		{ID: "sft.post_burn", Enabled: true},
@@ -85,24 +83,39 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "tx.expect_fail", Enabled: true},
 	}
 
-	// ---------- full:12 账号 · 10 代币(2 合规) · 2 多签 · 3 SFT ----------
+	// ---------- full:规模优先·大量 —— 100 账号 / 20 代币(2 合规) / 5 多签 /
+	// 10 SFT×10 槽×20 张(2000 张) / 10 托管计划,目录动作全开 ----------
 	full := []SeedActionConfig{
-		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 12}},
+		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 100}},
 		{ID: "acct.did", Enabled: true},
-		{ID: "acct.balance_tiers", Enabled: true, Params: map[string]any{
-			"tiers": []any{"hundred", "thousand", "ten_k"},
-		}},
+		{ID: "acct.consolidate", Enabled: true},
 		{ID: "ms.create", Enabled: true, Params: map[string]any{
-			"count": 2, "signers": 5, "threshold": 3,
+			"count": 5, "signers": 5, "threshold": 3,
 		}},
 		{ID: "ms.faucet", Enabled: true},
 		{ID: "ms.did", Enabled: true},
 		{ID: "tok.create", Enabled: true, Params: map[string]any{
-			"count": 10, "decimals": []any{0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
+			"count": 20, "decimals": []any{0, 1, 2, 3, 4, 5, 6, 7, 8, 9},
 		}},
 		{ID: "tok.mint", Enabled: true},
 		{ID: "tok.freeze_demo", Enabled: true},
-		{ID: "vc.issue", Enabled: true},
+		{ID: "sft.create", Enabled: true, Params: map[string]any{"count": 10}},
+		{ID: "sft.slot", Enabled: true, Params: map[string]any{
+			"slotsPerSft": 10, "tokensPerSlot": 20,
+			"scenarios": []any{"transferable", "frozen", "merge", "burn", "reject_transfer"},
+			"holderMode": "rotate",
+		}},
+		{ID: "sft.post_burn", Enabled: true},
+		{ID: "sft.post_transfer", Enabled: true},
+		{ID: "sft.post_reject_transfer", Enabled: true},
+		{ID: "sft.post_freeze", Enabled: true},
+		{ID: "sft.post_merge", Enabled: true},
+		{ID: "vest.mint_escrow", Enabled: true},
+		{ID: "vest.create", Enabled: true, Params: map[string]any{"plans": 10, "recipients": 3}},
+		{ID: "vest.claim", Enabled: true},
+		{ID: "vc.issue", Enabled: true, Params: map[string]any{"leaveUncertified": 1}},
+		{ID: "vc.freeze", Enabled: true},
+		{ID: "vc.revoke", Enabled: true},
 		{ID: "cmp.credential_id", Enabled: true},
 		{ID: "cmp.create_token", Enabled: true, Params: map[string]any{"count": 2}},
 		{ID: "cmp.set_mode", Enabled: true},
@@ -111,16 +124,6 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "cmp.accept_transfer", Enabled: true},
 		{ID: "cmp.reject_uncertified", Enabled: true},
 		{ID: "cmp.verify_config", Enabled: true},
-		{ID: "sft.create", Enabled: true, Params: map[string]any{"count": 3}},
-		{ID: "sft.slot", Enabled: true, Params: map[string]any{
-			"slotsPerSft": 2, "tokensPerSlot": 3,
-			"scenarios": []any{"transferable", "frozen", "merge", "burn", "reject_transfer"},
-		}},
-		{ID: "sft.post_burn", Enabled: true},
-		{ID: "sft.post_transfer", Enabled: true},
-		{ID: "sft.post_reject_transfer", Enabled: true},
-		{ID: "sft.post_freeze", Enabled: true},
-		{ID: "sft.post_merge", Enabled: true},
 		{ID: "tx.mil_transfer", Enabled: true},
 		{ID: "tx.batch_transfer", Enabled: true},
 		{ID: "tx.expect_fail", Enabled: true},
@@ -128,7 +131,7 @@ func seedActionPresets() []SeedActionPreset {
 
 	return []SeedActionPreset{
 		{Key: "minimal", Name: "极简", Description: "3 账号 · 1 代币 · 1 SFT —— 冒烟,分钟级", Actions: minimal},
-		{Key: "standard", Name: "标准", Description: "8 账号 · 3 代币(含 1 合规) · 1 多签 · 2 SFT —— 日常开发", Actions: standard},
-		{Key: "full", Name: "全量", Description: "12 账号 · 10 代币全精度(含 2 合规) · 2 多签 · 3 SFT —— 发布前回归", Actions: full},
+		{Key: "standard", Name: "标准", Description: "8 账号 · 3 代币(含 1 合规) · 1 多签 · 2 SFT×5 槽 —— 日常开发", Actions: standard},
+		{Key: "full", Name: "全量", Description: "100 账号 · 20 代币(含 2 合规) · 5 多签 · 10 SFT×10 槽×20 张(2000 张) · 10 托管计划 —— 新链全量,约 50 分钟", Actions: full},
 	}
 }

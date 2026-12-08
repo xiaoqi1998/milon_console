@@ -88,7 +88,8 @@ func TestSeedAccountsEndpoint_Derived(t *testing.T) {
 			t.Fatalf("缺账户 %s, got %v", want.name, got)
 		}
 	}
-	// 分角色计数(full: 10 代币账户(含 2 合规) + 3 SFT + 2 多签)
+	// 分角色计数(full 2026-12-08 起为「规模优先·大量」:
+	// 20 代币账户(含 2 合规) + 10 SFT + 5 多签)
 	var tokRole, sftRole, msRole int
 	for _, g := range got {
 		switch g.role {
@@ -100,8 +101,8 @@ func TestSeedAccountsEndpoint_Derived(t *testing.T) {
 			msRole++
 		}
 	}
-	if tokRole != 10 || sftRole != 3 || msRole != 2 {
-		t.Fatalf("token/sft/multisig 账户数 = %d/%d/%d, want 10/3/2", tokRole, sftRole, msRole)
+	if tokRole != 20 || sftRole != 10 || msRole != 5 {
+		t.Fatalf("token/sft/multisig 账户数 = %d/%d/%d, want 20/10/5", tokRole, sftRole, msRole)
 	}
 }
 
