@@ -571,6 +571,21 @@ func TestSeedReportAllGreenIsCompleted(t *testing.T) {
 	}
 }
 
+// TestSeedReportDeferredOnlyIsCompleted 只有延后不算错误(P7):
+// 延后是「当下做不了、重跑可续」,不是失败。
+func TestSeedReportDeferredOnlyIsCompleted(t *testing.T) {
+	c := newSeedReportCollector("job1", "hash1")
+	c.add(SeedStepResult{Action: "a", Status: seedStepOK})
+	c.add(SeedStepResult{Action: "b", Status: seedStepDeferred, Error: "faucet cooldown"})
+	rep := c.finish("")
+	if rep.Counts.Deferred != 1 {
+		t.Fatalf("延后计数应保留: %+v", rep.Counts)
+	}
+	if rep.Status != seedRunCompleted {
+		t.Fatalf("只有延后应为 completed, got %q", rep.Status)
+	}
+}
+
 // TestSeedReportFatalIsFailed 出现 fatal 必须整体 failed。
 func TestSeedReportFatalIsFailed(t *testing.T) {
 	c := newSeedReportCollector("job1", "hash1")

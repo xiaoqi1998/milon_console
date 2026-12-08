@@ -1584,7 +1584,7 @@ func actTxExpectFail(x *seedActCtx) seedStepOutcome {
 	if err == nil {
 		return x.failf("预期失败交易(%s)竟然成功——环境异常!", f.Detail)
 	}
-	if !seedHasCode(err.Error(), expect) {
+	if !seedExpectCodeMatched(expect, err.Error()) {
 		return seedStepOutcome{Err: fmt.Errorf("预期错误码 %d 不符: %v", expect, truncateErr(err))}
 	}
 	return x.expected(fmt.Sprintf("预期失败实测 ✓ %s", f.Detail), map[string]any{

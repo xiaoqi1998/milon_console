@@ -119,7 +119,9 @@ func (c *seedReportCollector) recount() {
 	c.rep.Counts = n
 }
 
-// finish 收尾:有 fatal → failed;有 failed/deferred → completed_with_errors;否则 completed。
+// finish 收尾:有 fatal → failed;有 failed → completed_with_errors;否则 completed。
+// 延后(deferred)不算错误:它是「当下做不了、重跑可续」,counts.deferred 仍如实保留,
+// 由前端按 counts 展示「完成 · 有延后」(P7 / F1)。
 func (c *seedReportCollector) finish(fatalMsg string) SeedReport {
 	c.recount()
 	c.rep.FinishedAt = time.Now().UnixMilli()
@@ -127,7 +129,7 @@ func (c *seedReportCollector) finish(fatalMsg string) SeedReport {
 	case fatalMsg != "" || c.rep.Counts.Fatal > 0:
 		c.rep.Status = seedRunFailed
 		c.rep.Fatal = fatalMsg
-	case c.rep.Counts.Failed > 0 || c.rep.Counts.Deferred > 0:
+	case c.rep.Counts.Failed > 0:
 		c.rep.Status = seedRunCompletedErrors
 	default:
 		c.rep.Status = seedRunCompleted
