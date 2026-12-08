@@ -125,11 +125,46 @@ func seedEstimateAdminGas(ap seedActionPlan, plan SeedPlan) uint64 {
 	return g
 }
 
+// seedVestingEscrowNeed 全部托管计划需要的 MIL 出资(Σ 每计划 Σ recipients.total)。
+// 2026-12-08 实跑回归:CreateVesting 要 admin 用 MIL 一次性支付托管总额
+// (10 计划 × 3 人 × 110 万 = 3,300 万),这不是 gas —— 漏算它会让归集「补足」
+// 一个错误的缺口,后段 10 个 vest.create 全部 513。
+func seedVestingEscrowNeed(plan SeedPlan) uint64 {
+	var sum uint64
+	for _, v := range plan.Vestings {
+		for _, r := range v.Recipients {
+			sum += r.Total
+		}
+	}
+	return sum
+}
+
+// seedEstimateAdminNeed admin 本轮需要的 MIL 总量 = gas 支出 + 托管出资本金。
+// 归集按这个口径补缺口(不是纯 gas)。
+func seedEstimateAdminNeed(ap seedActionPlan, plan SeedPlan) uint64 {
+	need := seedEstimateAdminGas(ap, plan)
+	if act, ok := seedActionByID(ap, "vest.create"); ok && act.Params.Int("plans", 0) > 0 {
+		need += seedVestingEscrowNeed(plan)
+	}
+	return need
+}
+
+// seedActionByID 从已解析动作清单取一个动作。
+func seedActionByID(ap seedActionPlan, id string) (seedResolvedAction, bool) {
+	for _, a := range ap.Actions {
+		if a.Spec.ID == id {
+			return a, true
+		}
+	}
+	return seedResolvedAction{}, false
+}
+
 // seedConsolidationPlan 归集方案:返回每个用户应转出的金额(与 balances 等长)。
 //   - adminBal ≥ need → 全 0
-//   - 单户可转出 = 余额 − keep − 一笔转账的 gas
+//   - 单户可转出 = 余额 − keep − 自付预留 − 一笔转账的 gas
+//   - reserves 与 balances 等长;nil = 无自付预留
 //   - maxAccounts ≤ 0 表示不限户数
-func seedConsolidationPlan(need, adminBal uint64, balances []uint64, keep uint64, maxAccounts int) []uint64 {
+func seedConsolidationPlan(need, adminBal uint64, balances []uint64, keep uint64, maxAccounts int, reserves []uint64) []uint64 {
 	out := make([]uint64, len(balances))
 	if need <= adminBal {
 		return out
@@ -143,10 +178,15 @@ func seedConsolidationPlan(need, adminBal uint64, balances []uint64, keep uint64
 		if maxAccounts > 0 && used >= maxAccounts {
 			break
 		}
-		if bal <= keep+seedGasMilTransfer {
+		var reserve uint64
+		if i < len(reserves) {
+			reserve = reserves[i]
+		}
+		// 该户自己后面还要自付:留够 keep + reserve + gas,不够就跳过(不收成负数)
+		if bal <= keep+reserve+seedGasMilTransfer {
 			continue
 		}
-		give := bal - keep - seedGasMilTransfer
+		give := bal - keep - reserve - seedGasMilTransfer
 		if give > gap {
 			give = gap
 		}
@@ -299,24 +339,30 @@ func seedEstimateRun(ap seedActionPlan, plan SeedPlan) SeedRunEstimate {
 
 	tx := seedEstimateTxs(ap, plan)
 
+	// admin 需求 = gas + 托管出资本金(后者是 2026-12-08 实跑漏算的大头)
 	adminGas := seedEstimateAdminGas(ap, plan)
+	adminNeed := seedEstimateAdminNeed(ap, plan)
 	safety, keep, maxAccounts := int64(130), uint64(200_000), 20
-	if act, ok := byID["acct.consolidate"]; ok {
+	if act, ok := seedActionByID(ap, "acct.consolidate"); ok {
 		safety = act.Params.Int("safetyPercent", 130)
 		keep = act.Params.Uint("keepPerAccount", 200_000)
 		maxAccounts = int(act.Params.Int("maxAccounts", 20))
 	}
-	adminSafe := adminGas * uint64(safety) / 100
+	// 安全系数只乘 gas(出资是确定金额,不需要余量)
+	adminSafe := adminGas*uint64(safety)/100 + (adminNeed - adminGas)
 
-	// 归集户数:假设管理员领到 1 MIL、每个用户领到 1 MIL 并已付 DID。
+	// 归集户数:假设管理员领到 1 MIL、每个用户领到 1 MIL 并已付 DID;
+	// 自付预留同 actConsolidate 口径。
 	balances := make([]uint64, len(plan.Users))
-	for i := range balances {
+	reserves := make([]uint64, len(plan.Users))
+	for i, u := range plan.Users {
 		if seedMil > seedGasDid {
 			balances[i] = seedMil - seedGasDid
 		}
+		reserves[i] = seedSelfPayReserve(plan, u.Name)
 	}
 	consolidate := 0
-	for _, give := range seedConsolidationPlan(adminSafe, seedMil, balances, keep, maxAccounts) {
+	for _, give := range seedConsolidationPlan(adminSafe, seedMil, balances, keep, maxAccounts, reserves) {
 		if give > 0 {
 			consolidate++
 		}
@@ -362,4 +408,12 @@ func seedEstimateRun(ap seedActionPlan, plan SeedPlan) SeedRunEstimate {
 		TxCount: tx, AdminGas: adminGas, AdminGasSafe: adminSafe,
 		ConsolidateAccounts: consolidate, DurationSec: int(dur), WaitSec: wait,
 	}
+}
+
+// seedEstimateAdminNeedSafe 与 actConsolidate 同口径的归集目标:
+// gas × 安全系数 + 托管出资本金(出资是确定金额,不放大)。
+func seedEstimateAdminNeedSafe(ap seedActionPlan, plan SeedPlan, safetyPercent int64) uint64 {
+	gas := seedEstimateAdminGas(ap, plan)
+	escrow := seedEstimateAdminNeed(ap, plan) - gas
+	return gas*uint64(safetyPercent)/100 + escrow
 }

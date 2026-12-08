@@ -369,7 +369,10 @@ func actConsolidate(x *seedActCtx) seedStepOutcome {
 	safety := x.params.Int("safetyPercent", 130)
 	maxAccounts := int(x.params.Int("maxAccounts", 20))
 
-	need := seedEstimateAdminGas(r.actPlan, r.plan) * uint64(safety) / 100
+	// admin 需求 = gas × 安全系数 + 托管出资本金(后者是 2026-12-08 实跑漏算的大头:
+	// CreateVesting 要 admin 用 MIL 支付托管总额,10 个计划共 3,300 万)。
+	// 安全系数只乘 gas:出资是确定金额,放大只会多收用户的钱。
+	need := seedEstimateAdminNeedSafe(r.actPlan, r.plan, safety)
 	adminBal, err := r.mc.BalanceOf(admin.ADR)
 	if err != nil && !isAccountNotFoundErr(err.Error()) {
 		return seedStepOutcome{Err: fmt.Errorf("查 admin 余额: %w", err)}
@@ -388,7 +391,13 @@ func actConsolidate(x *seedActCtx) seedStepOutcome {
 			balances[i] = b
 		}
 	}
-	plan := seedConsolidationPlan(need, adminBal, balances, keep, maxAccounts)
+	// 自付预留:合规 owner/minter/victim、互转与批量出资方、SFT 后置持有人
+	// 后面还要自己付 gas,归集不能把他们的钱收空(2026-12-08 实跑回归)
+	reserves := make([]uint64, len(r.plan.Users))
+	for i, u := range r.plan.Users {
+		reserves[i] = seedSelfPayReserve(r.plan, u.Name)
+	}
+	plan := seedConsolidationPlan(need, adminBal, balances, keep, maxAccounts, reserves)
 
 	collected := uint64(0)
 	failed := 0

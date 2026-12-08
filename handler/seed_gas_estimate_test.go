@@ -60,13 +60,13 @@ func TestSeedConsolidationPlan(t *testing.T) {
 	const gas = uint64(4359)
 
 	// 管理员已够 → 全 0
-	got := seedConsolidationPlan(1_000_000, 1_500_000, []uint64{1_000_000, 1_000_000}, keep, 0)
+	got := seedConsolidationPlan(1_000_000, 1_500_000, []uint64{1_000_000, 1_000_000}, keep, 0, nil)
 	if got[0] != 0 || got[1] != 0 {
 		t.Fatalf("余额充足应返回空: %v", got)
 	}
 
 	// 缺口 800k:第一户可转 1_000_000 − keep − gas = 795,641,不足部分由第二户补
-	got = seedConsolidationPlan(1_800_000, 1_000_000, []uint64{1_000_000, 1_000_000}, keep, 0)
+	got = seedConsolidationPlan(1_800_000, 1_000_000, []uint64{1_000_000, 1_000_000}, keep, 0, nil)
 	if got[0] != 1_000_000-keep-gas {
 		t.Fatalf("第一户应转 %d, got %d", 1_000_000-keep-gas, got[0])
 	}
@@ -75,13 +75,13 @@ func TestSeedConsolidationPlan(t *testing.T) {
 	}
 
 	// 户数上限
-	got = seedConsolidationPlan(5_000_000, 0, []uint64{1_000_000, 1_000_000, 1_000_000}, keep, 2)
+	got = seedConsolidationPlan(5_000_000, 0, []uint64{1_000_000, 1_000_000, 1_000_000}, keep, 2, nil)
 	if got[2] != 0 {
 		t.Fatalf("maxAccounts=2 时第三户不得被收: %v", got)
 	}
 
 	// 余额不足自留额 + gas 的户跳过
-	got = seedConsolidationPlan(500_000, 0, []uint64{keep + gas, 1_000_000}, keep, 0)
+	got = seedConsolidationPlan(500_000, 0, []uint64{keep + gas, 1_000_000}, keep, 0, nil)
 	if got[0] != 0 {
 		t.Fatalf("不够自留额的户应跳过: %v", got)
 	}
