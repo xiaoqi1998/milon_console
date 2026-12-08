@@ -2815,9 +2815,12 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 #### 71z. 2026-12-08 full 扩量（规模优先·大量）
 
 **预设**
-- `full`：100 账号 · 20 代币（含 2 合规）· 5 多签（3-of-5）· 10 SFT × 10 槽 × 20 张（2000 张）· 10 托管计划（每计划 3 人 + 领取）；目录动作全开（含 `acct.consolidate`）；约 50 分钟。
+- `full`：100 账号 · 20 代币（含 2 合规）· 5 多签（3-of-5）· 10 SFT × 10 槽 × 20 张（2000 张）· 10 托管计划（每计划 3 人 + 领取，每人 `total=100000` / `initial=20000`）；目录动作全开（含 `acct.consolidate`）；约 50 分钟。
 - `standard`：规模不变，`sft.slot.slotsPerSft` 2 → 5（五种场景各有一个槽），不再含 `acct.balance_tiers`。
 - `minimal`：不变。
+
+> **托管额为何是 10 万**（2026-12-08 实跑回归）：`CreateVesting` 要求 admin 用 MIL 一次性支付托管总额（Σ recipients.total），这**不是 gas**。目录默认 `total=1000000` 会让 10 计划 × 3 人合计出资 3,300 万，而链上 100 个用户余额合计仅约 1,218 万、admin 单次只能领 1 MIL —— 归集补不够，10 个 `vest.create` 全部 513。故 full 显式降到 10 万（出资 300 万），`initial` 同步降到 2 万（首释 + 每期释放量须 ≤ total，链端 537）。
+> `estimate.adminGasSafe` = gas × 安全系数 + 托管出资本金；归集按它补缺口，并为**后续要自付的账户**（合规 owner/minter/victim、互转与批量出资方、SFT 后置持有人）留出预留，不会把他们的钱收空。
 
 **新增动作**
 - `acct.consolidate`（order 13，整块执行）：按实测成本表估算本轮管理员 gas 缺口，从用户归集补足。参数 `keepPerAccount`（默认 200000）、`safetyPercent`（默认 130，100..300）、`maxAccounts`（默认 20，0 = 不限）。产物 `{need, adminBalance, collected, from, shortfall, failed}`。
