@@ -413,7 +413,10 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 		r.rep.add(SeedStepResult{
 			Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
 			Status: seedStepSkipped, Detail: "幂等命中(已完成)", Data: data,
-			Ms: time.Since(start).Milliseconds(),
+			// 回填产物里的 txHash:否则幂等命中的步骤在报告里查不到交易,
+			// 事后无法反查 gas(2026-12-08 实跑核对发现)
+			TxHash: seedIdempotentTxHash(data),
+			Ms:     time.Since(start).Milliseconds(),
 		})
 		r.logf("  = %s 已完成,跳过", seedStepLabel(spec, target))
 		return
