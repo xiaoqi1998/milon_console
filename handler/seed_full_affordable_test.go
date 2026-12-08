@@ -16,8 +16,8 @@ const seedFullMaxAdminNeed = uint64(13_000_000)
 
 func TestSeedPreset_FullVestingTotalIsAffordable(t *testing.T) {
 	ap, plan := seedEstimatePlanOf(t, "full")
-	if len(plan.Vestings) != 10 {
-		t.Fatalf("full 须有 10 个托管计划, got %d", len(plan.Vestings))
+	if len(plan.Vestings) == 0 {
+		t.Fatal("full 须保留托管计划(演示价值)")
 	}
 	escrow := seedVestingEscrowNeed(plan)
 	need := seedEstimateAdminNeedSafe(ap, plan, 130)

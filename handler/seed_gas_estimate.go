@@ -125,18 +125,16 @@ func seedEstimateAdminGas(ap seedActionPlan, plan SeedPlan) uint64 {
 	return g
 }
 
-// seedVestingEscrowNeed 全部托管计划需要的 MIL 出资(Σ 每计划 Σ recipients.total)。
-// 2026-12-08 实跑回归:CreateVesting 要 admin 用 MIL 一次性支付托管总额
-// (10 计划 × 3 人 × 110 万 = 3,300 万),这不是 gas —— 漏算它会让归集「补足」
-// 一个错误的缺口,后段 10 个 vest.create 全部 513。
+// seedVestingCreatorMinBalance 链端 CreateVesting 要求 creator 持有的 MIL 下限。
+// 2026-12-08 实测两轮:total=110 万与 total=10 万的 required 都是 3,700,000
+// —— 与参数无关,是固定门槛。故托管需求按「计划数 × 门槛」计,不按 Σtotal。
+const seedVestingCreatorMinBalance = uint64(3_700_000)
+
+// seedVestingEscrowNeed 托管出资需求:每个计划按链端固定门槛计。
+// 回归:曾按 Σ recipients.total 算,漏算了这个门槛,导致归集补的缺口不对、
+// 后段 vest.create 全部 513。
 func seedVestingEscrowNeed(plan SeedPlan) uint64 {
-	var sum uint64
-	for _, v := range plan.Vestings {
-		for _, r := range v.Recipients {
-			sum += r.Total
-		}
-	}
-	return sum
+	return uint64(len(plan.Vestings)) * seedVestingCreatorMinBalance
 }
 
 // seedEstimateAdminNeed admin 本轮需要的 MIL 总量 = gas 支出 + 托管出资本金。

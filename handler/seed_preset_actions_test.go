@@ -84,8 +84,10 @@ func TestSeedPresetActions_FullSpec(t *testing.T) {
 	if got.SFT.HolderMode != "rotate" {
 		t.Errorf("full 持有人应为 rotate: %q", got.SFT.HolderMode)
 	}
-	if got.Vesting.Plans != 10 || got.Vesting.Recipients != 3 || !got.Vesting.Claim {
-		t.Errorf("full 托管应为 10 计划 × 3 人 + 领取: %+v", got.Vesting)
+	// 托管:链端 CreateVesting 要求 creator 持有 370 万 MIL 固定门槛(与 total 无关),
+	// devNet 上 admin 可用约 900 万,故 full 只保留 1 个计划(见 seed_full_affordable_test.go)
+	if got.Vesting.Plans != 1 || got.Vesting.Recipients != 3 || !got.Vesting.Claim {
+		t.Errorf("full 托管应为 1 计划 × 3 人 + 领取: %+v", got.Vesting)
 	}
 	if got.Accounts.LeaveUncertified != 1 {
 		t.Errorf("full 应留 1 个无证用户: %d", got.Accounts.LeaveUncertified)

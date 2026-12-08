@@ -10,17 +10,29 @@ import "testing"
 // seedVestingEscrowNeed 的实现见 seed_gas_estimate.go。
 // 托管出资总额 = Σ 计划 Σ 领取人 total。
 
-// TestSeedVestingEscrowNeed 托管出资总额 = Σ 计划 Σ 领取人 total。
+// TestSeedVestingEscrowNeed 托管出资按「计划数 × 链端固定门槛」计。
+// 门槛与 recipients/total 无关(2026-12-08 两轮实测:total 差 11 倍,required 都是 370 万)。
 func TestSeedVestingEscrowNeed(t *testing.T) {
-	plan := SeedPlan{Vestings: []SeedVestingSpec{
-		{Recipients: []SeedVestingRecipientSpec{{Total: 1_100_000}, {Total: 1_100_000}, {Total: 1_100_000}}},
-		{Recipients: []SeedVestingRecipientSpec{{Total: 500_000}}},
-	}}
-	if got := seedVestingEscrowNeed(plan); got != 3_800_000 {
-		t.Fatalf("托管出资 = %d, want 3,800,000", got)
+	one := SeedPlan{Vestings: []SeedVestingSpec{{
+		Recipients: []SeedVestingRecipientSpec{{Total: 100_000}, {Total: 110_000}, {Total: 120_000}},
+	}}}
+	if got := seedVestingEscrowNeed(one); got != seedVestingCreatorMinBalance {
+		t.Fatalf("1 个计划需求 = %d, want 门槛 %d", got, seedVestingCreatorMinBalance)
 	}
 	if got := seedVestingEscrowNeed(SeedPlan{}); got != 0 {
 		t.Fatalf("无托管计划应为 0, got %d", got)
+	}
+	three := SeedPlan{Vestings: []SeedVestingSpec{{}, {}, {}}}
+	if got := seedVestingEscrowNeed(three); got != 3*seedVestingCreatorMinBalance {
+		t.Fatalf("3 个计划需求 = %d, want %d", got, 3*seedVestingCreatorMinBalance)
+	}
+	// 门槛与 total 无关:同样 1 个计划,total 差 11 倍 → 需求相同
+	big := SeedPlan{Vestings: []SeedVestingSpec{{
+		Recipients: []SeedVestingRecipientSpec{{Total: 1_100_000}, {Total: 1_210_000}, {Total: 1_320_000}},
+	}}}
+	if seedVestingEscrowNeed(one) != seedVestingEscrowNeed(big) {
+		t.Fatalf("门槛须与 total 无关: %d vs %d",
+			seedVestingEscrowNeed(one), seedVestingEscrowNeed(big))
 	}
 }
 
@@ -43,15 +55,9 @@ func TestSeedEstimateAdminGas_IncludesVestingEscrow(t *testing.T) {
 	if gasOnly >= need {
 		t.Fatal("含托管出资的需求须大于纯 gas 预估")
 	}
-	// 出资须与预设的每人 total 对得上:3 人 × 10 计划 × total
-	wantEscrow := uint64(0)
-	for _, v := range plan.Vestings {
-		for _, r := range v.Recipients {
-			wantEscrow += r.Total
-		}
-	}
-	if escrow != wantEscrow {
-		t.Fatalf("托管出资 %d 与计划 recipients 合计 %d 不一致", escrow, wantEscrow)
+	// 出资须与计划数 × 链端门槛对得上
+	if want := uint64(len(plan.Vestings)) * seedVestingCreatorMinBalance; escrow != want {
+		t.Fatalf("托管出资 %d 与 计划数×门槛 %d 不一致", escrow, want)
 	}
 }
 
