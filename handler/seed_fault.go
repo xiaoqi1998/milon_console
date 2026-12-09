@@ -50,6 +50,8 @@ var seedFatalNeedles = []string{
 
 // seedTransientNeedles 确定「未被受理」的瞬态错:节点在入队前就拒绝了,重发不会重复执行。
 // status 4 = lib.RpcResponseStatusUnavailable(gosdk lib/rpcResponse.go)。
+// 网关 502:请求在网关层就被拒(body 是网关自己写的 error code),没进链 —— 可安全重发。
+// 2026-12-09 部署实例实跑:一轮 759 步里 221 条失败大半是它,修前判 business 一次都不重试。
 var seedTransientNeedles = []string{
 	"verify queue full",
 	"queue full",
@@ -58,6 +60,7 @@ var seedTransientNeedles = []string{
 	"rate limit",
 	"service unavailable",
 	"status 429",
+	"status 502",
 	"status 503",
 	"node is busy",
 	"mempool full",
@@ -73,6 +76,8 @@ var seedAmbiguousNeedles = []string{
 	"connection reset",
 	"broken pipe",
 	"error status 5",
+	// 交易已提交、查回执时才 502:可能已上链,绝不重发(优先级高于 transient 的 status 502)
+	"wait tx",
 }
 
 // seedDeferredCodes 当下做不了、重跑可继续的链端码:541 无可领(cliff 未到)、
@@ -105,7 +110,10 @@ var seedIdempotentNeedles = []string{
 }
 
 // seedClassifyErr 错误文案 → 分级。判定顺序即优先级:fatal 最先(不可达时其余判定无意义),
-// 其后 deferred / idempotent(链端语义明确)→ transient → ambiguous → business 兜底。
+// 其后 deferred / idempotent(链端语义明确)→ ambiguous → transient → business 兜底。
+//
+// ambiguous 先于 transient:两类可能同时命中(如「wait tx … HTTP status 502」既含 status 502
+// 又含 wait tx),而 ambiguous 的语义是「可能已上链」—— 重发会重复铸币,必须优先保住。
 func seedClassifyErr(msg string) seedErrClass {
 	if msg == "" {
 		return seedErrBusiness
@@ -122,11 +130,11 @@ func seedClassifyErr(msg string) seedErrClass {
 	if seedIsIdempotentErr(msg) {
 		return seedErrIdempotent
 	}
-	if seedIsTransientErr(msg) {
-		return seedErrTransient
-	}
 	if seedIsAmbiguousErr(msg) {
 		return seedErrAmbiguous
+	}
+	if seedIsTransientErr(msg) {
+		return seedErrTransient
 	}
 	return seedErrBusiness
 }

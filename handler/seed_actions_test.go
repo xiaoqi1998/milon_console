@@ -144,6 +144,24 @@ func TestSeedClassifyRealChainErrors(t *testing.T) {
 			want: seedErrTransient,
 		},
 		{
+			// 2026-12-09 部署实例实跑:网关返回 502(请求没进链),221 条失败里大半是它。
+			// 修前判 business —— 一次都不重试。
+			name: "网关 502(提交阶段)",
+			msg:  "acct.did test38: submit_tx returned HTTP status 502, body: 6572726f7220636f64653a203530320a",
+			want: seedErrTransient,
+		},
+		{
+			name: "网关 502(无包装前缀)",
+			msg:  "submit_tx returned HTTP status 502, body: 6572726f7220636f64653a203530320a",
+			want: seedErrTransient,
+		},
+		{
+			// 反向:交易已提交、查回执时才 502 —— 可能已上链,绝不能重发
+			name: "查回执时 502 属模糊",
+			msg:  "wait tx 3Xyz: submit_tx returned HTTP status 502, body: 6572726f72",
+			want: seedErrAmbiguous,
+		},
+		{
 			name: "token already exists",
 			msg:  "submit_tx returned error status 6: {Message:simulate tx error: token already exists (token: CvgtVC7rg75XxAHDPXrZifay2D2)}",
 			want: seedErrIdempotent,
