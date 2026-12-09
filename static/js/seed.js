@@ -680,6 +680,8 @@ function seedUpdateActStat() {
   var total = (seedCatalog.actions || []).length;
   var on = Object.keys(seedActState).filter(function (k) { return seedActState[k].enabled; }).length;
   box.textContent = '已勾 ' + on + ' / ' + total + ' 项' + (on === 0 ? '（全关 = 不会执行任何动作）' : '');
+  // 左栏「动作编排」旁的读数(seed_shell.js 提供;加载顺序在后,运行期才调用)
+  if (typeof seedRailCount === 'function') seedRailCount('seedRailCntActions', on + '/' + total);
 }
 
 // 本地动作态 → 请求体 actions(全量下发,enabled=false 的由服务端过滤)
@@ -801,24 +803,28 @@ if (typeof document !== 'undefined' && seedEl('seedStartBtn')) {
   }
 }
 
-// ==================== 标签页切换(v3) ====================
+// ==================== 视图切换(v4:左栏五视图) ====================
+var SEED_TAB_PANELS = {
+  overview: 'seedTabOverview', generate: 'seedTabGenerate',
+  coverage: 'seedTabCoverage', runs: 'seedTabRuns', actions: 'seedTabActions',
+};
+
 function seedCurrentTab() {
-  var el = document.querySelector('.seed-tab.active');
+  var el = document.querySelector('[data-seedtab].active');
   return el ? el.getAttribute('data-seedtab') : 'overview';
 }
 
+// seedSwitchTab 切换子视图;切走前把主区滚回顶部(否则新视图停在上一视图的滚动位置)
 function seedSwitchTab(name) {
-  document.querySelectorAll('.seed-tab').forEach(function (t) {
+  document.querySelectorAll('[data-seedtab]').forEach(function (t) {
     t.classList.toggle('active', t.getAttribute('data-seedtab') === name);
   });
-  var panels = {
-    overview: 'seedTabOverview', generate: 'seedTabGenerate',
-    coverage: 'seedTabCoverage', runs: 'seedTabRuns',
-  };
-  Object.keys(panels).forEach(function (k) {
-    var p = seedEl(panels[k]);
+  Object.keys(SEED_TAB_PANELS).forEach(function (k) {
+    var p = seedEl(SEED_TAB_PANELS[k]);
     if (p) p.classList.toggle('active', k === name);
   });
+  var main = seedEl('seedMain');
+  if (main) main.scrollTop = 0;
   if (name === 'overview' && typeof refreshSeedOverview === 'function') refreshSeedOverview();
   if (name === 'generate' && typeof seedLoadGenCatalog === 'function') seedLoadGenCatalog();
   if (name === 'coverage' && typeof seedLoadCoverage === 'function') seedLoadCoverage();
@@ -826,7 +832,7 @@ function seedSwitchTab(name) {
 }
 
 if (typeof document !== 'undefined') {
-  document.querySelectorAll('.seed-tab').forEach(function (t) {
+  document.querySelectorAll('[data-seedtab]').forEach(function (t) {
     t.addEventListener('click', function () {
       seedSwitchTab(t.getAttribute('data-seedtab'));
     });

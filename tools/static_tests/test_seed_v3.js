@@ -31,24 +31,26 @@ for (const id of removed) {
   }
 }
 
-// 高级模式默认折叠
-if (!/id="seedAdvanced"[^>]*data-collapsed="true"/.test(html)) {
-  console.error('seedAdvanced 须默认折叠');
+// 动作编排是左栏第 5 个一级视图(2026-12-09 仪表台改造:不再是折叠区)
+if (!html.includes('data-seedtab="actions"') || !html.includes('id="seedTabActions"')) {
+  console.error('动作编排须是左栏一级视图(data-seedtab="actions" + #seedTabActions)');
   failed++;
 }
 
-// 四个 tab 按钮
-for (const t of ['overview', 'generate', 'coverage', 'runs']) {
+// 五个子视图(总览 / 生成 / 方法覆盖 / 执行记录 / 动作编排)
+for (const t of ['overview', 'generate', 'coverage', 'runs', 'actions']) {
   if (!html.includes(`data-seedtab="${t}"`)) {
     console.error(`缺失 tab: ${t}`);
     failed++;
   }
 }
 
-// 危险按钮须红色
-if (!/id="seedDatasetDelete"[^>]*|class="btn btn-danger btn-sm" id="seedDatasetDelete"/.test(html)) {
-  console.error('删除按钮须用 btn-danger');
-  failed++;
+// 危险按钮须红色(两个删除本地记录的按钮都在右栏「危险操作」卡里)
+for (const id of ['seedDatasetDelete', 'seedChainReset']) {
+  if (!new RegExp('class="[^"]*btn-danger[^"]*"[^>]*id="' + id + '"|id="' + id + '"[^>]*class="[^"]*btn-danger').test(html)) {
+    console.error(`${id} 须用 btn-danger`);
+    failed++;
+  }
 }
 
 if (failed > 0) {
