@@ -223,7 +223,9 @@ function seedRenderActionTrace(actions) {
 
 // ---------- 启动 + 轮询 ----------
 
-function seedBeginJob(jobId) {
+// seedBeginJob 启动轮询。preset:预设键(动作编排启动的自定义任务为空)—— 第一个快照里没有它,
+// 右栏任务卡靠它显示预设名;之后轮询回来的快照自带 preset。
+function seedBeginJob(jobId, preset) {
   seedState.jobId = jobId;
   try { localStorage.setItem(SEED_JOB_KEY, jobId); } catch (e) { /* 隐私模式不阻塞 */ }
   if (seedEl('seedJobId')) seedEl('seedJobId').textContent = jobId;
@@ -233,6 +235,9 @@ function seedBeginJob(jobId) {
   if (log) { log.textContent = ''; log.classList.remove('is-error'); }
   if (seedEl('seedAddrBox')) seedEl('seedAddrBox').style.display = 'none';
   if (seedEl('seedReport')) seedEl('seedReport').style.display = 'none';
+  if (typeof seedOnJobSnapshot === 'function') {
+    seedOnJobSnapshot({ id: jobId, status: 'running', preset: preset || '', startedAt: Date.now(), progress: null });
+  }
   seedPoll();
 }
 
@@ -285,6 +290,7 @@ function seedFetchOnce(jobId) {
       if (!body.success) { seedClearJob(); return; }
       var d = body.data;
       if (seedEl('seedStatus')) seedEl('seedStatus').textContent = d.status || '';
+      if (typeof seedOnJobSnapshot === 'function') seedOnJobSnapshot(d);
       seedRenderStages(d.stages);
       seedRenderLogs(d.logs);
       seedRenderReport(d.report, d.assets, d.actions);
@@ -327,6 +333,7 @@ function seedPoll() {
       }
       var d = body.data;
       if (seedEl('seedStatus')) seedEl('seedStatus').textContent = d.status || '';
+      if (typeof seedOnJobSnapshot === 'function') seedOnJobSnapshot(d);
       seedRenderStages(d.stages);
       seedRenderLogs(d.logs);
       if (d.status === 'completed' || d.status === 'completed_with_errors' || d.status === 'failed') {
@@ -455,6 +462,8 @@ function startSeedJob() {
         .then(function (res) {
           if (res.code === 202 && res.body.success) {
             seedBeginJob(res.body.data.jobId);
+            // 实时进度在「执行记录」页(2026-12-09 从本页搬走):启动后切过去,否则这里什么都看不到
+            seedSwitchTab('runs');
             // 账号固定保护:记住本次成功启动的短语(总览回填 + 短语漂移警告的基准)
             if (typeof seedRememberPhrase === 'function') seedRememberPhrase(seedSeedPhrase());
             if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
@@ -829,6 +838,9 @@ function seedSwitchTab(name) {
   });
   var main = seedEl('seedMain');
   if (main) main.scrollTop = 0;
+  // 子视图写进 hash:不论从左栏点还是程序化跳转(启动后跳执行记录 / 右栏点最近任务),
+  // 刷新都能回到同一视图。此前只在左栏按钮的监听里写,程序化跳转后 hash 停在旧视图(2026-12-09 实测)
+  if (typeof seedApplyHash === 'function') seedApplyHash(name);
   if (name === 'overview' && typeof refreshSeedOverview === 'function') refreshSeedOverview();
   if (name === 'generate' && typeof seedLoadGenCatalog === 'function') seedLoadGenCatalog();
   if (name === 'coverage' && typeof seedLoadCoverage === 'function') seedLoadCoverage();
@@ -1092,7 +1104,7 @@ function seedBulkRun() {
     var jobId = body.data.jobId;
     if (out) out.textContent = '任务 ' + jobId + ' 运行中…(进度见「执行记录」)';
     // 复用现有轮询:把 jobId 塞进 seedState 再启动
-    if (typeof seedBeginJob === 'function') seedBeginJob(jobId);
+    if (typeof seedBeginJob === 'function') seedBeginJob(jobId, payload.preset);
     seedSwitchTab('runs');
     if (typeof seedLoadRuns === 'function') seedLoadRuns();
   }).catch(function (err) {

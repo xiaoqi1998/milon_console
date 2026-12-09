@@ -705,11 +705,18 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
             <div class="seed-head">
               <div>
                 <h2>执行记录</h2>
-                <p>落盘保留 7 天;点一条查看阶段、日志与逐步明细。</p>
+                <p>落盘保留 7 天;点一条查看阶段、日志与逐步明细。正在跑的任务在顶部实时更新。</p>
               </div>
               <div class="seed-acts">
                 <button class="btn btn-sm" type="button" id="seedRunsRefresh">刷新</button>
               </div>
+            </div>
+            <div class="seed-panel" id="seedLivePanel">
+              <div class="seed-panel-h"><h3>实时进度</h3><span class="muted">job <span id="seedJobId">—</span> · 状态 <span id="seedStatus">idle</span></span></div>
+              <div id="seedLiveProgress"></div>
+              <pre class="vc-result" id="seedStages" style="min-height:0">尚未启动</pre>
+              <pre class="vc-result" id="seedLog" style="max-height:360px">尚未启动</pre>
+              <pre class="vc-result" id="seedReport" style="display:none;max-height:320px"></pre>
             </div>
             <div class="seed-toolbar"><span class="muted" id="seedRunsStat"></span></div>
             <div id="seedRunsList"></div>
@@ -760,12 +767,7 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
                 <pre class="vc-result" id="seedAddrTable">-</pre>
                 <button class="btn btn-sm" type="button" id="seedAddrCopy">复制地址表</button>
               </div>
-              <div class="seed-panel">
-                <div class="seed-panel-h"><h3>执行进度</h3><span class="muted">job <span id="seedJobId">—</span> · 状态 <span id="seedStatus">idle</span></span></div>
-                <pre class="vc-result" id="seedStages" style="min-height:0">尚未启动</pre>
-                <pre class="vc-result" id="seedLog" style="max-height:360px">尚未启动</pre>
-                <pre class="vc-result" id="seedReport" style="display:none;max-height:320px"></pre>
-              </div>
+              <!-- 实时进度(job / 阶段 / 日志 / 报告)自 2026-12-09 起在「执行记录」页顶部的 #seedLivePanel -->
             </div>
           </section>
 
@@ -799,7 +801,7 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
             <div class="seed-card-h"><h4>当前任务</h4></div>
             <div id="seedJobBody"></div>
           </div>
-          <div class="seed-card seed-hide" id="seedAsideRunsBox">
+          <div class="seed-card" id="seedAsideRunsBox">
             <div class="seed-card-h"><h4>最近任务</h4></div>
             <ul class="seed-list" id="seedAsideRuns"></ul>
           </div>
