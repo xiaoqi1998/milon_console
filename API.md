@@ -2815,7 +2815,7 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 #### 71z. 2026-12-08 full 扩量（规模优先·大量）
 
 **预设**
-- `full`：100 账号 · 20 代币（含 2 合规）· 5 多签（3-of-5）· 10 SFT × 10 槽 × 20 张（2000 张）· **1 个托管计划**（3 人 + 领取，每人 `total=100000` / `initial=20000`）；目录动作全开（含 `acct.consolidate`）；约 50 分钟。
+- `full`：100 账号 · 20 代币（含 2 合规）· 5 多签（3-of-5）· 10 SFT × 10 槽 × 20 张（2000 张）· **1 个托管计划**（3 人 + 领取，每人 `total=100000` / `initial=20000`）；目录动作全开（含 `acct.consolidate`）；约 57 分钟（736 笔，2026-12-09 `/seed/plan` 实测预估）。
 - `standard`：规模不变，`sft.slot.slotsPerSft` 2 → 5（五种场景各有一个槽），不再含 `acct.balance_tiers`。
 - `minimal`：不变。
 
@@ -3189,13 +3189,13 @@ curl -X POST http://localhost:8080/api/tool/vc-issue -H 'Content-Type: applicati
     "seedPhrase": "milon-devnet-seed-v1",
     "legacy": false,
     "entities": {
-      "accounts":   [{"name": "test01", "status": "ok"}],
-      "multisig":   [{"name": "ms01", "status": "ok"}],
+      "accounts":   [{"name": "test01", "status": "ok", "did": "ok"}],
+      "multisig":   [{"name": "ms01", "status": "ok", "address": "2EaVXv...", "threshold": 3, "signers": 5}],
       "tokens":     [{"symbol": "ST01", "address": "49F6zi...", "decimals": 6, "name": "..."}],
-      "sfts":       [{"key": "set01", "address": "4Wa7DE...", "slots": [{"slotId": 5, "transferable": true, "tokenIds": [13,14,15], "scenario": "transferable"}]}],
+      "sfts":       [{"key": "set01", "address": "4Wa7DE...", "slots": [{"slotId": 5, "transferable": true, "tokenIds": [13,14,15], "scenario": "transferable", "index": 1}]}],
       "vestings":   [{"key": "vp01", "status": "ok"}],
-      "credentials":[{"target": "kycorg|test01", "status": "ok"}],
-      "compliance": [{"symbol": "SCUSD", "address": "5DhThC..."}]
+      "credentials":[{"target": "test01", "status": "ok"}],
+      "compliance": [{"symbol": "SCUSD", "address": "5DhThC...", "status": "ok"}]
     },
     "modules": {"actions": {"tok.create:ST01": {...}}},
     "stageCount": 42
@@ -3204,6 +3204,15 @@ curl -X POST http://localhost:8080/api/tool/vc-issue -H 'Content-Type: applicati
 ```
 
 `entities` 由 `actions` 模块的 stage 键派生（`handler/seed_dataset_view.go`，纯函数）。前端不再自己解析 stage 键——那是 v2 总览长期失效的根因。`legacy: true` 表示登记表 `data/seed_datasets.json` 里查不到该 id（口径变更前的旧数据），只读展示。
+
+**实体字段口径**（2026-12-09 补全，供测试数据页总览使用）：
+
+| 实体 | 字段 | 来源 stage | 说明 |
+| --- | --- | --- | --- |
+| `accounts[]` | `name` / `status` / `did` | `acct.faucet:<name>`、`acct.did:<name>` | 名单 = 领水 ∪ 建 DID，按名字升序；`status` 是领水状态，`did` 是建 DID 状态（`skipped` 多为「DID already exists」）。没跑过对应动作时该键存在、值为 `null` |
+| `multisig[]` | `name` / `status` / `address` / `threshold` / `signers` | `ms.create:<name>` | `signers` 是签者人数 |
+| `compliance[]` | `symbol` / `address` / `status` | `cmp.create_token:<symbol>` | 该动作**幂等命中**时落盘的载荷不带 `symbol`/`address`，`symbol` 回落为 target，`address` 为 `null` |
+| `credentials[]` | `target` / `status` | `vc.issue:<账户名>` | 一条 = 给某账户签发一次（可含多张） |
 
 **执行记录**：job 快照落盘 `data/seed_jobs/<jobId>.json`，进程重启后 `/status/:id` 与 `/runs` 仍可查。启动时清理 `finishedAt` 早于 7 天的记录；运行中的不删。
 

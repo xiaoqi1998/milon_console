@@ -84,7 +84,7 @@ func seedActionPresets() []SeedActionPreset {
 	}
 
 	// ---------- full:规模优先·大量 —— 100 账号 / 20 代币(2 合规) / 5 多签 /
-	// 10 SFT×10 槽×20 张(2000 张) / 10 托管计划,目录动作全开 ----------
+	// 10 SFT×10 槽×20 张(2000 张) / 1 托管计划,目录动作全开 ----------
 	full := []SeedActionConfig{
 		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 100}},
 		{ID: "acct.did", Enabled: true},
@@ -139,6 +139,6 @@ func seedActionPresets() []SeedActionPreset {
 	return []SeedActionPreset{
 		{Key: "minimal", Name: "极简", Description: "3 账号 · 1 代币 · 1 SFT —— 冒烟,分钟级", Actions: minimal},
 		{Key: "standard", Name: "标准", Description: "8 账号 · 3 代币(含 1 合规) · 1 多签 · 2 SFT×5 槽 —— 日常开发", Actions: standard},
-		{Key: "full", Name: "全量", Description: "100 账号 · 20 代币(含 2 合规) · 5 多签 · 10 SFT×10 槽×20 张(2000 张) · 10 托管计划 —— 新链全量,约 50 分钟", Actions: full},
+		{Key: "full", Name: "全量", Description: "100 账号 · 20 代币(含 2 合规) · 5 多签 · 10 SFT×10 槽×20 张(2000 张) · 1 托管计划 —— 新链全量,约 57 分钟", Actions: full},
 	}
 }

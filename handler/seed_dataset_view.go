@@ -37,6 +37,8 @@ func deriveSeedEntities(stages map[string]any) seedDatasetEntities {
 	}
 	sftSlots := map[string][]map[string]any{}
 	sftAddr := map[string]string{}
+	acctFaucet := map[string]any{} // 账号名 → 领水状态
+	acctDid := map[string]any{}    // 账号名 → 建 DID 状态
 
 	keys := make([]string, 0, len(stages))
 	for k := range stages {
@@ -52,12 +54,13 @@ func deriveSeedEntities(stages map[string]any) seedDatasetEntities {
 		}
 		switch action {
 		case "acct.faucet":
-			e.Accounts = append(e.Accounts, map[string]any{
-				"name": target, "status": payload["status"],
-			})
+			acctFaucet[target] = payload["status"]
+		case "acct.did":
+			acctDid[target] = payload["status"]
 		case "ms.create":
 			e.Multisig = append(e.Multisig, map[string]any{
-				"name": target, "status": payload["status"],
+				"name": target, "status": payload["status"], "address": payload["address"],
+				"threshold": seedEntityUint(payload["threshold"]), "signers": seedEntityLen(payload["signers"]),
 			})
 		case "tok.create":
 			e.Tokens = append(e.Tokens, map[string]any{
@@ -89,10 +92,32 @@ func deriveSeedEntities(stages map[string]any) seedDatasetEntities {
 				"target": target, "status": payload["status"],
 			})
 		case "cmp.create_token":
+			// 幂等命中分支落盘的载荷不带 symbol(2026-12-09 实测),target 就是符号
+			sym, _ := payload["symbol"].(string)
+			if sym == "" {
+				sym = target
+			}
 			e.Compliance = append(e.Compliance, map[string]any{
-				"symbol": payload["symbol"], "address": payload["address"],
+				"symbol": sym, "address": payload["address"], "status": payload["status"],
 			})
 		}
+	}
+
+	// 账号名单 = 领水 ∪ 建 DID:只开其中一个动作时也要有账号可展示
+	acctNames := make([]string, 0, len(acctFaucet)+len(acctDid))
+	for name := range acctFaucet {
+		acctNames = append(acctNames, name)
+	}
+	for name := range acctDid {
+		if _, ok := acctFaucet[name]; !ok {
+			acctNames = append(acctNames, name)
+		}
+	}
+	sort.Strings(acctNames)
+	for _, name := range acctNames {
+		e.Accounts = append(e.Accounts, map[string]any{
+			"name": name, "status": acctFaucet[name], "did": acctDid[name],
+		})
 	}
 
 	sftKeys := make([]string, 0, len(sftAddr))
@@ -128,6 +153,17 @@ func seedEntityUint(v any) uint64 {
 		return uint64(n)
 	case int32:
 		return uint64(n)
+	}
+	return 0
+}
+
+// seedEntityLen 兼容 []any(JSON 往返)与 []string(原生)两种切片,取长度。
+func seedEntityLen(v any) uint64 {
+	switch s := v.(type) {
+	case []any:
+		return uint64(len(s))
+	case []string:
+		return uint64(len(s))
 	}
 	return 0
 }
