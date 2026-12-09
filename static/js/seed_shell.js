@@ -153,7 +153,8 @@ function seedBindAsideRunClick() {
     var btn = ev.target && ev.target.closest ? ev.target.closest('[data-job]') : null;
     if (!btn) return;
     if (typeof seedSwitchTab === 'function') seedSwitchTab('runs');
-    if (typeof seedOpenRun === 'function') seedOpenRun(btn.getAttribute('data-job'));
+    // force:右栏点进来是「要看这条」,已展开时保持展开而不是收起
+    if (typeof seedOpenRun === 'function') seedOpenRun(btn.getAttribute('data-job'), true);
   });
 }
 

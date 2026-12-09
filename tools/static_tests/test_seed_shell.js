@@ -244,9 +244,9 @@ check('初始化时加载最近任务', /function seedInitShell\(\)[\s\S]*seedLo
   nodes.seedAsideRunsBox = { classList: cls(['seed-hide']) };
   nodes.seedJobCard = { classList: cls(['seed-hide']) };
   nodes.seedRailCntRuns = { textContent: '' };
-  let switched = null, opened = null, loadedRuns = 0, asideFetch = 0;
+  let switched = null, opened = null, openedForce = null, loadedRuns = 0, asideFetch = 0;
   global.seedSwitchTab = (name) => { switched = name; };
-  global.seedOpenRun = (id) => { opened = id; };
+  global.seedOpenRun = (id, force) => { opened = id; openedForce = force; };
   global.seedLoadRuns = () => { loadedRuns++; };
   const list = [{ jobId: 'j2', status: 'completed', preset: 'standard', startedAt: T0, counts: { deferred: 1 } },
     { jobId: 'j1', status: 'completed_with_errors', preset: 'full', startedAt: T0, counts: { failed: 2 } }];
@@ -257,6 +257,8 @@ check('初始化时加载最近任务', /function seedInitShell\(\)[\s\S]*seedLo
   check('最近任务:整行可点(事件委托)', typeof nodes.seedAsideRuns.listeners.click === 'function');
   nodes.seedAsideRuns.listeners.click({ target: { closest: () => ({ getAttribute: (k) => (k === 'data-job' ? 'j2' : null) }) } });
   check('点最近任务:切到执行记录页并打开该条', switched === 'runs' && opened === 'j2', switched + '/' + opened);
+  // 右栏是「要看这条」:已展开的也保持展开,不能被当成切换而收起(2026-12-09 回归)
+  check('点最近任务:强制展开', openedForce === true);
   seedRenderAsideRuns([]);
   check('最近任务:空列表占位 + 左栏清空', nodes.seedAsideRuns.innerHTML.indexOf('暂无执行记录') >= 0 && nodes.seedRailCntRuns.textContent === '');
   global.apiFetch = () => Promise.reject(new Error('down'));
