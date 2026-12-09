@@ -53,6 +53,53 @@ check('有 seedAccountsReady', typeof seedAccountsReady === 'function');
   await p2;
   check('目录失败后 accounts 请求仍会发出(可降级)', sent2 === 1);
 
+  // 4. accounts 失败、dataset 成功:降级渲染(不报错)
+  let rendered = null;
+  seedRenderDatasetEntities = function (list) { rendered = list; };
+  const box4 = { innerHTML: '', appendChild() {} };
+  global.document = { getElementById: (id) => (id === 'seedOverviewCards' ? box4 : null), addEventListener() {} };
+  let failAccounts = true;
+  global.apiFetch = (url) => Promise.resolve({ json: async () => (url === '/api/tool/seed/dataset'
+    ? { success: true, data: { datasets: [{ datasetId: 'd1' }], updatedAt: 1 } }
+    : (failAccounts ? { success: false, message: '须指定 actions 或 preset' } : { success: true, data: { accounts: [], seedPhrase: 'p' } })) });
+  refreshSeedOverview();
+  await new Promise((r) => setTimeout(r, 20));
+  check('accounts 失败时仍按数据集渲染', Array.isArray(rendered) && rendered.length === 1, JSON.stringify(rendered));
+
+  // 5. 连点刷新:过期响应不得覆盖新数据
+  let resolveOld;
+  global.apiFetch = (url) => {
+    if (url === '/api/tool/seed/dataset') {
+      return new Promise((r) => { resolveOld = r; });   // 第一次(旧)请求挂起
+    }
+    return Promise.resolve({ json: async () => ({ success: false }) });
+  };
+  rendered = null;
+  refreshSeedOverview();                                 // 旧请求:挂起
+  global.apiFetch = (url) => Promise.resolve({ json: async () => (url === '/api/tool/seed/dataset'
+    ? { success: true, data: { datasets: [{ datasetId: 'new' }], updatedAt: 2 } }
+    : { success: false }) });
+  refreshSeedOverview();                                 // 新请求:立即返回
+  await new Promise((r) => setTimeout(r, 20));
+  check('新响应先到:渲染新数据', !!rendered && rendered[0].datasetId === 'new', JSON.stringify(rendered));
+  resolveOld({ json: async () => ({ success: true, data: { datasets: [{ datasetId: 'old' }], updatedAt: 1 } }) });
+  await new Promise((r) => setTimeout(r, 20));
+  check('旧响应后到:被丢弃,不覆盖', !!rendered && rendered[0].datasetId === 'new', JSON.stringify(rendered));
+
+  // 6. dataset 也失败:渲染空态错误卡,不再回落 v2 的 seedRenderOverview(它会按 configHash 重建下拉,与 v4 打架)
+  const cards = { innerHTML: 'stale', children: [], appendChild(c) { this.children.push(c); } };
+  global.document = { getElementById: (id) => (id === 'seedOverviewCards' ? cards : null), addEventListener() {} };
+  global.el = (tag, attrs) => ({ tag, attrs });
+  let v2Called = 0;
+  seedRenderOverview = function () { v2Called++; };
+  global.apiFetch = () => Promise.resolve({ json: async () => ({ success: false, message: 'dataset down' }) });
+  refreshSeedOverview();
+  await new Promise((r) => setTimeout(r, 20));
+  check('加载失败显示空态错误卡', cards.innerHTML === '' && cards.children.length === 1 &&
+    cards.children[0].attrs.class === 'seed-empty' && String(cards.children[0].attrs.text).indexOf('总览加载失败') >= 0,
+    JSON.stringify(cards));
+  check('加载失败不再回落 v2 渲染', v2Called === 0);
+
   console.log(failed === 0 ? 'test_seed_catalog_ready: 全部通过' : '\n' + failed + ' 项断言失败');
   process.exit(failed === 0 ? 0 : 1);
 })();

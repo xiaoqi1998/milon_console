@@ -36,8 +36,12 @@ check('状态文案 有失败', runsJs.includes('有失败'));
 check('状态列调用 seedStatusLabel', runsJs.includes('seedStatusLabel(r.status, r.counts)'));
 
 // 4. 总览实体视图:槽位行显示 scenario + index
-check('总览槽位行用 s.scenario', ovJs.includes('s.scenario'));
-check('总览槽位行用 s.index', ovJs.includes('s.index'));
+// 2026-12-09 实体渲染迁到 seed_overview_v4.js(仪表台改造),断言跟着指向新文件
+const ovV4 = read('static/js/seed_overview_v4.js');
+check('总览槽位行用 s.scenario', ovV4.includes('s.scenario'));
+check('总览槽位行用 s.index', ovV4.includes('s.index'));
+check('总览已引入 v4 脚本', /seed_overview_v4\.js\?v=\d+/.test(html));
+check('v4 脚本在 seed_overview.js 之后', html.indexOf('seed_overview.js?v=') < html.indexOf('seed_overview_v4.js?v='));
 
 // 5. 实体生成器:槽位级候选带 #n
 check('生成器产出槽位级候选', genJs.includes("'|' + s.scenario"));

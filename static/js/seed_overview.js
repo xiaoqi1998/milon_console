@@ -1031,9 +1031,14 @@ function refreshSeedOverview() {
     })
     .catch(function (e) {
       if (seq !== refreshSeedOverview._seq) return;
+      // 数据集也拿不到:清掉旧内容,给空态错误卡。
+      // 不回落 v2 的 seedRenderOverview —— 它会按 configHash 重建下拉,与 v4 的数据集下拉打架。
       seedOverviewState.accounts = [];
-      seedRenderOverview();
-      box.appendChild(el('div', { class: 'vc-card-desc', text: '总览加载失败: ' + (e && e.message || e) }));
+      box.innerHTML = '';
+      box.appendChild(el('div', {
+        class: 'seed-empty',
+        text: '总览加载失败: ' + (e && e.message || e) + '。点右上角「刷新」重试。',
+      }));
     });
 }
 
@@ -1067,99 +1072,9 @@ if (typeof document !== 'undefined' && typeof document.getElementById === 'funct
   }
 }
 
-// ==================== v3:结构化实体视图渲染 ====================
-// 后端 seed_dataset_view.go 已把 stage 键派生为 entities,前端不再解析 stage 键
-// (那是 v2 总览长期失效的根因:期望 modules.tokens["create:ST01"] 而实际是 actions)。
-
-function seedRenderDatasetEntities(datasets) {
-  var box = document.getElementById('seedOverviewCards');
-  if (!box) return;
-  if (!datasets || datasets.length === 0) {
-    box.innerHTML = '<div class="vc-card-desc">暂无数据集。到「生成」页造第一个实体。</div>';
-    seedRenderDatasetSelect(datasets || []);
-    return;
-  }
-  seedRenderDatasetSelect(datasets);
-  var ds = seedPickDataset(datasets);
-  if (!ds) { box.innerHTML = '<div class="vc-card-desc">请选择数据集</div>'; return; }
-  var e = ds.entities || {};
-
-  var sections = [
-    { title: '账号', rows: e.accounts, cols: ['name', 'status'] },
-    { title: '多签', rows: e.multisig, cols: ['name', 'status'] },
-    { title: '代币', rows: e.tokens, cols: ['symbol', 'address', 'decimals'] },
-    { title: 'SFT', rows: e.sfts, cols: ['key', 'address'], slots: true },
-    { title: '分配计划', rows: e.vestings, cols: ['key', 'status'] },
-    { title: '凭证', rows: e.credentials, cols: ['target', 'status'] },
-    { title: '合规代币', rows: e.compliance, cols: ['symbol', 'address'] },
-  ];
-
-  var html = '';
-  sections.forEach(function (sec) {
-    var rows = sec.rows || [];
-    html += '<div class="vc-card" style="margin-bottom:12px">';
-    html += '<div class="vc-card-header"><h3>' + sec.title +
-      ' <span class="vc-card-desc">(' + rows.length + ')</span></h3></div>';
-    if (rows.length === 0) {
-      html += '<div class="vc-card-desc">无</div>';
-    } else {
-      html += '<table class="seed-tree-table"><thead><tr>';
-      sec.cols.forEach(function (c) { html += '<th>' + c + '</th>'; });
-      html += '<th>操作</th></tr></thead><tbody>';
-      rows.forEach(function (r) {
-        html += '<tr>';
-        sec.cols.forEach(function (c) {
-          html += '<td>' + (r[c] == null || r[c] === '' ? '-' : r[c]) + '</td>';
-        });
-        var addr = r.address || '';
-        html += '<td><button class="btn btn-secondary btn-sm seed-chain-lookup" data-addr="' +
-          addr + '">查链上</button></td></tr>';
-        if (sec.slots && r.slots && r.slots.length) {
-          html += '<tr><td colspan="' + (sec.cols.length + 1) + '"><div class="seed-nest">';
-          r.slots.forEach(function (s) {
-            html += '<div class="row">slot ' + s.slotId +
-              ' · ' + (s.scenario || '') + (s.index > 1 ? ' #' + s.index : '') +
-              ' · transferable=' + s.transferable +
-              ' · tokens [' + (s.tokenIds || []).join(', ') + ']</div>';
-          });
-          html += '</div></td></tr>';
-        }
-      });
-      html += '</tbody></table>';
-    }
-    html += '</div>';
-  });
-  box.innerHTML = html;
-
-  box.querySelectorAll('.seed-chain-lookup').forEach(function (btn) {
-    btn.addEventListener('click', function () {
-      var addr = btn.getAttribute('data-addr');
-      if (addr && typeof seedViewCall === 'function') seedViewCall(addr);
-      else if (addr) showToast('地址: ' + addr, 'info');
-    });
-  });
-
-  var info = document.getElementById('seedDatasetInfo');
-  if (info) {
-    info.textContent = ds.seedPhrase
-      ? ('短语 ' + ds.seedPhrase + (ds.legacy ? ' (legacy 只读)' : ''))
-      : ('数据集 ' + ds.datasetId);
-  }
-}
-
-// 数据集下拉:显示可读短语(登记表),查不到则显示 hash + legacy
-function seedRenderDatasetSelect(datasets) {
-  var sel = document.getElementById('seedDatasetSel');
-  if (!sel) return;
-  var html = '';
-  datasets.forEach(function (d) {
-    var label = d.seedPhrase
-      ? d.seedPhrase + (d.legacy ? ' (legacy)' : '')
-      : '数据集 ' + (d.datasetId || 'v1遗留');
-    html += '<option value="' + (d.datasetId || '') + '">' + label + '</option>';
-  });
-  sel.innerHTML = html || '<option value="">(无数据集)</option>';
-}
+// 实体视图的渲染(seedRenderDatasetEntities / seedRenderDatasetSelect)已迁到 seed_overview_v4.js:
+// 2026-12-09 仪表台改造 —— KPI 读数条 + 分节表格,数据主源改为数据集实体 + 账号快照。
+// 本文件只保留取数编排(refreshSeedOverview)、数据集挑选(seedPickDataset)与 v2 的证书/持仓实查。
 
 // seedPickDataset 按当前下拉选中的 datasetId 挑;未选则取第一个。
 // 不能硬取 [0]:多数据集并存时字典序第一个不是"当前正在用的"。
