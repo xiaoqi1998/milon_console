@@ -214,27 +214,38 @@ function seedPreferredPhrase() {
 
 // ---------- 取数封装 ----------
 
+// seedAccountsReady 动作目录就绪(加载失败则 resolve null)。
+// 目录还没开始加载时主动拉一次:总览取数不能抢在目录前面。
+function seedAccountsReady() {
+  if (typeof seedCatalogReady !== 'undefined' && !seedCatalogReady && typeof seedLoadCatalog === 'function') {
+    seedLoadCatalog();
+  }
+  return (typeof seedCatalogReady !== 'undefined' && seedCatalogReady) || Promise.resolve(null);
+}
+
 // config: SeedConfig(与 /api/tool/seed/plan 同构);返回 {seedPhrase, configHash, accounts(含本地派生私钥)}
 function seedFetchAccounts() {
   // 2026-12-03:后端只认 {seedPhrase, actions};config 字段已 400
-  var body = {
-    seedPhrase: seedOverviewSeedPhrase(),
-    actions: (typeof seedCollectActions === 'function') ? seedCollectActions() : [],
-  };
-  return apiFetch('/api/tool/seed/accounts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  }).then(function (r) { return r.json(); })
-    .then(function (body) {
-      if (!body.success) throw new Error(body.message || '账户总表拉取失败');
-      var d = body.data || {};
-      return {
-        seedPhrase: d.seedPhrase || '',
-        configHash: d.configHash || '',
-        accounts: seedAttachKeys(d.accounts || [], d.seedPhrase || ''),
-      };
-    });
+  return seedAccountsReady().then(function () {
+    var body = {
+      seedPhrase: seedOverviewSeedPhrase(),
+      actions: (typeof seedCollectActions === 'function') ? seedCollectActions() : [],
+    };
+    return apiFetch('/api/tool/seed/accounts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    }).then(function (r) { return r.json(); })
+      .then(function (body) {
+        if (!body.success) throw new Error(body.message || '账户总表拉取失败');
+        var d = body.data || {};
+        return {
+          seedPhrase: d.seedPhrase || '',
+          configHash: d.configHash || '',
+          accounts: seedAttachKeys(d.accounts || [], d.seedPhrase || ''),
+        };
+      });
+  });
 }
 
 // 当前选中的 datasetId(下拉框);空 = 未选
@@ -996,21 +1007,30 @@ function seedOverviewSeedPhrase() {
   return el && el.value.trim() ? el.value.trim() : 'milon-devnet-seed-v1';
 }
 
-// 刷新总览:读数据集(结构化 entities)+ 派生账户表,渲染
+// 刷新总览:读数据集(结构化 entities)+ 派生账户表,渲染。
+// accounts 只是补充信息(角色/别名/主体类型):拿不到也照常按数据集实体渲染 ——
+// 否则首屏会停在「总览加载失败」(2026-12-09 实测的必现缺陷)。
+// 自增序号:连点刷新时丢弃过期响应,避免旧数据覆盖新数据。
 function refreshSeedOverview() {
   var box = document.getElementById('seedOverviewCards');
   if (!box) return;
-  Promise.all([seedFetchAccounts(), seedFetchDataset()])
+  var seq = refreshSeedOverview._seq = (refreshSeedOverview._seq || 0) + 1;
+  Promise.all([seedFetchAccounts().catch(function () { return null; }), seedFetchDataset()])
     .then(function (rs) {
+      if (seq !== refreshSeedOverview._seq) return;
       var acc = rs[0], ds = rs[1];
-      seedOverviewState.accounts = acc.accounts;
-      seedOverviewState.seedPhrase = acc.seedPhrase;
-      seedOverviewState.datasetId = acc.datasetId || '';
+      if (acc) {
+        seedOverviewState.accounts = acc.accounts;
+        seedOverviewState.seedPhrase = acc.seedPhrase;
+        seedOverviewState.datasetId = acc.datasetId || '';
+        seedOverviewState.configHash = acc.configHash || '';
+      }
       seedOverviewState.datasets = ds.datasets;
       seedOverviewState.datasetUpdated = ds.updatedAt;
       seedRenderDatasetEntities(ds.datasets);
     })
     .catch(function (e) {
+      if (seq !== refreshSeedOverview._seq) return;
       seedOverviewState.accounts = [];
       seedRenderOverview();
       box.appendChild(el('div', { class: 'vc-card-desc', text: '总览加载失败: ' + (e && e.message || e) }));

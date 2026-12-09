@@ -480,6 +480,9 @@ function startSeedJob() {
 var SEED_ACT_KEY = 'seedV3Actions';
 var seedCatalog = null;   // GET /actions 原始响应
 var seedActState = {};    // id → { enabled:bool, params:object }
+// 目录加载 promise:总览取数(seedFetchAccounts)必须等它 —— seedCollectActions 依赖 seedCatalog,
+// 否则首次加载必发 actions:null → 400「须指定 actions 或 preset」(2026-12-09 首屏实测)
+var seedCatalogReady = null;
 
 function seedActBox() { return seedEl('seedActionList'); }
 
@@ -492,7 +495,7 @@ function seedParamId(actionId, key) {
 }
 
 function seedLoadCatalog() {
-  return apiFetch('/api/tool/seed/actions')
+  var p = apiFetch('/api/tool/seed/actions')
     .then(function (r) { return r.json(); })
     .then(function (body) {
       if (!body.success) { showToast(body.message || '动作目录拉取失败', 'error'); return null; }
@@ -502,6 +505,8 @@ function seedLoadCatalog() {
       return seedCatalog;
     })
     .catch(function (e) { showToast('动作目录拉取失败: ' + e, 'error'); return null; });
+  seedCatalogReady = p;
+  return p;
 }
 
 // 初始动作态:优先本地缓存(用户上次的勾选),否则用服务端 defaults(等价于 standard 模板)
