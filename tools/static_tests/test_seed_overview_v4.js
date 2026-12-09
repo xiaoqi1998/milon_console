@@ -13,13 +13,19 @@ function check(name, cond, detail) {
   else { failed++; console.error('FAIL  ' + name + (detail ? '\n      ' + detail : '')); }
 }
 
+// 挂起保护:async 流程没走到收尾(某个 await 永远不回来)时事件循环会空掉,node 以 0 退出 ——
+// 断言已经失败了却报成功。没正常收尾一律按失败退出。
+let finished = false;
+process.on('exit', (code) => { if (!finished && code === 0) process.exitCode = 1; });
+
 // v4 依赖 seed_overview.js 的全局:这里只注入最小桩
 global.SEED_ROLE_LABELS = { admin: '管理员', user: '用户', issuer: '签发方' };
 global.seedPrivKey = (phrase, role, name) => 'derived:' + role + ':' + name;
 global.apiFetch = () => Promise.resolve({ json: async () => ({ success: true, data: [] }) });
 eval(read('static/js/seed_shell.js'));
 // SEED_V4_SRC:可指向一份被故意改坏的源码做变异抽查(确认断言有区分度),平时不设
-eval(process.env.SEED_V4_SRC ? fs.readFileSync(process.env.SEED_V4_SRC, 'utf8') : read('static/js/seed_overview_v4.js'));
+const v4Src = process.env.SEED_V4_SRC ? fs.readFileSync(process.env.SEED_V4_SRC, 'utf8') : read('static/js/seed_overview_v4.js');
+eval(v4Src);
 
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const ds = {
@@ -172,6 +178,11 @@ check('HTML 行数不超过阈值时不折叠', html.indexOf('seed-more-row') < 
 check('HTML 私钥默认遮蔽', html.indexOf(KEY_ADMIN) < 0 && html.indexOf(KEY_USER) < 0 &&
   html.indexOf('derived:issuer:kycorg') < 0, 'privateKey leaked');
 check('HTML 私钥遮蔽形式', html.indexOf(KEY_ADMIN.slice(0, 10) + '…') >= 0 && html.indexOf(KEY_USER.slice(0, 10) + '…') >= 0);
+// fndsa512 的私钥是 2562 位 hex(2026-12-09 实测),签发方是 64 位:遮蔽逻辑不能依赖私钥长度
+const KEY_LONG = 'ab12cd34'.repeat(320) + '56';
+const htmlLong = seedOverviewHtml(seedOverviewModel(ds, [{ name: 'admin', address: 'A1', privateKey: KEY_LONG, keyType: 'fndsa512' }], null, null));
+check('HTML 长私钥同样遮蔽', KEY_LONG.length === 2562 && htmlLong.indexOf(KEY_LONG) < 0 && htmlLong.indexOf(KEY_LONG.slice(0, 10) + '…') >= 0 &&
+  htmlLong.indexOf(KEY_LONG.slice(0, 11)) < 0, 'privateKey leaked');
 check('HTML 无携带私钥的属性', !/data-priv|data-private/i.test(html));
 check('HTML 复制私钥的按钮只带账户名、每个有私钥的账号一个',
   (html.match(/data-kind="key" data-name="/g) || []).length === m.accounts.filter((a) => a.privateKey).length &&
@@ -286,6 +297,222 @@ check('入口函数存在', typeof seedRenderDatasetEntities === 'function' && t
   await pa;
   check('在途结束后空结果已缓存', inflightCalls === 1 && Array.isArray(seedOv4.snapshots.dinflight) && seedOv4.snapshots.dinflight.length === 0);
 
+  // ==================== 交互:余额 / 筛选 / 行内按钮 / 导出 ====================
+
+  // seedLoadBalances 限并发:峰值恰好等于并发数;乱序回来仍按地址归位;单点失败不拖累其余
+  {
+    let active = 0, peak = 0, ones = 0;
+    const addrs = Array.from({ length: 10 }, (_, i) => 'A' + i);
+    const out = await seedLoadBalances(addrs, 3, (a) => {
+      active++; peak = Math.max(peak, active);
+      const odd = Number(a.slice(1)) % 2 === 1;      // 奇数地址慢一点,且返回非数值
+      return new Promise((r) => setTimeout(() => { active--; r(odd ? '查询失败' : 100 + Number(a.slice(1))); }, odd ? 12 : 2));
+    }, () => { ones++; });
+    check('余额:峰值并发 = 3', peak === 3, 'peak=' + peak);
+    check('余额:乱序返回仍按地址归位', out.A0 === 100 && out.A8 === 108 && Object.keys(out).length === 10, JSON.stringify(out));
+    check('余额:非数值 → null', out.A1 === null && out.A9 === null);
+    check('余额:onOne 每个地址回调一次', ones === 10, 'ones=' + ones);
+    const out2 = await seedLoadBalances(['a', 'b', 'c'], 6, (x) => (x === 'b' ? Promise.reject(new Error('500')) : Promise.resolve(5)), null);
+    check('余额:单点 reject 不阻塞其余', out2.a === 5 && out2.b === null && out2.c === 5, JSON.stringify(out2));
+    check('余额:空输入立即完成', Object.keys(await seedLoadBalances([], 6, () => Promise.resolve(1), null)).length === 0);
+  }
+
+  // seedLoadOverviewBalances:会话内缓存 + 在途去重 + 查到一个填一个;失败只在刷新后重查
+  {
+    const cells = {};
+    const cell = (addr) => { const c = { textContent: '—' }; (cells[addr] = cells[addr] || []).push(c); return c; };
+    global.document = {
+      getElementById: () => null,
+      querySelectorAll: (q) => { const mm = /^\.seed-bal\[data-addr="(.*)"\]$/.exec(q); return mm ? (cells[mm[1]] || []) : []; },
+    };
+    // 请求手动放行:不依赖定时器精度(Windows 上 setTimeout(0) 可能十几毫秒,在途窗口抓不住)
+    const asked = [], resolvers = {};
+    global.apiFetch = (url) => {
+      const addr = decodeURIComponent(url.split('/').pop());
+      asked.push(addr);
+      return new Promise((r) => { resolvers[addr] = r; });
+    };
+    seedOv4.balances = {};
+    const accts = [{ name: 'u1', address: 'X' }, { name: 'u2', address: 'Y' }];
+    cell('X'); cell('Y');
+    const pb = seedLoadOverviewBalances(accts);
+    await new Promise((r) => setTimeout(r, 0));       // 首批请求已发出,仍挂在 resolvers 上
+    seedLoadOverviewBalances(accts);                 // 在途:不得重复入队
+    await new Promise((r) => setTimeout(r, 0));
+    check('余额列:在途不重复请求', asked.length === 2, JSON.stringify(asked));
+    check('余额列:在途显示 …(与「没查到」的 — 区分)', cells.X[0].textContent === '…' && cells.Y[0].textContent === '…',
+      cells.X[0].textContent + '|' + cells.Y[0].textContent);
+    seedOv4BalLoading.Q = true;
+    check('余额列:重渲时在途仍是 …', seedAcctRowHtml({ name: 'q', address: 'Q', privateKey: '' }, 0).indexOf('data-addr="Q">…<') >= 0);
+    delete seedOv4BalLoading.Q;
+    resolvers.X({ json: async () => ({ success: true, data: { balance: 1000000 } }) });
+    resolvers.Y({ json: async () => ({ success: false, message: '512' }) });
+    await pb;
+    check('余额列:成功回填 6 位小数', cells.X[0].textContent === '1.000000' && seedOv4.balances.X === 1000000, cells.X[0].textContent);
+    check('余额列:失败显示 — 且记为 null', cells.Y[0].textContent === '—' && seedOv4.balances.Y === null);
+    check('余额列:失败带悬停提示,成功不带', String(cells.Y[0].title).indexOf('查询失败') >= 0 && cells.X[0].title === '',
+      cells.Y[0].title + '|' + cells.X[0].title);
+    seedLoadOverviewBalances(accts);
+    await new Promise((r) => setTimeout(r, 0));
+    check('余额列:查过的(含失败)不自动重查', asked.length === 2, JSON.stringify(asked));
+    seedForgetFailedBalances();
+    const pc = seedLoadOverviewBalances(accts);
+    await new Promise((r) => setTimeout(r, 0));
+    check('余额列:刷新后只重查失败的', asked.length === 3 && asked[2] === 'Y', JSON.stringify(asked));
+    resolvers.Y({ json: async () => ({ success: true, data: { balance: 1000000 } }) });
+    await pc;
+    check('余额列:重查成功回填', cells.Y[0].textContent === '1.000000');
+  }
+
+  // seedApplyFilter:按筛选词显隐(名称/地址,大小写不敏感);有筛选词时被折叠的行也要能露出来
+  {
+    const mkRow = (name, i, n) => ({
+      className: i >= 30 ? 'seed-acc-row seed-more-row' : 'seed-acc-row', style: {},
+      getAttribute: (k) => (k === 'data-q' ? (name + ' addr' + n).toLowerCase() : null),
+    });
+    const rows = Array.from({ length: 40 }, (_, i) => mkRow('test' + (i + 1), i, i + 1));
+    // 第 3 行下方挂着证书面板行(不是账号行)
+    rows.splice(3, 0, { className: '', style: {}, getAttribute: () => null });
+    const box = { querySelectorAll: (q) => (q === '.seed-acct-tbl tbody tr' ? rows : []) };
+    const shown = () => rows.filter((x) => x.style.display !== 'none').length;
+    seedOv4.filter = '';
+    seedOv4.fold = true;
+    seedApplyFilter(box);
+    check('筛选:无筛选词时只显示前 30 行', shown() === 31 && rows[0].style.display === '' && rows[31].style.display === 'none', 'shown=' + shown());
+    seedOv4.fold = false;
+    seedApplyFilter(box);
+    check('筛选:展开后全部显示', shown() === 41);
+    seedOv4.fold = true;
+    seedOv4.filter = 'TEST3';                          // 大写:函数自己转小写
+    seedApplyFilter(box);
+    // test3、test30–test39 共 11 行(其中 test31 起是折叠行),加上 test3 行下方的面板行
+    check('筛选:大小写不敏感,命中的折叠行也显示',
+      shown() === 12 && rows[38].style.display === 'table-row' && rows[0].style.display === 'none', 'shown=' + shown());
+    seedOv4.filter = 'test5';                          // test3 不再命中 → 它下方的面板行跟着隐藏
+    seedApplyFilter(box);
+    check('筛选:目标行隐藏时面板行跟着隐藏', rows[3].style.display === 'none' && rows[5].style.display !== 'none');
+    seedOv4.filter = 'addr3';
+    seedApplyFilter(box);
+    // addr3、addr30–addr39 共 11 行,加上 test3 行下方的面板行
+    check('筛选:可按地址片段匹配', shown() === 12, 'shown=' + shown());
+    seedOv4.filter = 'zzz';
+    seedApplyFilter(box);
+    check('筛选:无匹配时全部隐藏', shown() === 0);
+    seedOv4.filter = '';
+  }
+
+  // seedOv4Action:私钥显隐 / 复制 / 证书面板 / 折叠 / SFT 明细
+  {
+    const keySpan = { textContent: '' }, keyBtn = { textContent: '显示' };
+    keyBtn.parentElement = { querySelector: (q) => (q === '.seed-key' ? keySpan : null) };
+    keyBtn.getAttribute = (k) => ({ 'data-act': 'key', 'data-name': 'test2' })[k];
+    const mkBtn = (attrs) => ({ getAttribute: (k) => (attrs[k] == null ? null : attrs[k]), parentElement: { querySelector: () => null }, textContent: '' });
+    seedOv4.keys = { test2: KEY_USER, admin: KEY_ADMIN };
+    seedOv4.addrOf = { test2: 'A3' };
+    seedOv4.reveal = {};
+    seedOv4Action('key', keyBtn);
+    check('显示私钥:明文写入单元格', keySpan.textContent === KEY_USER && keyBtn.textContent === '隐藏');
+    check('已显示的账号重渲后保持显示', seedAcctRowHtml(row('test2'), 0).indexOf(KEY_USER) >= 0);
+    seedOv4Action('key', keyBtn);
+    check('隐藏私钥:恢复遮蔽', keySpan.textContent === KEY_USER.slice(0, 10) + '…' && keyBtn.textContent === '显示');
+    check('未点显示的账号重渲后仍是遮蔽', seedAcctRowHtml(row('test2'), 0).indexOf(KEY_USER) < 0);
+
+    let copied = null;
+    global.seedCopyText = (t, msg) => { copied = [t, msg]; };
+    seedOv4Action('copy', mkBtn({ 'data-kind': 'key', 'data-name': 'test2' }));
+    check('复制私钥取内存表', copied[0] === KEY_USER && copied[1] === '私钥已复制: test2');
+    seedOv4Action('copy', mkBtn({ 'data-kind': 'addr', 'data-name': 'test2' }));
+    check('复制账号地址', copied[0] === 'A3' && copied[1] === '地址已复制: test2');
+    seedOv4Action('copy', mkBtn({ 'data-kind': 'addr', 'data-name': 'ST01', 'data-addr': 'T1' }));
+    check('复制非账号实体地址:以按钮自带地址为准', copied[0] === 'T1' && copied[1] === '地址已复制: ST01');
+    check('HTML 地址复制按钮自带地址(代币/多签/SFT 都能复制)',
+      html.indexOf('data-kind="addr" data-name="ST01" data-addr="T1"') >= 0 && html.indexOf('data-name="ms01" data-addr="MS1"') >= 0 &&
+      html.indexOf('data-name="set01" data-addr="S1"') >= 0);
+
+    let panelArg = null;
+    global.openVcIssuePanel = (r) => { panelArg = r; };
+    seedOv4Action('vc-issue', mkBtn({ 'data-name': 'test2' }));
+    check('发证书带账号名与地址', panelArg && panelArg.name === 'test2' && panelArg.address === 'A3', JSON.stringify(panelArg));
+    global.seedToggleCertsPanel = (r) => { panelArg = r; };
+    panelArg = null;
+    seedOv4Action('vc-view', mkBtn({ 'data-name': 'test2' }));
+    check('证书面板带账号名与地址', panelArg && panelArg.name === 'test2' && panelArg.address === 'A3', JSON.stringify(panelArg));
+
+    const box2 = { innerHTML: '', querySelectorAll: () => [] };
+    global.document.getElementById = (id) => (id === 'seedOverviewCards' ? box2 : null);
+    seedOv4.model = seedOverviewModel(dsMany, [], [], null);       // 32 个账号:会折叠
+    seedOv4.fold = false;
+    seedOv4Action('fold', mkBtn({}));
+    check('折叠开关翻转并重渲', seedOv4.fold === true && box2.innerHTML.indexOf(' folded') >= 0);
+    seedOv4.openSft = {};
+    seedOv4.model = m;
+    seedOv4Action('sft-toggle', mkBtn({ 'data-sft': 'set01' }));
+    check('SFT 明细展开并重渲', seedOv4.openSft.set01 === true && box2.innerHTML.indexOf('seed-detail') >= 0);
+  }
+
+  // 导出:复制与下载共用同一份文本;账号表 = 快照行 ∪ 页面模型里多出来的账号
+  {
+    const pay = seedExportPayload(Object.assign({}, ds, { modules: { actions: { 'sft.slot:a': { slotId: 1 } } } }), snap);
+    check('导出字段', ['seedPhrase', 'datasetId', 'exportedAt', 'note', 'accounts', 'entities', 'stages'].every((k) => k in pay));
+    check('导出带入实体与阶段', pay.stages.actions['sft.slot:a'].slotId === 1 && pay.entities.tokens.length === 1);
+    check('导出注明含私钥', pay.note.indexOf('私钥') >= 0);
+    check('导出:快照未取到时在备注里说明', seedExportPayload(ds, [], false).note.indexOf('快照') >= 0);
+    // 模型不属于这个数据集(或还没渲染):原样带快照行,且不改动原行
+    seedOv4.model = seedOverviewModel(dsMany, [], [], null);        // dsId = dm
+    const snapOnly = seedExportPayload(ds, snap, true);
+    check('导出:只有快照时原样带入', JSON.stringify(snapOnly.accounts) === JSON.stringify(snap) && snapOnly.accounts !== snap);
+    // 模型属于这个数据集:快照只有 admin / test2,模型还有 kycorg / test10 —— 并进来,一个账号都不少
+    // (2026-12-09 实测:full 数据集 102 个账号,快照 101 行,签发方缺席)
+    seedOv4.model = m;                                               // dsId = d1
+    const merged = seedExportPayload(ds, snap, true);
+    check('导出并上快照里没有的账号', merged.accounts.map((a) => a.name).join() === 'admin,kycorg,test2,test10',
+      JSON.stringify(merged.accounts.map((a) => a.name)));
+    const ea = (n) => merged.accounts.filter((a) => a.name === n)[0];
+    check('导出:快照行保留服务端字段,并补上角色 / DID', ea('admin').keyType === 'fndsa512' && ea('admin').privateKey === KEY_ADMIN &&
+      ea('admin').role === 'admin' && ea('admin').did === 'ok');
+    check('导出:补进来的账号带地址与私钥', ea('kycorg').address === ADDR27 && ea('kycorg').privateKey === 'derived:issuer:kycorg' && ea('kycorg').role === 'issuer');
+    check('导出文件名', seedExportFileName('milon-devnet-seed-v1', '7737') === 'seed-milon-devnet-seed-v1-7737.json');
+    check('导出文件名替换非法字符', seedExportFileName('a/b:c*d e.f', 'x1') === 'seed-a_b_c_d_e_f-x1.json');
+    check('导出文件名 tolerate 空值', seedExportFileName('', 'x1') === 'seed-seed-x1.json' && seedExportFileName('ph', '') === 'seed-ph-dataset.json');
+  }
+  {
+    seedOv4.snapshots = { d1: snap };
+    seedPickDataset = (list) => list[0] || null;
+    global.seedOverviewState = { datasets: [ds] };
+    const text = seedExportDatasetText();
+    const parsed = JSON.parse(text);
+    check('导出文本含账号快照与实体', parsed.accounts[0].privateKey === KEY_ADMIN && parsed.entities.tokens.length === 1 && parsed.datasetId === 'd1');
+    global.seedOverviewState = { datasets: [] };
+    check('没有数据集时导出文本为空', seedExportDatasetText() === '');
+  }
+
+  // 切换数据集:不沿用上一个数据集的「已显示私钥」/ SFT 展开 / 筛选词
+  {
+    global.seedPickDataset = (list) => list[0] || null;
+    global.seedOverviewState = { accounts: [], plan: null };
+    seedOv4.snapshots = { d1: snap };
+    global.apiFetch = () => Promise.resolve({ json: async () => ({ success: true, data: { accounts: [] } }) });
+    seedOv4.reveal = { admin: true }; seedOv4.openSft = { set01: true }; seedOv4.filter = 'test'; seedOv4.dsId = 'someone-else';
+    const box3 = { innerHTML: '', addEventListener() {}, querySelectorAll: () => [] };
+    global.document.getElementById = (id) => (id === 'seedOverviewCards' ? box3 : null);
+    seedRenderDatasetEntities([ds]);
+    check('切换数据集后重置显示状态', !seedOv4.reveal.admin && !seedOv4.openSft.set01 && seedOv4.filter === '' && box3.innerHTML.indexOf(KEY_ADMIN) < 0,
+      JSON.stringify([seedOv4.reveal, seedOv4.openSft, seedOv4.filter]));
+  }
+
+  // 源码守卫:接线与账号本分离
+  {
+    const ovSrc = read('static/js/seed_overview.js'), bookSrc = read('static/js/account_book.js'), htmlSrc = read('static/index.html');
+    check('接线:导出与删除两个按钮', v4Src.indexOf("getElementById('seedOverviewExport')") >= 0 && v4Src.indexOf("getElementById('seedDatasetDelete')") >= 0);
+    check('删除走已有的本地记录删除接口', v4Src.indexOf("'/api/tool/seed/dataset/' + encodeURIComponent(id), { method: 'DELETE' })") >= 0);
+    check('账号本不再按数据集快照', bookSrc.indexOf('refreshAccountBookByDataset') < 0 && bookSrc.indexOf('account-snapshot') < 0);
+    check('账号本仍保留证书入口与导入按钮', bookSrc.indexOf("text: '证书'") >= 0 && bookSrc.indexOf('seedToggleCertsPanel') >= 0 && bookSrc.indexOf('renderAccountBookFromAccounts') >= 0);
+    check('页面不再有快照提示,导入入口仍在', htmlSrc.indexOf('accountBookSnapshotHint') < 0 && htmlSrc.indexOf('accountBookFromAccountsBtn') >= 0);
+    check('账号本空态指向总览', bookSrc.indexOf('播种账号见上方总览') >= 0);
+    check('「复制全部 JSON」复制导出文本', ovSrc.indexOf("seedCopyText(seedExportDatasetText(), '总览已复制(JSON)')") >= 0);
+  }
+
+  finished = true;
   console.log(failed === 0 ? 'test_seed_overview_v4: 全部通过' : '\n' + failed + ' 项断言失败');
   process.exit(failed === 0 ? 0 : 1);
 })();

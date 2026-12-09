@@ -58,7 +58,7 @@ function renderAccountBook() {
   box.innerHTML = '';
   var rows = accountBookState.rows || [];
   if (!rows.length) {
-    box.appendChild(el('div', { class: 'vc-card-desc', text: '账号本为空:「添加一条」或粘贴导入(sft_1000_testdata.json 可直接粘)' }));
+    box.appendChild(el('div', { class: 'vc-card-desc', text: '还没有自定义账号:「添加一条」或粘贴导入(sft_1000_testdata.json 可直接粘);播种账号见上方总览' }));
     return;
   }
   var wrap = el('div', { style: 'overflow-x:auto' });
@@ -362,52 +362,5 @@ if (typeof document !== 'undefined' && typeof document.getElementById === 'funct
   }
 }
 
-// ==================== 账号本:按数据集快照(2026-12-03) ====================
-// 播种任务完成后会把本次全部派生账户(地址/私钥/公钥)写进
-// data/account_book/<datasetId>.json。这里按当前数据集下拉联动读取。
-
-var accountBookSnapshotMode = false;
-
-// accountBookDatasetId 当前选中的数据集中(复用总览页下拉)。
-function accountBookDatasetId() {
-  var sel = document.getElementById('seedDatasetSel');
-  return sel ? (sel.value || '') : '';
-}
-
-// refreshAccountBookByDataset 拉取当前数据集的账号本快照。
-function refreshAccountBookByDataset() {
-  var ds = accountBookDatasetId();
-  if (!ds) { accountBookSnapshotMode = false; return refreshAccountBook(); }
-  return apiFetch('/api/tool/seed/account-snapshot?datasetId=' + encodeURIComponent(ds))
-    .then(function (r) { return r.json(); })
-    .then(function (body) {
-      if (!body.success) throw new Error(body.message || '快照拉取失败');
-      var rows = (body.data && body.data.accounts) || [];
-      accountBookState.rows = rows;
-      accountBookSnapshotMode = rows.length > 0;
-      renderAccountBook();
-      var hint = document.getElementById('accountBookSnapshotHint');
-      if (hint) {
-        hint.textContent = accountBookSnapshotMode
-          ? ('当前显示数据集 ' + ds + ' 的播种快照(' + rows.length + ' 个账户,含私钥)')
-          : ('数据集 ' + ds + ' 尚无快照;跑一次播种后自动生成');
-      }
-    })
-    .catch(function (e) {
-      if (typeof showToast === 'function') showToast('快照加载失败: ' + (e && e.message || e), 'error');
-    });
-}
-
-if (typeof document !== 'undefined') {
-  document.addEventListener('DOMContentLoaded', function () {
-    if (!document.getElementById('accountBookCards')) return;
-    // 数据集下拉变化时同步切换账号本
-    var sel = document.getElementById('seedDatasetSel');
-    if (sel) sel.addEventListener('change', refreshAccountBookByDataset);
-    // 总览刷新时也同步
-    var refresh = document.getElementById('seedOverviewRefresh');
-    if (refresh) refresh.addEventListener('click', function () {
-      setTimeout(refreshAccountBookByDataset, 300);
-    });
-  });
-}
+// 按数据集的账号快照(地址/私钥)自 2026-12-09 起由总览的账号表渲染
+// (seed_overview_v4.js 的 seedEnsureSnapshot),账号本只管自定义账号,不再跟着数据集下拉切换。

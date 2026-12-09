@@ -12,6 +12,9 @@ function check(name, cond, detail) {
   if (cond) console.log('  ok  ' + name);
   else { failed++; console.error('FAIL  ' + name + (detail ? '\n      ' + detail : '')); }
 }
+// 挂起保护:async 流程没走到收尾时 node 会以 0 退出,断言失败了却报成功
+let finished = false;
+process.on('exit', (code) => { if (!finished && code === 0) process.exitCode = 1; });
 
 // 1. seed.js 必须把「目录加载」暴露成 promise
 const seedJs = read('static/js/seed.js');
@@ -100,6 +103,84 @@ check('有 seedAccountsReady', typeof seedAccountsReady === 'function');
     JSON.stringify(cards));
   check('加载失败不再回落 v2 渲染', v2Called === 0);
 
+  // 7. 账号固定保护黄条:v4 刷新路径也要更新。
+  //    两处回归(2026-12-09 发现):① 黄条唯一的写入点在 v2 的 seedRenderOverview 里,v4 刷新流程从不调它,
+  //    页面加载后黄条永远隐藏;② 「当前配置有没有数据集」比的是 configHash,而 v3 起数据集条目不再带
+  //    这个字段 —— 判定恒为「孤儿」,黄条常驻。现在按 datasetId(由页面 seed 短语派生的命名空间)判断。
+  {
+    const warn = { style: { display: 'none' }, textContent: '' };
+    global.document = {
+      getElementById: (id) => ({ seedOverviewCards: box4, seedPhraseWarn: warn })[id] || null,
+      addEventListener() {},
+    };
+    seedPhraseMismatch = () => true;
+    seedPreferredPhrase = () => 'ph-A';
+    seedOverviewState.seedPhrase = 'ph-B';
+    seedOverviewState.datasetId = 'd1';                    // 当前短语的命名空间下有数据集
+    seedOverviewState.configHash = 'whatever';             // 旧口径的字段:不再参与判定
+    global.apiFetch = (url) => Promise.resolve({ json: async () => (url === '/api/tool/seed/dataset'
+      ? { success: true, data: { datasets: [{ datasetId: 'd1', seedPhrase: 'ph-A' }], updatedAt: 1 } }
+      : { success: false }) });
+    const v2Before = v2Called;
+    refreshSeedOverview();
+    await new Promise((r) => setTimeout(r, 20));
+    check('刷新后黄条按短语不一致显示', warn.style.display === '' && String(warn.textContent).indexOf('ph-A') >= 0,
+      warn.textContent + ' | display=' + warn.style.display);
+
+    seedPhraseMismatch = () => false;
+    refreshSeedOverview();                                 // 短语一致、当前命名空间下有数据集
+    await new Promise((r) => setTimeout(r, 20));
+    check('短语一致且有对应数据集 → 黄条隐藏', warn.style.display === 'none', 'display=' + warn.style.display);
+
+    seedOverviewState.datasetId = 'nope';                  // 当前短语下还没有数据集
+    refreshSeedOverview();
+    await new Promise((r) => setTimeout(r, 20));
+    check('当前短语下没有数据集 → 黄条列出已有数据集的短语',
+      warn.style.display === '' && String(warn.textContent).indexOf('还没有链上数据集') >= 0 && String(warn.textContent).indexOf('ph-A') >= 0,
+      warn.textContent);
+
+    seedOverviewState.datasetId = '';                      // /accounts 拿不到(降级):无从判断,不误报
+    refreshSeedOverview();
+    await new Promise((r) => setTimeout(r, 20));
+    check('拿不到当前命名空间时不误报', warn.style.display === 'none', warn.textContent);
+    check('黄条更新不依赖 v2 渲染', v2Called === v2Before, 'v2Called=' + v2Called);
+  }
+
+  // 8. 切换数据集:不得再调 v2 渲染。
+  //    回归:v2 的 seedRenderOverview 会按 configHash 重建同一个下拉框,随后 v4 按 datasetId 找不到
+  //    用户选的项 → 被打回第一个数据集(只有一个数据集时暴露不出来)。
+  {
+    const selEl = {
+      value: 'd1', onChange: null,
+      addEventListener(t, fn) { if (t === 'change') this.onChange = fn; },
+    };
+    const plain = () => ({ addEventListener() {} });
+    global.document = {
+      getElementById: (id) => ({ seedOverviewCards: box4, seedPhraseWarn: { style: {} }, seedDatasetSel: selEl,
+        seedOverviewRefresh: plain(), seedOverviewCopy: plain() })[id] || null,
+      addEventListener() {},
+    };
+    const v2Before = v2Called;
+    initSeedOverview();
+    await new Promise((r) => setTimeout(r, 20));
+    check('init 绑定了数据集下拉的 change', typeof selEl.onChange === 'function');
+    selEl.value = 'd2';
+    selEl.onChange();
+    check('切换数据集:更新当前配置,且不调 v2 渲染', seedOverviewState.configHash === 'd2' && v2Called === v2Before,
+      'configHash=' + seedOverviewState.configHash + ' v2Called=' + v2Called);
+  }
+
+  // 9. 刷新入口丢掉查失败的余额:失败的地址在这次渲染时重查(查到的沿用会话缓存)
+  {
+    let forgot = 0;
+    global.seedForgetFailedBalances = () => { forgot++; };
+    refreshSeedOverview();
+    await new Promise((r) => setTimeout(r, 20));
+    check('刷新入口清掉失败的余额', forgot === 1, 'forgot=' + forgot);
+    delete global.seedForgetFailedBalances;
+  }
+
+  finished = true;
   console.log(failed === 0 ? 'test_seed_catalog_ready: 全部通过' : '\n' + failed + ' 项断言失败');
   process.exit(failed === 0 ? 0 : 1);
 })();

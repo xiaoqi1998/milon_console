@@ -193,8 +193,14 @@ function domChecks() {
   check('style.css 版本 bump 20261120', /style\.css\?v=(\d+)/.test(htmlSrc) && Number(htmlSrc.match(/style\.css\?v=(\d+)/)[1]) >= 20261120);
   check('.seed-warn 样式存在', fs.readFileSync(path.join(ROOT, 'static', 'css', 'style.css'), 'utf8').includes('.seed-warn'));
 
-  // 11.5 账号固定保护补强:孤儿配置(configHash 不在数据集)也须警告
-  check('孤儿配置警告逻辑', jsSrc.includes('knownDataset') && jsSrc.includes('没有对应的链上数据集'));
+  // 11.5 账号固定保护补强:当前 seed 短语下没有数据集(命名空间对不上)也须警告。
+  //     2026-12-09:v3 起数据集条目不带 configHash,按 configHash 比对恒为「孤儿」(黄条常驻),改按 datasetId。
+  check('孤儿配置警告逻辑', jsSrc.includes('knownDataset') && jsSrc.includes('d.datasetId && d.datasetId === st.datasetId') &&
+    jsSrc.includes('还没有链上数据集'));
+  // 反向守卫只盯黄条函数本身:v2 遗留路径(数据集选择器等)仍按 configHash,不在本次范围
+  const warnAt = jsSrc.indexOf('function seedRenderPhraseWarn()');
+  const warnBody = warnAt >= 0 ? jsSrc.slice(warnAt, jsSrc.indexOf('function seedRenderOverview()')) : '';
+  check('孤儿判定不再按 configHash', !!warnBody && warnBody.indexOf('d.configHash ===') < 0 && warnBody.indexOf('st.configHash') < 0);
   const bookSrc2 = fs.readFileSync(path.join(ROOT, 'static', 'js', 'account_book.js'), 'utf8');
   const addIdx = bookSrc2.indexOf("getElementById('accountBookAddBtn')");
   const addBlock = bookSrc2.slice(addIdx, addIdx + 700);

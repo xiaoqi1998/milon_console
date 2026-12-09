@@ -461,27 +461,36 @@ function seedOverviewNoteFns() {
   };
 }
 
+// 账号固定保护:黄条警告。两种情形:
+// a) 短语 ≠ 上次成功短语(localStorage 基准);b) 当前配置的 configHash 不在任何已有数据集里
+//    ——说明页面展示的派生账号与链上现存数据集无关(如 localStorage 残留旧短语),正是"账号不要变"要防的场景。
+// 独立于 v2 的 seedRenderOverview:v4 的刷新流程(refreshSeedOverview)也要调它 ——
+// 此前它是唯一写入点,v4 路径不经过,页面加载后黄条永远不出现(2026-12-09 发现)。
+function seedRenderPhraseWarn() {
+  var warn = document.getElementById('seedPhraseWarn');
+  if (!warn) return;
+  var st = seedOverviewState;
+  var mismatch = seedPhraseMismatch(st.seedPhrase);
+  // 「当前配置有没有数据集」按 datasetId 判断(v3 起数据集以 datasetId 标识,条目不再带 configHash;
+  //  旧判定比的是 configHash,v3 之后恒为「孤儿」,黄条常驻 —— 2026-12-09 实测)。
+  // st.datasetId 来自 /accounts:按页面当前 seed 短语派生的命名空间;拿不到(降级)时不判,避免误报。
+  var knownDataset = (st.datasets || []).some(function (d) { return d.datasetId && d.datasetId === st.datasetId; });
+  var orphan = (st.datasets || []).length > 0 && !!st.datasetId && !knownDataset;
+  warn.style.display = (mismatch || orphan) ? '' : 'none';
+  if (mismatch) {
+    warn.textContent = '⚠ 当前 seed 短语与上次成功播种的数据集不一致:开始播种将生成一整套全新账号(地址全变)。要沿用固定账号请改回:' + seedPreferredPhrase();
+  } else if (orphan) {
+    warn.textContent = '⚠ 当前 seed 短语下还没有链上数据集(' + st.datasets.length + ' 个已有数据集属于其他短语:' +
+      st.datasets.map(function (d) { return d.seedPhrase || (d.datasetId || '遗留'); }).join(', ') +
+      ')。总览展示的是按当前短语的全新派生,与链上现存账号可能对不上——要沿用固定账号请核对 seed 短语(固定数据集常用 milon-devnet-seed-v1)。';
+  }
+}
+
 function seedRenderOverview() {
   var box = document.getElementById('seedOverviewCards');
   if (!box) return;
   var st = seedOverviewState;
-  // 账号固定保护:黄条警告。两种情形:
-  // a) 短语 ≠ 上次成功短语(localStorage 基准);b) 当前配置的 configHash 不在任何已有数据集里
-  //    ——说明页面展示的派生账号与链上现存数据集无关(如 localStorage 残留旧短语),正是"账号不要变"要防的场景。
-  var warn = document.getElementById('seedPhraseWarn');
-  if (warn) {
-    var mismatch = seedPhraseMismatch(st.seedPhrase);
-    var knownDataset = (st.datasets || []).some(function (d) { return d.configHash === st.configHash; });
-    var orphan = (st.datasets || []).length > 0 && st.configHash && !knownDataset;
-    warn.style.display = (mismatch || orphan) ? '' : 'none';
-    if (mismatch) {
-      warn.textContent = '⚠ 当前 seed 短语与上次成功播种的数据集不一致:开始播种将生成一整套全新账号(地址全变)。要沿用固定账号请改回:' + seedPreferredPhrase();
-    } else if (orphan) {
-      warn.textContent = '⚠ 当前 seed 短语/旋钮组合没有对应的链上数据集(' + st.datasets.length + ' 个已有数据集属于其他配置:' +
-        st.datasets.map(function (d) { return d.configHash || '遗留'; }).join(', ') +
-        ')。总览展示的是按当前短语的全新派生,与链上现存账号可能对不上——要沿用固定账号请核对 seed 短语(固定数据集常用 milon-devnet-seed-v1)。';
-    }
-  }
+  seedRenderPhraseWarn();
   // 数据集选择器 + 信息
   var sel = document.getElementById('seedDatasetSel');
   if (sel) {
@@ -1015,6 +1024,8 @@ function refreshSeedOverview() {
   var box = document.getElementById('seedOverviewCards');
   if (!box) return;
   var seq = refreshSeedOverview._seq = (refreshSeedOverview._seq || 0) + 1;
+  // 上次查失败的余额这次重查(查到的沿用会话缓存,不重复打节点)
+  if (typeof seedForgetFailedBalances === 'function') seedForgetFailedBalances();
   Promise.all([seedFetchAccounts().catch(function () { return null; }), seedFetchDataset()])
     .then(function (rs) {
       if (seq !== refreshSeedOverview._seq) return;
@@ -1028,6 +1039,7 @@ function refreshSeedOverview() {
       seedOverviewState.datasets = ds.datasets;
       seedOverviewState.datasetUpdated = ds.updatedAt;
       seedRenderDatasetEntities(ds.datasets);
+      seedRenderPhraseWarn();
     })
     .catch(function (e) {
       if (seq !== refreshSeedOverview._seq) return;
@@ -1048,6 +1060,11 @@ function initSeedOverview() {
   if (btn) btn.addEventListener('click', refreshSeedOverview);
   var copyBtn = document.getElementById('seedOverviewCopy');
   if (copyBtn) copyBtn.addEventListener('click', function () {
+    // 与「导出」同一份文本:账号快照(含私钥)+ 实体 + 阶段产物。v4 未加载时回落 v2 的总表。
+    if (typeof seedExportDatasetText === 'function') {
+      seedCopyText(seedExportDatasetText(), '总览已复制(JSON)');
+      return;
+    }
     var st = seedOverviewState;
     var ds = null;
     st.datasets.forEach(function (d) { if (d.configHash === st.configHash) ds = d; });
@@ -1058,8 +1075,10 @@ function initSeedOverview() {
   });
   var sel = document.getElementById('seedDatasetSel');
   if (sel) sel.addEventListener('change', function () {
+    // 只记当前选择,不调 v2 的 seedRenderOverview:它会按 configHash 重建这个下拉框,
+    // v4 随后按 datasetId 找不到用户选的项,选择被打回第一个数据集。
+    // 重渲由本文件末尾的 change 监听(refreshSeedOverview)负责。
     seedOverviewState.configHash = sel.value;
-    seedRenderOverview();
   });
   refreshSeedOverview();
 }

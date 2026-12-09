@@ -23,6 +23,7 @@ var seedOv4 = {
   openSft: {},     // SFT 集合键 → 是否展开槽位明细
   bound: false,    // 事件委托是否已绑定
   model: null,     // 最近一次渲染用的模型
+  dsId: null,      // model 所属的数据集;换了数据集就重置 reveal / openSft / filter
 };
 
 // ---------- 纯函数 ----------
@@ -231,30 +232,36 @@ function seedKpiHtml(kpis) {
   }).join('') + '</div>';
 }
 
-// 地址单元格:显示缩略、title 放全量;旁边带复制按钮
+// 地址单元格:显示缩略、title 放全量;旁边带复制按钮。
+// 按钮自带地址(地址不是秘密):代币 / SFT / 多签表的地址不在 seedOv4.addrOf 里,也能复制。
 function seedAddrCellHtml(name, addr) {
   if (!addr) return '<span class="muted">—</span>';
   return '<span class="mono" title="' + seedEsc(addr) + '">' + seedEsc(seedShortAddr(addr)) + '</span>' +
-    '<button class="seed-mini" type="button" data-act="copy" data-kind="addr" data-name="' + seedEsc(name) + '">复制</button>';
+    '<button class="seed-mini" type="button" data-act="copy" data-kind="addr" data-name="' + seedEsc(name) +
+    '" data-addr="' + seedEsc(addr) + '">复制</button>';
 }
 
-// 账号行。私钥只放遮蔽文本;「显示」时才从内存表 seedOv4.keys 取明文写进单元格。
+// 账号行。私钥默认只放遮蔽文本;用户点过「显示」的账号(reveal)才把内存表 seedOv4.keys 里的明文写进单元格。
 function seedAcctRowHtml(a, i) {
   var more = i >= SEED_ACCOUNTS_FOLD ? ' seed-more-row' : '';
+  var show = !!seedOv4.reveal[a.name];
   var masked = a.privateKey ? (String(a.privateKey).slice(0, 10) + '…') : '';
+  // 余额:有值显示数值;在途显示 …(102 个地址限并发查要 5–11 秒);没查到 / 失败显示 —
+  var bal = a.address ? seedOv4.balances[a.address] : null;
+  var balLoading = !!a.address && !!seedOv4BalLoading[a.address];
+  var balText = bal != null ? seedEsc(seedFmtMil(bal)) : (balLoading ? '…' : '—');
   return '<tr class="seed-acc-row' + more + '" data-name="' + seedEsc(a.name) + '" data-q="' +
     seedEsc(String(a.name + ' ' + a.address).toLowerCase()) + '">' +
     '<td class="mono">' + seedEsc(a.name) + '</td>' +
     '<td><span class="seed-role">' + seedEsc(a.roleLabel) + '</span></td>' +
     '<td>' + seedAddrCellHtml(a.name, a.address) + '</td>' +
     '<td>' + (masked
-      ? '<span class="mono seed-key">' + seedEsc(masked) + '</span>' +
-        '<button class="seed-mini" type="button" data-act="key" data-name="' + seedEsc(a.name) + '">显示</button>' +
+      ? '<span class="mono seed-key">' + seedEsc(show ? a.privateKey : masked) + '</span>' +
+        '<button class="seed-mini" type="button" data-act="key" data-name="' + seedEsc(a.name) + '">' + (show ? '隐藏' : '显示') + '</button>' +
         '<button class="seed-mini" type="button" data-act="copy" data-kind="key" data-name="' + seedEsc(a.name) + '">复制</button>'
       : '<span class="muted">—</span>') +
     '</td>' +
-    '<td class="num seed-bal" data-addr="' + seedEsc(a.address) + '">' +
-      (a.address && seedOv4.balances[a.address] != null ? seedEsc(seedFmtMil(seedOv4.balances[a.address])) : '—') + '</td>' +
+    '<td class="num seed-bal" data-addr="' + seedEsc(a.address) + '">' + balText + '</td>' +
     '<td>' + seedDidLabel(a.did) + '</td>' +
     '<td class="num">' + (a.certs || 0) + '</td>' +
     '<td class="muted small">' + seedEsc(a.alias) + '</td>' +
@@ -430,6 +437,14 @@ function seedRenderDatasetEntities(datasets) {
   seedRenderDatasetSelect(datasets);
   seedBindOverview(box);
   var ds = seedPickDataset(datasets);
+  // 换了数据集:上一个数据集的「已显示私钥」/ SFT 展开 / 筛选词不带过来
+  // (同名账号在不同数据集下是不同的私钥,不能沿用「已显示」)
+  if (seedOv4.dsId !== ((ds && ds.datasetId) || '')) {
+    seedOv4.dsId = (ds && ds.datasetId) || '';
+    seedOv4.reveal = {};
+    seedOv4.openSft = {};
+    seedOv4.filter = '';
+  }
   var st = (typeof seedOverviewState !== 'undefined' && seedOverviewState) || {};
   var derived = st.accounts || [];
   var plan = st.plan || null;
@@ -464,4 +479,240 @@ function seedRenderDatasetEntities(datasets) {
   if (snap) { paint(snap); return; }
   paint([]);
   seedEnsureSnapshot(ds.datasetId).then(paint);
+}
+
+// ---------- 交互 ----------
+
+// seedApplyFilter 账号表筛选:按名称 / 地址片段显隐(行上的 data-q 已是小写)。
+// 折叠靠 .folded 类隐藏第 31 行起;筛选命中的行要显式写 table-row 才盖得过它。
+// 行下方的证书 / 发证书面板不是账号行,跟着它的目标行显隐。
+function seedApplyFilter(box) {
+  if (!box || !box.querySelectorAll) return;
+  // 自己转小写,不依赖调用方先规范化(行上的 data-q 是小写)
+  var f = String(seedOv4.filter || '').toLowerCase();
+  var lastShown = false;
+  var trs = box.querySelectorAll('.seed-acct-tbl tbody tr');
+  for (var i = 0; i < trs.length; i++) {
+    var tr = trs[i];
+    var cls = String(tr.className || '');
+    if (cls.indexOf('seed-acc-row') < 0) {
+      tr.style.display = lastShown ? '' : 'none';
+      continue;
+    }
+    var more = cls.indexOf('seed-more-row') >= 0;
+    var hit = !f || String(tr.getAttribute('data-q') || '').indexOf(f) >= 0;
+    var show = hit && (!f ? (!more || !seedOv4.fold) : true);
+    tr.style.display = show ? (f && more ? 'table-row' : '') : 'none';
+    lastShown = show;
+  }
+}
+
+// seedOv4Action 行内按钮(data-act)分发。私钥只从内存表取,不读 DOM。
+function seedOv4Action(act, btn) {
+  if (!btn) return;
+  var name = btn.getAttribute('data-name') || '';
+  // 地址复制以按钮自带的地址为准(代币 / SFT / 多签表);账号行回落内存表
+  var addr = btn.getAttribute('data-addr') || seedOv4.addrOf[name] || '';
+  var key = seedOv4.keys[name] || '';
+  if (act === 'copy') {
+    var isKey = btn.getAttribute('data-kind') === 'key';
+    seedCopyText(isKey ? key : addr, (isKey ? '私钥' : '地址') + '已复制: ' + name);
+  } else if (act === 'key') {
+    if (!key) return;
+    seedOv4.reveal[name] = !seedOv4.reveal[name];
+    var span = btn.parentElement ? btn.parentElement.querySelector('.seed-key') : null;
+    if (span) span.textContent = seedOv4.reveal[name] ? key : (String(key).slice(0, 10) + '…');
+    btn.textContent = seedOv4.reveal[name] ? '隐藏' : '显示';
+  } else if (act === 'vc-issue') {
+    if (typeof openVcIssuePanel === 'function') openVcIssuePanel({ name: name, address: addr }, btn);
+  } else if (act === 'vc-view') {
+    if (typeof seedToggleCertsPanel === 'function') seedToggleCertsPanel({ name: name, address: addr }, btn);
+  } else if (act === 'fold') {
+    seedOv4.fold = !seedOv4.fold;
+    seedRepaintOverview();
+  } else if (act === 'sft-toggle') {
+    var k = btn.getAttribute('data-sft') || '';
+    seedOv4.openSft[k] = !seedOv4.openSft[k];
+    seedRepaintOverview();
+  }
+}
+
+// seedLoadBalances 限并发查余额。fetchOne(addr) → Promise<数值|字符串|null>;
+// 失败或非数值 → null(单元格显示 —),单点失败不阻塞其余;onOne 每出一个回调一次(渐进填充)。
+function seedLoadBalances(addrs, concurrency, fetchOne, onOne) {
+  var out = {};
+  var queue = (addrs || []).slice();
+  var limit = Math.max(1, concurrency || 6);
+  return new Promise(function (resolve) {
+    var active = 0;
+    function pump() {
+      if (!queue.length && active === 0) return resolve(out);
+      while (active < limit && queue.length) {
+        active++;
+        // 地址用实参捕获:var 是函数作用域,直接在闭包里读会被后续迭代覆盖
+        start(queue.shift());
+      }
+    }
+    function start(addr) {
+      var settle = function (v) {
+        var n = (v == null || v === '') ? NaN : Number(v);
+        out[addr] = isNaN(n) ? null : n;
+        if (onOne) onOne(addr, out[addr]);
+        active--;
+        pump();
+      };
+      Promise.resolve().then(function () { return fetchOne(addr); }).then(settle, function () { settle(null); });
+    }
+    pump();
+  });
+}
+
+// 余额在途表:同一个地址不重复入队(快照到达前后会渲染两次)
+var seedOv4BalLoading = {};
+
+// seedLoadOverviewBalances 账号表余额列:会话内缓存,限并发 6,查到一个填一个。
+// 查过的地址(含失败的 null)不自动重查 —— 失败的等用户点「刷新」(seedForgetFailedBalances)。
+function seedLoadOverviewBalances(accounts) {
+  var todo = [];
+  (accounts || []).forEach(function (a) {
+    var addr = a && a.address;
+    if (!addr || seedOv4.balances[addr] !== undefined || seedOv4BalLoading[addr]) return;
+    seedOv4BalLoading[addr] = true;
+    todo.push(addr);
+  });
+  if (!todo.length) return Promise.resolve({});
+  var cell = function (addr) { return document.querySelectorAll('.seed-bal[data-addr="' + addr + '"]'); };
+  // 已渲染出来的单元格先标成在途(渲染时这些地址还没入队)
+  todo.forEach(function (addr) {
+    var tds = cell(addr);
+    for (var i = 0; i < tds.length; i++) tds[i].textContent = '…';
+  });
+  return seedLoadBalances(todo, 6, function (addr) {
+    return apiFetch('/api/faucet/balance/' + encodeURIComponent(addr))
+      .then(function (r) { return r.json(); })
+      .then(function (body) { return (body && body.success && body.data) ? body.data.balance : null; });
+  }, function (addr, v) {
+    seedOv4.balances[addr] = v;
+    delete seedOv4BalLoading[addr];
+    var tds = cell(addr);
+    for (var i = 0; i < tds.length; i++) {
+      tds[i].textContent = v == null ? '—' : seedFmtMil(v);
+      tds[i].title = v == null ? '余额查询失败:点「刷新」重试' : '';
+    }
+  });
+}
+
+// seedForgetFailedBalances 丢掉查失败的余额(null),下次渲染时重查
+function seedForgetFailedBalances() {
+  Object.keys(seedOv4.balances).forEach(function (a) {
+    if (seedOv4.balances[a] == null) delete seedOv4.balances[a];
+  });
+}
+
+// ---------- 导出与删除 ----------
+
+// seedExportAccounts 导出用的账号表:服务端快照行为主,再并上页面模型里有、快照里没有的账号。
+// 两者可能对不上(2026-12-09 实测:full 数据集 102 个账号,快照只有 101 行,签发方 kycorg 缺席 ——
+// 它的私钥来自派生表,页面上能显示能复制),只导快照会悄悄少一个账号的私钥。
+function seedExportAccounts(ds, snapshotRows) {
+  var by = {}, order = [];
+  (snapshotRows || []).forEach(function (r) {
+    if (!r || !r.name) return;
+    var copy = {};
+    Object.keys(r).forEach(function (k) { copy[k] = r[k]; });
+    by[r.name] = copy;
+    order.push(r.name);
+  });
+  var m = seedOv4.model;
+  if (m && m.dsId === ((ds && ds.datasetId) || '')) {
+    m.accounts.forEach(function (a) {
+      var row = by[a.name];
+      if (!row) { row = by[a.name] = { name: a.name }; order.push(a.name); }
+      // 快照是服务端落盘的权威数据:它没有的才用模型补
+      if (!row.address && a.address) row.address = a.address;
+      if (!row.privateKey && a.privateKey) row.privateKey = a.privateKey;
+      row.role = a.role || '';
+      if (a.did) row.did = a.did;
+      if (a.certs) row.certs = a.certs;
+      if (a.alias) row.alias = a.alias;
+    });
+  }
+  order.sort(seedNatCmp);
+  return order.map(function (n) { return by[n]; });
+}
+
+// seedExportPayload 导出对象:账号(含私钥)+ 数据集实体 + 各阶段产物。
+// snapshotOk = false 表示快照没取到(网络失败),账号只剩页面上已渲染出来的 —— 如实写进备注。
+function seedExportPayload(ds, snapshotRows, snapshotOk) {
+  return {
+    seedPhrase: (ds && ds.seedPhrase) || '', datasetId: (ds && ds.datasetId) || '',
+    exportedAt: new Date().toISOString(),
+    note: snapshotOk === false
+      ? '账号快照未取到,accounts 只有页面已加载的账号。含真实私钥,仅本地开发环境使用'
+      : '含真实私钥,仅本地开发环境使用',
+    accounts: seedExportAccounts(ds, snapshotRows), entities: (ds && ds.entities) || {}, stages: (ds && ds.modules) || {},
+  };
+}
+
+// seedExportFileName 只保留文件名安全字符;短语可能含空格或标点。
+function seedExportFileName(phrase, datasetId) {
+  var safe = String(phrase || 'seed').replace(/[^a-zA-Z0-9_-]+/g, '_').replace(/^_+|_+$/g, '') || 'seed';
+  return 'seed-' + safe + '-' + (datasetId || 'dataset') + '.json';
+}
+
+// seedExportDatasetText 当前数据集的导出 JSON(「复制全部 JSON」与「导出」共用);没有数据集返回 ''
+function seedExportDatasetText() {
+  var ds = seedPickDataset((typeof seedOverviewState !== 'undefined' && seedOverviewState.datasets) || []);
+  if (!ds) return '';
+  var snap = seedOv4.snapshots[ds.datasetId];
+  return JSON.stringify(seedExportPayload(ds, snap || [], !!snap), null, 2);
+}
+
+// seedExportDatasetFile 下载当前数据集的 JSON
+function seedExportDatasetFile() {
+  var text = seedExportDatasetText();
+  if (!text) { if (typeof showToast === 'function') showToast('没有可导出的数据集', 'warning'); return; }
+  var ds = seedPickDataset((typeof seedOverviewState !== 'undefined' && seedOverviewState.datasets) || []);
+  var blob = new Blob([text], { type: 'application/json' });
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = seedExportFileName(ds && ds.seedPhrase, ds && ds.datasetId);
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+}
+
+// seedDeleteCurrentDataset 删当前数据集的本地记录(幂等状态 / 登记表 / 账号快照),链上数据不动,
+// 执行记录保留。后端:有任务在跑 409、没有本地记录 404,都走 success:false + message。
+function seedDeleteCurrentDataset() {
+  var id = (typeof seedCurrentDatasetId === 'function' && seedCurrentDatasetId()) || '';
+  if (!id) { if (typeof showToast === 'function') showToast('先选择一个数据集', 'warning'); return; }
+  if (!confirm('删除数据集 ' + id + ' 的本地记录?\n\n' +
+    '只删本地记录(幂等状态 / 登记表 / 账号快照),链上数据不受影响,不可撤销。\n' +
+    '账号快照(含私钥)会一并删除 —— 需要留存请先点「导出」。\n' +
+    '下次播种时这些步骤会重新执行一遍(链上已存在的会被跳过)。')) return;
+  apiFetch('/api/tool/seed/dataset/' + encodeURIComponent(id), { method: 'DELETE' })
+    .then(function (r) { return r.json(); })
+    .then(function (body) {
+      if (!body.success) throw new Error(body.message || '删除失败');
+      delete seedOv4.snapshots[id];
+      if (typeof showToast === 'function') showToast('已删除 ' + ((body.data && body.data.removedStages) || 0) + ' 条本地记录', 'success');
+      if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
+    })
+    .catch(function (e) { if (typeof showToast === 'function') showToast('删除失败: ' + (e && e.message || e), 'error'); });
+}
+
+// 顶部「导出」与右栏「删除当前数据集的本地记录」:两个按钮此前都没有绑定(2026-12-09 调研实测)
+function seedInitOverviewActions() {
+  var exp = document.getElementById('seedOverviewExport');
+  if (exp) exp.addEventListener('click', seedExportDatasetFile);
+  var del = document.getElementById('seedDatasetDelete');
+  if (del) del.addEventListener('click', seedDeleteCurrentDataset);
+}
+
+if (typeof document !== 'undefined' && document && typeof document.addEventListener === 'function' &&
+    typeof document.getElementById === 'function') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', seedInitOverviewActions);
+  else seedInitOverviewActions();
 }
