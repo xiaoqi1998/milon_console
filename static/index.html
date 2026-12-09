@@ -642,17 +642,27 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
                 <p>按预设一键造出整套数据,或单独造一个实体。所有动作可重入:中断后重跑只补没做完的步骤。</p>
               </div>
             </div>
-            <div class="seed-panel" id="seedBulkBox">
-              <div class="seed-panel-h"><h3>一键生成</h3><span class="muted">按依赖顺序跑完整套预设</span></div>
-              <div class="seed-toolbar">
-                <select id="seedBulkPreset" style="min-width:300px"></select>
+            <div id="seedBulkBox">
+              <div class="seed-panel-h"><h3>一键生成</h3><span class="muted">选预设 → 看预估 → 开始;按依赖顺序跑完整套</span></div>
+              <div class="seed-presets" id="seedBulkPreset"></div>
+              <div class="seed-runbar">
                 <label class="seed-chk"><input type="checkbox" id="seedBulkReset"> 忽略历史状态从头重播</label>
                 <label class="seed-chk"><input type="checkbox" id="seedBulkDry"> 干跑(不上链)</label>
                 <span class="spacer"></span>
-                <button class="btn btn-sm" type="button" id="seedBulkPlan">预览计划</button>
+                <button class="btn btn-sm" type="button" id="seedBulkPlan">查看完整计划</button>
                 <button class="btn btn-primary" type="button" id="seedBulkRun">开始生成</button>
               </div>
-              <pre class="vc-result" id="seedBulkSummary" style="min-height:0"></pre>
+              <div class="seed-grid2">
+                <div class="seed-panel">
+                  <div class="seed-panel-h"><h3>计划预览</h3><span class="muted">不上链</span></div>
+                  <dl class="seed-dl" id="seedBulkBrief"></dl>
+                </div>
+                <div class="seed-panel">
+                  <div class="seed-panel-h"><h3>成本预估</h3><span class="muted">按 devNet 回执实测</span></div>
+                  <div class="seed-costs" id="seedBulkCosts"></div>
+                  <div class="seed-note" id="seedBulkNote"></div>
+                </div>
+              </div>
               <pre class="vc-result" id="seedBulkOut" style="display:none;max-height:300px"></pre>
             </div>
             <div class="seed-or">或者,单独造一个</div>

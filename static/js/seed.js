@@ -786,7 +786,11 @@ function initSeedView() {
   // 短语 / 执行策略 → 防抖预览(规模参数在动作面板里,由 seedInitActState 绑事件)
   ['seedPhrase', 'seedOnError', 'seedRetries', 'seedThrottle', 'seedDryRun', 'seedReset'].forEach(function (id) {
     var node = seedEl(id);
-    if (node) node.addEventListener(id === 'seedPhrase' ? 'input' : 'change', refreshSeedPreview);
+    if (node) node.addEventListener(id === 'seedPhrase' ? 'input' : 'change', function () {
+      refreshSeedPreview();
+      // 短语决定派生命名空间:三个预设的规模 / 成本读数要按新短语重取
+      if (id === 'seedPhrase' && typeof seedBulkInvalidatePlans === 'function') seedBulkInvalidatePlans();
+    });
   });
   if (seedEl('seedStartBtn')) seedEl('seedStartBtn').addEventListener('click', startSeedJob);
   if (seedEl('seedAddrCopy')) seedEl('seedAddrCopy').addEventListener('click', seedCopyTable);
@@ -839,64 +843,213 @@ if (typeof document !== 'undefined') {
   });
 }
 
-// ==================== 一键全量生成(v3) ====================
-// 预设来自 GET /api/tool/seed/templates;规模摘要取自模板 actions 的 plan 参数。
+// ==================== 一键生成(v4:预设卡片 + 计划预览 + 成本预估) ====================
+// 预设来自 GET /api/tool/seed/templates;规模与成本来自 POST /api/tool/seed/plan(不上链,dry-run)。
+// 三个预设的计划在页面初始化时并发预取:预设卡上的读数、计划预览、成本预估、单实体导航读数都用它。
+// 模板接口拿不到时降级成内置的「标准」,保证这一页不会空着。
 
-var seedBulkPresets = null;
+var SEED_BULK_PRESET_KEY = 'seedV4BulkPreset';   // localStorage:上次选的预设
+var SEED_BULK_CONFIRM_TX = 100;                  // 预估超过这么多笔,启动前二次确认
+var seedBulkPresets = null;                      // /seed/templates
+var seedBulkPlans = {};                          // preset key → /seed/plan 的 data
+var seedBulkPresetKey = '';                      // 当前选中;空 = 标准
+var seedBulkPlanSeq = 0;                         // 预取批次:短语连改时丢弃旧批次的响应
 
+function seedBulkPresetOf() { return seedBulkPresetKey || 'standard'; }
+
+// seedEntityCounts 当前计划下每类实体的数量(单实体导航右侧的读数)。
+// 凭证 = 持证人数 × schema 数;多签 / 合规代币的组数只在 summary 里有。
+function seedEntityCounts(plan, summary) {
+  var s = summary || {};
+  var vc = 0;
+  ((plan && plan.vcIssuers) || []).forEach(function (v) { vc += ((v.certifies || []).length) * (v.schemaCount || 1); });
+  return {
+    account: s.accounts || 0, multisig: s.multisig || 0,
+    token: (s.tokens || 0) + (s.tokensCompliance || 0),
+    sft: s.sftSets || 0, slot: s.sftSlots || 0,
+    vesting: ((plan && plan.vestings) || []).length, vc: vc, compliance: s.tokensCompliance || 0,
+  };
+}
+
+function seedEntityCountsOf() {
+  var d = seedBulkPlans[seedBulkPresetOf()];
+  return d ? seedEntityCounts(d.plan, d.summary) : {};
+}
+
+// seedPlanScale 预设卡上的四个读数;计划还没取到时全是 …
+function seedPlanScale(summary, plan) {
+  var s = summary || {};
+  if (!plan) return [{ k: '账号', v: '…' }, { k: '代币', v: '…' }, { k: 'SFT', v: '…' }, { k: '托管', v: '…' }];
+  return [
+    { k: '账号', v: String(s.accounts || 0) },
+    { k: '代币', v: String((s.tokens || 0) + (s.tokensCompliance || 0)) },
+    { k: 'SFT', v: (s.sftTokens || 0) + ' 张' },
+    { k: '托管', v: String(((plan.vestings || []).length)) },
+  ];
+}
+
+// seedPlanBrief 计划预览的条目:六行固定条目 + 每条警告一行;计划还没取到时全是 …
+function seedPlanBrief(plan, summary) {
+  if (!plan) return ['账号', '多签', '代币', 'SFT', '托管', '交易'].map(function (k) { return { k: k, v: '…' }; });
+  var s = summary || {}, p = plan;
+  var users = (p.users || []).length, issuers = (p.issuers || []).length;
+  var c = seedEntityCounts(plan, summary);
+  var acct = (s.accounts || 0) + ' 个账号(' + users + ' 个用户 + 管理员' + (issuers ? ' + ' + issuers + ' 个签发方' : '') + ')';
+  if (c.vc) acct += ' · 签 ' + c.vc + ' 张凭证';
+  var m0 = (p.multisig || [])[0];
+  var ms = c.multisig
+    ? (c.multisig + ' 组' + (m0 ? ' · ' + m0.threshold + '-of-' + (m0.signerNames || []).length : ''))
+    : '不含';
+  var tok = c.token ? ((s.tokens || 0) + ' 个普通代币' + ((s.tokensCompliance || 0) ? ' + ' + s.tokensCompliance + ' 个合规代币' : '')) : '不含';
+  var sft = c.sft ? (c.sft + ' 个集合 · ' + c.slot + ' 槽 · ' + (s.sftTokens || 0) + ' 张') : '不含';
+  var vest = c.vesting ? (c.vesting + ' 个计划') : '不含';
+  var txs = p.txs || {}, mil = (txs.milTransfers || []).length, fail = (txs.failures || []).length;
+  var tx = (mil || fail) ? (mil + ' 笔互转 + 批量分发' + (fail ? ' + ' + fail + ' 笔预期失败实测' : '')) : '不含';
+  var rows = [{ k: '账号', v: acct }, { k: '多签', v: ms }, { k: '代币', v: tok },
+    { k: 'SFT', v: sft }, { k: '托管', v: vest }, { k: '交易', v: tx }];
+  (s.warnings || []).forEach(function (w) { rows.push({ k: '⚠', v: String(w) }); });
+  return rows;
+}
+
+// seedCostHtml 成本预估三格:交易笔数 / 时长 / 管理员 gas(都是 /seed/plan 按回执实测的估算)
+function seedCostHtml(est) {
+  if (!est) return '';
+  var mins = Math.max(1, Math.round((est.durationSec || 0) / 60));
+  return '<div class="seed-cost"><div class="v">~' + seedEsc(est.txCount) + '</div><div class="l">笔交易</div></div>' +
+    '<div class="seed-cost"><div class="v">~' + mins + '<em> 分钟</em></div><div class="l">顺序执行</div></div>' +
+    '<div class="seed-cost"><div class="v">' + (est.adminGasSafe / 1e6).toFixed(1) + '<em> MIL</em></div><div class="l">管理员 gas</div></div>';
+}
+
+// seedCostNote 成本旁的说明:要归集(管理员一天只能领 1 MIL)、要等托管释放时如实写出来。
+// 各账号的自留额因后续自付操作数而异(后端 seedSelfPayReserve),这里不写具体的数。
+function seedCostNote(est) {
+  if (!est) return '';
+  var parts = [];
+  if (est.consolidateAccounts > 0) {
+    parts.push('管理员 gas 不够:开工前会从 ' + est.consolidateAccounts + ' 个账号归集差额(各账号按后续自付所需预留)。');
+  }
+  if (est.waitSec > 0) {
+    parts.push('托管释放需等待约 ' + Math.max(1, Math.round(est.waitSec / 60)) + ' 分钟,任务会自动等待。');
+  }
+  return parts.join('');
+}
+
+// seedLoadBulkPresets 拉模板 → 恢复上次选的预设 → 渲染卡片 → 并发预取三个预设的计划。
 function seedLoadBulkPresets() {
-  var sel = seedEl('seedBulkPreset');
-  if (!sel) return;
+  if (!seedEl('seedBulkPreset')) return;
   apiFetch('/api/tool/seed/templates').then(function (r) { return r.json(); }).then(function (body) {
-    if (!body.success) return;
-    seedBulkPresets = body.data || [];
-    var html = '';
-    seedBulkPresets.forEach(function (p) {
-      html += '<option value="' + p.key + '">' + p.key + ' — ' + (p.name || '') + '</option>';
-    });
-    sel.innerHTML = html || '<option value="standard">standard</option>';
-    seedRenderBulkSummary();
+    if (!body.success || !Array.isArray(body.data) || !body.data.length) {
+      throw new Error((body && body.message) || '模板为空');
+    }
+    seedBulkPresets = body.data;
+    var saved = null;
+    try { saved = localStorage.getItem(SEED_BULK_PRESET_KEY); } catch (e) { /* 隐私模式不阻塞 */ }
+    // 记忆的预设不在模板里(改名 / 下线)就忽略,回落到标准
+    seedBulkPresetKey = seedBulkPresets.some(function (p) { return p.key === saved; }) ? saved : '';
+    seedRenderBulkPresets();
+    seedRenderBulkPreview();
+    if (typeof seedRenderEntityNav === 'function') seedRenderEntityNav();
+    seedBulkPresets.forEach(function (p) { seedPrefetchPresetPlan(p.key); });
   }).catch(function () {
-    sel.innerHTML = '<option value="standard">standard</option>';
+    seedBulkPresets = [{ key: 'standard', name: '标准', description: '模板接口不可用:按标准预设执行' }];
+    seedBulkPresetKey = 'standard';
+    seedRenderBulkPresets();
+    seedRenderBulkPreview();
   });
 }
 
-function seedBulkCurrentPreset() {
-  if (!seedBulkPresets) return null;
-  var sel = seedEl('seedBulkPreset');
-  var key = sel ? sel.value : 'standard';
-  var found = null;
-  seedBulkPresets.forEach(function (p) { if (p.key === key) found = p; });
-  return found;
+// seedSelectBulkPreset 选中一张预设卡:记忆 + 重渲读数(只认模板里有的 key)
+function seedSelectBulkPreset(key) {
+  if (!(seedBulkPresets || []).some(function (p) { return p.key === key; })) return;
+  seedBulkPresetKey = key;
+  try { localStorage.setItem(SEED_BULK_PRESET_KEY, key); } catch (e) { /* 隐私模式不阻塞 */ }
+  seedRenderBulkPresets();
+  seedRenderBulkPreview();
+  if (typeof seedRenderEntityNav === 'function') seedRenderEntityNav();
 }
 
-function seedRenderBulkSummary() {
-  var box = seedEl('seedBulkSummary');
+// seedPresetCardHtml 一张预设卡:名称 + 一句描述 + 四个规模读数。全量是新链的首选,带推荐标。
+function seedPresetCardHtml(p, summary, plan) {
+  p = p || {};
+  var on = p.key === seedBulkPresetOf();
+  return '<button type="button" class="seed-preset' + (on ? ' on' : '') + '" data-preset="' + seedEsc(p.key || '') + '">' +
+    '<h3>' + seedEsc(p.name || p.key || '') + (p.key === 'full' ? ' <span class="seed-pill b-run">新链推荐</span>' : '') + '</h3>' +
+    '<p>' + seedEsc(p.description || '') + '</p><dl>' +
+    seedPlanScale(summary, plan).map(function (r) {
+      return '<div><dt>' + seedEsc(r.k) + '</dt><dd>' + seedEsc(r.v) + '</dd></div>';
+    }).join('') + '</dl></button>';
+}
+
+// 预设卡的点击走事件委托:卡片每次切换都重渲,不能把监听挂在卡片上
+function seedBindBulkPresetClick() {
+  var box = seedEl('seedBulkPreset');
+  if (!box || seedBindBulkPresetClick.done) return;
+  seedBindBulkPresetClick.done = true;
+  box.addEventListener('click', function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-preset]') : null;
+    if (btn) seedSelectBulkPreset(btn.getAttribute('data-preset'));
+  });
+}
+
+function seedRenderBulkPresets() {
+  var box = seedEl('seedBulkPreset');
   if (!box) return;
-  var p = seedBulkCurrentPreset();
-  if (!p) { box.textContent = ''; return; }
-  var counts = {};
-  (p.actions || []).forEach(function (a) {
-    var params = a.params || {};
-    if (a.id === 'acct.faucet' && params.count) counts.accounts = params.count;
-    if (a.id === 'tok.create' && params.count) counts.tokens = params.count;
-    if (a.id === 'sft.create' && params.count) counts.sfts = params.count;
-    if (a.id === 'ms.create' && params.count) counts.multisig = params.count;
-  });
-  box.innerHTML = '账号 <b style="color:var(--accent)">' + (counts.accounts || '-') + '</b> · ' +
-    '代币 <b style="color:var(--accent)">' + (counts.tokens || '-') + '</b> · ' +
-    'SFT <b style="color:var(--accent)">' + (counts.sfts || '-') + '</b> · ' +
-    '多签 <b style="color:var(--accent)">' + (counts.multisig || '0') + '</b> · ' +
-    '动作数 <b style="color:var(--accent)">' + (p.actions || []).length + '</b>' +
-    '<br><span style="color:var(--text-muted)">按依赖顺序执行;勾「干跑」只校验不上链</span>';
+  seedBindBulkPresetClick();
+  box.innerHTML = (seedBulkPresets || []).map(function (p) {
+    var d = seedBulkPlans[p.key];
+    return seedPresetCardHtml(p, d && d.summary, d && d.plan);
+  }).join('');
+}
+
+// seedRenderBulkPreview 当前预设的计划预览与成本预估;计划没取到时读数是 …、成本为空
+function seedRenderBulkPreview() {
+  var brief = seedEl('seedBulkBrief'), costs = seedEl('seedBulkCosts'), note = seedEl('seedBulkNote');
+  var d = seedBulkPlans[seedBulkPresetOf()];
+  if (brief) {
+    brief.innerHTML = seedPlanBrief(d && d.plan, d && d.summary).map(function (r) {
+      return '<dt>' + seedEsc(r.k) + '</dt><dd>' + seedEsc(r.v) + '</dd>';
+    }).join('');
+  }
+  if (costs) costs.innerHTML = seedCostHtml(d && d.estimate);
+  if (note) note.textContent = seedCostNote(d && d.estimate);
+}
+
+// seedPrefetchPresetPlan 预取某预设的计划(不上链)。成功写入后重渲;失败留空,读数保持 …。
+// 批次号:短语连改时会有多批预取在途,旧批次的响应晚到也不能覆盖新短语的数据。
+function seedPrefetchPresetPlan(key) {
+  var seq = seedBulkPlanSeq;
+  var payload = seedBulkPayload();
+  payload.preset = key;
+  payload.runOptions.dryRun = true;
+  payload.runOptions.reset = false;
+  return apiFetch('/api/tool/seed/plan', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  }).then(function (r) { return r.json(); }).then(function (body) {
+    if (seq !== seedBulkPlanSeq) return;
+    if (!body.success || !body.data || !body.data.plan) return;
+    seedBulkPlans[key] = body.data;
+    if (seedBulkPresetOf() === key) seedRenderBulkPreview();
+    seedRenderBulkPresets();
+    if (typeof seedRenderEntityNav === 'function') seedRenderEntityNav();
+  }).catch(function () { /* 读数保持 … */ });
+}
+
+// seedBulkInvalidatePlans 短语变了:计划、成本、读数全部按新短语重取
+function seedBulkInvalidatePlans() {
+  seedBulkPlanSeq++;
+  seedBulkPlans = {};
+  seedRenderBulkPresets();
+  seedRenderBulkPreview();
+  if (typeof seedRenderEntityNav === 'function') seedRenderEntityNav();
+  (seedBulkPresets || []).forEach(function (p) { seedPrefetchPresetPlan(p.key); });
 }
 
 function seedBulkPayload() {
-  var sel = seedEl('seedBulkPreset');
   return {
     seedPhrase: seedEl('seedPhrase') && seedEl('seedPhrase').value.trim()
       ? seedEl('seedPhrase').value.trim() : 'milon-devnet-seed-v1',
-    preset: sel ? sel.value : 'standard',
+    preset: seedBulkPresetOf(),
     runOptions: {
       onError: seedEl('seedOnError') ? seedEl('seedOnError').value : 'continue',
       transientRetries: seedEl('seedRetries') ? Number(seedEl('seedRetries').value) : 3,
@@ -907,24 +1060,37 @@ function seedBulkPayload() {
   };
 }
 
+// seedBulkRun 先按当前预设校验计划(/plan 不上链),再启动。预估超过 100 笔的任务先二次确认:
+// 全量要几十分钟、几百笔交易,点错了代价高;干跑不上链,不用确认。返回 promise 便于测试。
 function seedBulkRun() {
   var out = seedEl('seedBulkOut');
   var payload = seedBulkPayload();
   if (out) { out.style.display = 'block'; out.textContent = '校验计划…'; }
-  apiFetch('/api/tool/seed/plan', {
+  return apiFetch('/api/tool/seed/plan', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   }).then(function (r) { return r.json(); }).then(function (body) {
-    if (!body.success) throw new Error((body.message || '计划校验失败'));
+    if (!body.success || !body.data) throw new Error(body.message || '计划校验失败');
+    var est = body.data.estimate || {};
+    var tx = est.txCount || 0;
+    if (!payload.runOptions.dryRun && tx > SEED_BULK_CONFIRM_TX) {
+      var mins = Math.max(1, Math.round((est.durationSec || 0) / 60));
+      if (!confirm('即将按「' + payload.preset + '」预设生成:约 ' + tx + ' 笔交易、约 ' + mins + ' 分钟。\n\n' +
+        '所有动作可重入,中断后重跑只补没做完的步骤。确认开始?')) {
+        if (out) out.textContent = '已取消';
+        return null;
+      }
+    }
     if (out) out.textContent = '启动任务…';
     return apiFetch('/api/tool/seed', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
-    });
-  }).then(function (r) { return r.json(); }).then(function (body) {
+    }).then(function (r) { return r.json(); });
+  }).then(function (body) {
+    if (!body) return;   // 用户取消了
     if (!body.success) throw new Error(body.message || '启动失败');
     var jobId = body.data.jobId;
-    if (out) out.textContent = '任务 ' + jobId + ' 运行中…(进度见下方「执行进度」)';
+    if (out) out.textContent = '任务 ' + jobId + ' 运行中…(进度见「执行记录」)';
     // 复用现有轮询:把 jobId 塞进 seedState 再启动
     if (typeof seedBeginJob === 'function') seedBeginJob(jobId);
     seedSwitchTab('runs');
@@ -935,6 +1101,7 @@ function seedBulkRun() {
   });
 }
 
+// seedBulkPlan 「查看完整计划」:原始 plan JSON(调试用);人读的摘要在页面上的计划预览卡里
 function seedBulkPlan() {
   var out = seedEl('seedBulkOut');
   if (out) { out.style.display = 'block'; out.textContent = '生成计划预览…'; }
@@ -954,6 +1121,5 @@ if (typeof document !== 'undefined') {
     seedLoadBulkPresets();
     seedEl('seedBulkRun').addEventListener('click', seedBulkRun);
     if (seedEl('seedBulkPlan')) seedEl('seedBulkPlan').addEventListener('click', seedBulkPlan);
-    if (seedEl('seedBulkPreset')) seedEl('seedBulkPreset').addEventListener('change', seedRenderBulkSummary);
   });
 }

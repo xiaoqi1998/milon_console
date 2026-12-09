@@ -59,10 +59,14 @@ function seedLoadGenCatalog() {
 function seedRenderEntityNav() {
   var nav = document.getElementById('seedEntityNav');
   if (!nav) return;
+  // 右侧读数 = 当前预设下这类实体的数量(来自 /seed/plan 的预取,seed.js 的 seedEntityCountsOf);
+  // 计划还没取到时不显示,免得先出一个 0 再跳变
+  var counts = (typeof seedEntityCountsOf === 'function') ? seedEntityCountsOf() : {};
   var html = '';
   SEED_ENTITY_GROUPS.forEach(function (g) {
+    var n = counts[g.key];
     html += '<button data-entity="' + g.key + '">' + g.label +
-      '<span class="cnt">' + g.actions.length + ' 动作</span></button>';
+      (n == null ? '' : '<span class="cnt">' + n + '</span>') + '</button>';
   });
   nav.innerHTML = html;
   nav.querySelectorAll('button').forEach(function (btn) {
