@@ -27,6 +27,8 @@ type seedStepOutcome struct {
 	Detail string
 	Data   map[string]any
 	Err    error
+	// Class 非空 = 跳过文案分级(failf / panic 恒 business)
+	Class seedErrClass
 }
 
 // seedActCtx 传给 handler 的执行上下文。
@@ -52,8 +54,10 @@ func (x *seedActCtx) skip(reason string) seedStepOutcome {
 func (x *seedActCtx) expected(detail string, data map[string]any) seedStepOutcome {
 	return seedStepOutcome{Status: seedStepExpected, Detail: detail, Data: data}
 }
+
+// failf handler 自己的断言失败:恒 business,文案里的目标名不参与分级。
 func (x *seedActCtx) failf(format string, a ...any) seedStepOutcome {
-	return seedStepOutcome{Err: fmt.Errorf(format, a...)}
+	return seedStepOutcome{Err: fmt.Errorf(format, a...), Class: seedErrBusiness}
 }
 
 // account 取运行期账户(不存在返回 nil)。
@@ -410,16 +414,23 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 	// 旧键会让「上次没补上的缺口」永远补不上。
 	if !spec.SkipIdempotentKey && r.state.IsDone(seedActionsModule, stageKey) {
 		data, _ := r.state.Get(seedActionsModule, stageKey).(map[string]any)
-		r.rep.add(SeedStepResult{
-			Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
-			Status: seedStepSkipped, Detail: "幂等命中(已完成)", Data: data,
-			// 回填产物里的 txHash:否则幂等命中的步骤在报告里查不到交易,
-			// 事后无法反查 gas(2026-12-08 实跑核对发现)
-			TxHash: seedIdempotentTxHash(data),
-			Ms:     time.Since(start).Milliseconds(),
-		})
-		r.logf("  = %s 已完成,跳过", seedStepLabel(spec, target))
-		return
+		if seedStaleIdempotentData(spec, data) {
+			// 坏键作废重做:不删的话那一步永远被「幂等命中」挡住
+			r.state.DeleteStage(seedActionsModule, stageKey)
+			r.state.Save()
+			r.logf("  ↻ %s 幂等键里没有完成产物,作废重做", seedStepLabel(spec, target))
+		} else {
+			r.rep.add(SeedStepResult{
+				Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
+				Status: seedStepSkipped, Detail: "幂等命中(已完成)", Data: data,
+				// 回填产物里的 txHash:否则幂等命中的步骤在报告里查不到交易,
+				// 事后无法反查 gas(2026-12-08 实跑核对发现)
+				TxHash: seedIdempotentTxHash(data),
+				Ms:     time.Since(start).Milliseconds(),
+			})
+			r.logf("  = %s 已完成,跳过", seedStepLabel(spec, target))
+			return
+		}
 	}
 
 	if r.actPlan.RunOpts.DryRun {
@@ -448,16 +459,16 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 		// 单个动作 panic 不得拖崩整轮播种
 		defer func() {
 			if rec := recover(); rec != nil {
-				out = seedStepOutcome{Err: fmt.Errorf("panic: %v", rec)}
+				out = seedStepOutcome{Class: seedErrBusiness, Err: fmt.Errorf("panic: %v", rec)}
 			}
 		}()
 		out = fn(x)
 	}()
 
 	if out.Err != nil {
-		class := seedClassifyErr(out.Err.Error())
+		class, codeSrc := seedStepErrClass(out)
 		code := 0
-		if codes := seedCodesIn(out.Err.Error()); len(codes) > 0 {
+		if codes := seedCodesIn(codeSrc); len(codes) > 0 {
 			code = codes[0]
 		}
 		switch class {
@@ -484,6 +495,18 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 		status = seedStepOK
 	}
 	r.recordSuccess(ra, target, status, out.TxHash, out.Detail, out.Data, start)
+}
+
+// seedStaleIdempotentData 幂等键的载荷是否「不像这个动作的完成产物」。
+// 目前只认 sft.slot:建槽成功必然带回 slotId。2026-12-08 full 实跑有 19 个槽位因分级
+// 误判(见 seedStepErrClass)落了只有 {"status":"skipped"} 的键,按原逻辑永远跳过;
+// 判为陈旧后由 execStep 作废重做,坏键在下次重跑时自愈。
+func seedStaleIdempotentData(spec SeedActionSpec, data map[string]any) bool {
+	if spec.ID != "sft.slot" {
+		return false
+	}
+	_, ok := data["slotId"]
+	return !ok
 }
 
 // seedShouldMarkIdempotent 是否该为该动作落幂等键。

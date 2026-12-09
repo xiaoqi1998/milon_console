@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"errors"
 	"strings"
 	"time"
 )
@@ -128,6 +129,36 @@ func seedClassifyErr(msg string) seedErrClass {
 		return seedErrAmbiguous
 	}
 	return seedErrBusiness
+}
+
+// seedStepErrClass 动作 handler 返回的错误 → 分级,并给出提取链端错误码应使用的文案。
+//
+// 与 seedClassifyErr(整条文案)的差别:
+//   - Class 非空时直接采用:handler 自己的业务断言(x.failf)与 panic 不是链端语义,
+//     文案里的目标名、期望错误码不参与分级;
+//   - 整条判为 deferred / idempotent 时复核被包装的链端原始错误(errors.Unwrap 一层):
+//     这两类是「看码看词」判出来的,而 handler 普遍用 fmt.Errorf("slot %s: %w", target, err)
+//     把目标名、计数包进文案 —— 场景 key "frozen"、落在 5xx/10xx/12xx 的 token id / slot id
+//     都曾单独构成判定依据(2026-12-08 full 实跑:19 个冻结槽位的余额不足被记成
+//     「链端幂等命中」并落键,之后每次重跑都跳过)。原始错误不认,就按原始错误重判;
+//   - 其余类别不复核:它们不落幂等键,且 fatal 的语义有时靠外层前缀承载
+//     (如 "derive accounts: %w")。
+func seedStepErrClass(o seedStepOutcome) (seedErrClass, string) {
+	msg := o.Err.Error()
+	if o.Class != "" {
+		return o.Class, msg
+	}
+	class := seedClassifyErr(msg)
+	if class != seedErrDeferred && class != seedErrIdempotent {
+		return class, msg
+	}
+	inner := errors.Unwrap(o.Err)
+	if inner == nil {
+		return class, msg
+	}
+	innerMsg := inner.Error()
+	// 包装里的 token id / slot id 不是链端码:两边都认时也以原始错误为准取码
+	return seedClassifyErr(innerMsg), innerMsg
 }
 
 func seedMatchAny(msg string, needles []string) bool {

@@ -1603,7 +1603,7 @@ func actCmpRejectUncertified(x *seedActCtx) seedStepOutcome {
 	// 链端只回文案时数字码提取不到,须用 seedVcRejected 的文案兜底
 	// (2026-12-08 实跑:「VC policy required for token recipient」无数字码)
 	if !seedHasCode(err.Error(), seedCodesInt(expect)...) && !seedVcRejected(err.Error()) {
-		return seedStepOutcome{Err: fmt.Errorf("无证拦截错误码异常(期望 %v): %v", expect, truncateErr(err))}
+		return x.failf("无证拦截错误码异常(期望 %v): %v", expect, truncateErr(err))
 	}
 	return x.expected(fmt.Sprintf("无证用户 %s 被拦截", victimName), map[string]any{
 		"symbol": c.Symbol, "victim": victimName, "code": firstCode(err.Error()), "blocked": true,
@@ -1772,7 +1772,7 @@ func actTxExpectFail(x *seedActCtx) seedStepOutcome {
 		return x.failf("预期失败交易(%s)竟然成功——环境异常!", f.Detail)
 	}
 	if !seedExpectCodeMatched(expect, err.Error()) {
-		return seedStepOutcome{Err: fmt.Errorf("预期错误码 %d 不符: %v", expect, truncateErr(err))}
+		return x.failf("预期错误码 %d 不符: %v", expect, truncateErr(err))
 	}
 	return x.expected(fmt.Sprintf("预期失败实测 ✓ %s", f.Detail), map[string]any{
 		"kind": f.Kind, "expect": expect,
