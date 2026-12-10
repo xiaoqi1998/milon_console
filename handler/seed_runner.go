@@ -197,6 +197,33 @@ func seedSendDual(mc *milon.Client, app, method string, args provider.Args,
 	return flowSendTx(mc, tx)
 }
 
+// seedSendPayerOnly 无指令签名者写:仅 gas payer 签名。commission 的
+// RunCollectionTask/SettleOrder/ClaimMerchant/ClaimPromoter 等指令没有
+// Signer 槽位,只有 gas_address 付费。
+func seedSendPayerOnly(mc *milon.Client, app, method string, args provider.Args, payer *SeedPlanAccount) (string, error) {
+	pd, ok := mc.GetAllPd()[app]
+	if !ok {
+		return "", fmt.Errorf("IDL app %q not found", app)
+	}
+	wire, err := encodeWithCoercion(pd, method, args)
+	if err != nil {
+		return "", fmt.Errorf("encode %s.%s: %w", app, method, err)
+	}
+	payerMode, err := normalizeSignatureModeForAccount(mc, *payer.ADR,
+		lib.PubKeySignatureMode{PublicKey: *payer.PUB})
+	if err != nil {
+		return "", fmt.Errorf("signature mode: %w", err)
+	}
+	tx, err := lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
+		WithPayer(payer.ADR).
+		AddPayerSig(*payer.ADR, payer.SK, payerMode).
+		Build()
+	if err != nil {
+		return "", fmt.Errorf("build %s.%s tx: %w", app, method, err)
+	}
+	return flowSendTx(mc, tx)
+}
+
 // seedRunner 执行器上下文。
 type seedRunner struct {
 	mc    *milon.Client

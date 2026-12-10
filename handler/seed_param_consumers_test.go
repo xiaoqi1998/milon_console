@@ -112,6 +112,23 @@ var seedParamConsumers = map[string]string{
 	"tx.expect_fail.by":         "run:actTxExpectFail",
 	"tx.expect_fail.amountMIL":  "run:actTxExpectFail",
 	"tx.expect_fail.expectCode": "run:actTxExpectFail",
+
+	// ---------- staking(2026-12-10 批1;stk.readback 无参数) ----------
+	"stk.create_pool.pools":           "plan:spec.Staking.Pools",
+	"stk.create_pool.stakeToken":      "plan:spec.Staking.StakeSymbol",
+	"stk.create_pool.rewardToken":     "plan:spec.Staking.RewardSymbol",
+	"stk.create_pool.stakers":         "plan:spec.Staking.Stakers",
+	"stk.create_pool.stakeAmount":     "plan:spec.Staking.StakeAmount",
+	"stk.create_pool.rewardAmount":    "plan:spec.Staking.RewardAmount",
+	"stk.create_pool.stakeDelaySec":   "plan:spec.Staking.StakeDelaySec",
+	"stk.create_pool.unstakeDelaySec": "plan:spec.Staking.UnstakeDelaySec",
+	"stk.create_pool.commissionBps":   "plan:spec.Staking.CommissionBps",
+	"stk.lifecycle.closeLast":         "run:actStkLifecycle",
+	"stk.stake.cancelPending":         "run:actStkStake",
+	"stk.unstake.cancelFirst":         "run:actStkUnstake",
+	"stk.unstake.maxWaitSec":          "run:actStkUnstake",
+	"stk.rewards.claimAsset":          "run:actStkRewards",
+	"stk.commission.newCommissionBps": "run:actStkCommission",
 }
 
 // TestSeedCatalogEveryParamHasConsumer 目录里每个参数都必须登记消费点。

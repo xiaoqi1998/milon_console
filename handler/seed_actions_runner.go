@@ -303,6 +303,17 @@ func (r *seedRunner) resolveTargets(ra seedResolvedAction) []string {
 					push(fmt.Sprintf("%s:%d", f.Kind, i))
 				}
 			}
+		case seedTargetStakings:
+			for _, sp := range r.plan.Stakings {
+				if spec.ID == "stk.stake" || spec.ID == "stk.unstake" {
+					// 按「池|质押人」细分:单人失败不拖累同池其他人
+					for _, who := range sp.Stakers {
+						push(sp.Key + "|" + who)
+					}
+					continue
+				}
+				push(sp.Key)
+			}
 		}
 	}
 

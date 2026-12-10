@@ -357,8 +357,9 @@ func seedActionCatalog() []SeedActionSpec {
 			[]string{seedTargetCompliance}).perTarget(),
 
 		// ---------- txs ----------
-		// (新域 staking/dex/commission/funds 的目录条目由 Task 2-4 注册,插在本段之前;
-		//   targetKind 常量 seedTargetStakings/Dexes/Collections 已在 Task 1 就位)
+		// (新域目录条目按 order 严格递增约束排在 txs 段之后:staking 90~96 已由
+		//   Task 2 注册;dex/commission/funds 由 Task 3/4 续接。targetKind 常量
+		//   seedTargetStakings/Dexes/Collections 已在 Task 1 就位)
 		act(80, "tx.mil_transfer", "txs", "MIL 互转", []string{"acct.faucet"}, []string{seedTargetTxs},
 			pInt("ratioPercent", "转账比例", 98).bounds(1, 100).unit("%").
 				desc("按出资方余额的百分比转,留余量作 gas(devNet 水龙头额度有限,固定金额会恒失败)"),
@@ -376,6 +377,53 @@ func seedActionCatalog() []SeedActionSpec {
 			pUint("amountMIL", "金额", 0).unit("MIL"),
 			pInt("expectCode", "期望错误码", 513).desc("命中才算通过;竟然成功 → 记环境异常"),
 		).perTarget().assertion().expect(513).tolerable(513),
+
+		// ---------- staking(2026-12-10 方法覆盖批1) ----------
+		act(90, "stk.create_pool", "staking", "创建质押池", []string{"tok.mint"},
+			[]string{seedTargetStakings},
+			pInt("pools", "池数", 1).plan().bounds(0, 20).desc("0 = 整块关闭"),
+			pStr("stakeToken", "质押资产", "").plan().desc("留空 = 用计划里的第一个普通代币"),
+			pStr("rewardToken", "奖励资产", "").plan().desc("留空 = 第二个普通代币,不足补建 SD01"),
+			pInt("stakers", "质押人数", 2).plan().bounds(1, 50),
+			pUint("stakeAmount", "每人质押量", 100).plan(),
+			pUint("rewardAmount", "admin 注资额", 1000).plan(),
+			pUint("stakeDelaySec", "质押激活延迟", 5).plan().unit("s"),
+			pUint("unstakeDelaySec", "解押激活延迟", 10).plan().unit("s"),
+			pUint("commissionBps", "池佣金", 500).plan().desc("万分比;佣金 recipient = admin"),
+		).perTarget().tolerable(1059, 1064),
+
+		act(91, "stk.lifecycle", "staking", "池生命周期演示", []string{"stk.create_pool"},
+			[]string{seedTargetStakings},
+			pBool("closeLast", "关闭最后一个池", true).
+				desc("true = 名单最后一个池 Pause→Resume→Close→Sweep;其余池只 Pause→Resume 保持可用"),
+		).perTarget(),
+
+		act(92, "stk.stake", "staking", "质押与撤单实测", []string{"stk.create_pool"},
+			[]string{seedTargetStakings},
+			pBool("cancelPending", "实测取消待生效质押", true).
+				desc("先质押一笔立即取消(覆盖 CancelPendingStake),再质押正式份额"),
+		).perTarget().tolerable(513),
+
+		act(93, "stk.unstake", "staking", "解押与取本", []string{"stk.stake"},
+			[]string{seedTargetStakings},
+			pBool("cancelFirst", "先取消再重新申请", true).desc("覆盖 CancelUnstake"),
+			pInt("maxWaitSec", "最多等待", 120).bounds(0, 900).unit("s").
+				desc("解押激活延迟不超过该值就等待后取本;超出延后(重跑再试)"),
+		).perTarget(),
+
+		act(94, "stk.rewards", "staking", "注资与领奖", []string{"stk.stake"},
+			[]string{seedTargetStakings},
+			pBool("claimAsset", "按资产领奖", true).desc("覆盖 ClaimAssetRewards(reward 资产)"),
+		).perTarget().tolerable(513),
+
+		act(95, "stk.commission", "staking", "池佣金实测", []string{"stk.create_pool"},
+			[]string{seedTargetStakings},
+			pUint("newCommissionBps", "改后的佣金", 400).desc("万分比;RequestPoolRewardConfig 变更演示"),
+		).perTarget(),
+
+		act(96, "stk.readback", "staking", "质押域全量回读", []string{"stk.create_pool"},
+			[]string{seedTargetStakings},
+		).perTarget(),
 	}
 }
 

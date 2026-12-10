@@ -79,7 +79,7 @@ func TestSeedCatalogTargetsDeclared(t *testing.T) {
 		seedTargetAdmin: true, seedTargetIssuers: true, seedTargetUsers: true,
 		seedTargetMultisig: true, seedTargetTokens: true, seedTargetSfts: true,
 		seedTargetVestings: true, seedTargetCompliance: true, seedTargetCreds: true,
-		seedTargetTxs: true,
+		seedTargetTxs: true, seedTargetStakings: true,
 	}
 	for _, a := range SeedActionCatalog() {
 		if len(a.Targets) == 0 {

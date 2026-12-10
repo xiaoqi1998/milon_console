@@ -57,6 +57,13 @@ var seedActionHandlers = map[string]seedActionFn{
 	"tx.mil_transfer":         actTxMilTransfer,
 	"tx.batch_transfer":       actTxBatchTransfer,
 	"tx.expect_fail":          actTxExpectFail,
+	"stk.create_pool":         actStkCreatePool,
+	"stk.lifecycle":           actStkLifecycle,
+	"stk.stake":               actStkStake,
+	"stk.unstake":             actStkUnstake,
+	"stk.rewards":             actStkRewards,
+	"stk.commission":          actStkCommission,
+	"stk.readback":            actStkReadback,
 }
 
 // ---------- 计划查询辅助 ----------

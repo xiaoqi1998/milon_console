@@ -89,7 +89,9 @@ func TestSeedAccountsEndpoint_Derived(t *testing.T) {
 		}
 	}
 	// 分角色计数(full 2026-12-08 起为「规模优先·大量」:
-	// 20 代币账户(含 2 合规) + 10 SFT + 5 多签)
+	// 20 代币账户(含 2 合规) + 10 SFT + 5 多签;
+	// 2026-12-10 staking 入 full:stake/reward 复用合规占位符号 ST01/ST02,
+	// seedEnsureDomainToken 补建 2 个代币实体(只建不铸) → token 账户 20→22)
 	var tokRole, sftRole, msRole int
 	for _, g := range got {
 		switch g.role {
@@ -101,8 +103,8 @@ func TestSeedAccountsEndpoint_Derived(t *testing.T) {
 			msRole++
 		}
 	}
-	if tokRole != 20 || sftRole != 10 || msRole != 5 {
-		t.Fatalf("token/sft/multisig 账户数 = %d/%d/%d, want 20/10/5", tokRole, sftRole, msRole)
+	if tokRole != 22 || sftRole != 10 || msRole != 5 {
+		t.Fatalf("token/sft/multisig 账户数 = %d/%d/%d, want 22/10/5", tokRole, sftRole, msRole)
 	}
 }
 

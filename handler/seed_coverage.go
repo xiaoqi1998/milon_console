@@ -59,6 +59,14 @@ var seedCoverageMap = map[string][]string{
 	"tx.mil_transfer":          {},
 	"tx.batch_transfer":        {"token.TransferBatch"},
 	"tx.expect_fail":           {},
+	// staking(2026-12-10 批1)
+	"stk.create_pool": {"staking.CreatePool"},
+	"stk.lifecycle":   {"staking.PausePool", "staking.ResumePool", "staking.ClosePool", "staking.SweepPoolResidual"},
+	"stk.stake":       {"staking.StakeIntoPool", "staking.CancelPendingStake"},
+	"stk.unstake":     {"staking.RequestUnstake", "staking.CancelUnstake", "staking.ClaimPrincipal"},
+	"stk.rewards":     {"staking.AccruePoolReward", "staking.ClaimRewards", "staking.ClaimAssetRewards"},
+	"stk.commission":  {"staking.ClaimPoolCommission", "staking.RequestPoolRewardConfig", "staking.ClaimCommission"},
+	"stk.readback":    {"staking.Pool", "staking.TotalStake", "staking.Position", "staking.AssetRewards", "staking.PoolTreasuryBalance", "staking.CommissionBalance"},
 }
 
 type seedCoverageMethod struct {

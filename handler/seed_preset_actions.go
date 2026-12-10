@@ -134,6 +134,17 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "tx.mil_transfer", Enabled: true},
 		{ID: "tx.batch_transfer", Enabled: true},
 		{ID: "tx.expect_fail", Enabled: true},
+		// staking(2026-12-10 批1):TestSeedPresetActions_FullCoversEveryAction 要求
+		// 目录每个动作都被 full 覆盖——每批自带启用条目(规模:pools 1 / stakers 2)
+		{ID: "stk.create_pool", Enabled: true, Params: map[string]any{
+			"pools": 1, "stakers": 2, "stakeAmount": 100, "rewardAmount": 1000,
+		}},
+		{ID: "stk.lifecycle", Enabled: true},
+		{ID: "stk.stake", Enabled: true},
+		{ID: "stk.unstake", Enabled: true},
+		{ID: "stk.rewards", Enabled: true},
+		{ID: "stk.commission", Enabled: true},
+		{ID: "stk.readback", Enabled: true},
 	}
 
 	return []SeedActionPreset{
