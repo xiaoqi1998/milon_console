@@ -521,7 +521,7 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 			if detail == "" {
 				detail = "链端幂等命中: " + truncateErr(out.Err)
 			}
-			r.recordSuccess(ra, target, seedStepSkipped, out.TxHash, detail, out.Data, start)
+			r.recordSuccess(ra, target, seedStepSkipped, out.TxHash, detail, out.Data, true, start)
 			return
 		case seedErrDeferred:
 			// 当下做不了(cliff 未到 / 出资不足):不落幂等键,重跑自动重试
@@ -544,7 +544,7 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 	if status == "" {
 		status = seedStepOK
 	}
-	r.recordSuccess(ra, target, status, out.TxHash, out.Detail, out.Data, start)
+	r.recordSuccess(ra, target, status, out.TxHash, out.Detail, out.Data, status != seedStepSkipped, start)
 }
 
 // seedStaleIdempotentData 幂等键的载荷是否「不像这个动作的完成产物」。
@@ -568,8 +568,14 @@ func seedShouldMarkIdempotent(spec SeedActionSpec) bool {
 }
 
 // recordSuccess 成功/跳过/断言命中:落幂等键 + 记报告。
+// markKey:是否落幂等键。两类 skip 必须区分——链端幂等命中(execStep 分级出
+// idempotent)=状态已达成,落键避免重复探测;动作内 x.skip(handler 自己的前置
+// 条件不满足:poolId 未知/无收款人/未选档位)不落键——重跑时前置可能已满足,
+// 落键会把「待补」永久挡死(批1 实跑校准 2026-12-10:第一轮 create_pool 失败,
+// stk.stake 因 poolId 未知 skip 落键,第二轮 create_pool 成功后被旧 skip 键挡住,
+// 全线待补永远补不上)。
 func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash, detail string,
-	data map[string]any, start time.Time) {
+	data map[string]any, markKey bool, start time.Time) {
 	spec := ra.Spec
 	stageKey := spec.ID
 	if target != "" {
@@ -585,7 +591,11 @@ func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash
 	for k, v := range data {
 		store[k] = v
 	}
-	if seedShouldMarkIdempotent(spec) {
+	// skipped 不落幂等键(批1 实跑校准 2026-12-10):「前置条件不满足」的跳过
+	// (poolId 未知/无收款人/未选档位)落键后会永久挡住该步——重跑时前置可能
+	// 已满足(如 create_pool 成功后 poolId 就位),必须重新评估。幂等命中的
+	// skip 每次重跑多一次动作内预读(view 调用零 gas),换条件成熟后自动补跑。
+	if markKey && seedShouldMarkIdempotent(spec) {
 		r.state.Mark(seedActionsModule, stageKey, store)
 	}
 	// sft.slot 主键完成 → 清掉断点键,避免状态文件残留一堆 progress

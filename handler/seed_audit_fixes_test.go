@@ -325,3 +325,57 @@ func TestSeedAdaptSoftAmount(t *testing.T) {
 		t.Fatalf("v=%d how=%s, want 10/adapted", v, how)
 	}
 }
+
+// ---------- 批1 实跑发现:CycleBasis 是带字段枚举 ----------
+
+// TestSeedCycleBasisValue 冒烟实测(2026-12-10):裸字符串 "Timestamp" 被
+// provider 拒(encode staking.CreatePool: CycleBasis.Time),全线级联 skip。
+// 枚举变体按 IDL 带全字段:Timestamp→anchor_timestamp_ms+length_ms,
+// Epoch 无字段,Block→anchor_block+length_blocks。
+func TestSeedCycleBasisValue(t *testing.T) {
+	ts := seedCycleBasisValue("Timestamp")
+	if ts["variant"] != "Timestamp" {
+		t.Fatalf("variant=%v", ts["variant"])
+	}
+	f, _ := ts["fields"].(map[string]any)
+	if f == nil || f["anchor_timestamp_ms"] == nil || f["length_ms"] == nil {
+		t.Fatalf("Timestamp fields 不全: %v", ts)
+	}
+	if v := seedCycleBasisValue("Epoch"); v["variant"] != "Epoch" || v["fields"] != nil {
+		t.Fatalf("Epoch=%v", v)
+	}
+	b := seedCycleBasisValue("Block")
+	bf, _ := b["fields"].(map[string]any)
+	if b["variant"] != "Block" || bf == nil || bf["anchor_block"] == nil || bf["length_blocks"] == nil {
+		t.Fatalf("Block=%v", b)
+	}
+	// 未知变体按 Timestamp 兜底
+	if v := seedCycleBasisValue(""); v["variant"] != "Timestamp" {
+		t.Fatalf("unknown 应兜底 Timestamp, got %v", v["variant"])
+	}
+}
+
+// TestSeedSkipKeyPolicy 两类 skip 的落键区分:链端幂等命中落键(状态已达成,
+// 避免重复探测);handler 前置不满足的 skip 不落键(前置成熟后重跑要能补上——
+// 批1 实跑:第一轮 create_pool 失败,stk.stake 因 poolId 未知 skip 落键,
+// 第二轮 create_pool 成功后全线被旧 skip 键挡死,待补永远补不上)。
+func TestSeedSkipKeyPolicy(t *testing.T) {
+	r := newExecStepRunner(t)
+	spec := seedActionCatalogEntry(t, "acct.faucet")
+	ra := seedResolvedAction{Spec: spec}
+	// handler 内 x.skip(通用尾部路径):不落键
+	r.recordSuccess(ra, "admin", seedStepSkipped, "", "无收款人", nil, false, seedNowMs())
+	if r.state.IsDone(seedActionsModule, "acct.faucet:admin") {
+		t.Fatal("handler 前置 skip 不应落键")
+	}
+	// 链端幂等命中(execStep 分级路径):落键
+	r.recordSuccess(ra, "admin", seedStepSkipped, "tx1", "链端幂等命中", nil, true, seedNowMs())
+	if !r.state.IsDone(seedActionsModule, "acct.faucet:admin") {
+		t.Fatal("幂等命中 skip 应落键")
+	}
+	// ok/expected 走通用尾部照旧落键
+	r.recordSuccess(ra, "u1", seedStepOK, "tx2", "done", nil, true, seedNowMs())
+	if !r.state.IsDone(seedActionsModule, "acct.faucet:u1") {
+		t.Fatal("ok 应落键")
+	}
+}
