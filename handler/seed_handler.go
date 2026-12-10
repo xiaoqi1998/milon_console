@@ -452,6 +452,11 @@ func (h *SeedJobHandler) SeedStatus(c *gin.Context) {
 		c.PureJSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
 		return
 	}
+	// jobID 只能是纯数字:堵 Windows 反斜杠目录穿越(审查 D14)
+	if !seedValidJobID(id) {
+		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "job not found: "+id, nil))
+		return
+	}
 	if snap, ok := loadSeedJobSnapshot(id); ok {
 		c.PureJSON(http.StatusOK, types.SuccessResponse(snap, "ok"))
 		return

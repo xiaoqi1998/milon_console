@@ -337,7 +337,8 @@ func (s *SeedState) Save() error {
 		return err
 	}
 	tmp := s.path + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	// 0600:state 文件持多签 PQ 明文私钥(owner+signers,审查 D13/D21)
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, s.path)

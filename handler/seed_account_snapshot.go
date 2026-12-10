@@ -22,14 +22,49 @@ import (
 // var 而非 const:测试要注入临时目录。
 var seedAccountBookDir = "data/account_book"
 
+// seedValidDatasetID 数据集 ID 只能是 16 hex(sha256 前 16 位)。审查 D12:
+// 曾未清洗直接 filepath.Join 拼快照路径,`?datasetId=../xxx` 构成可达的
+// 任意读原语(Windows 下反斜杠亦可用)。
+func seedValidDatasetID(id string) bool {
+	if len(id) != 16 {
+		return false
+	}
+	for _, c := range id {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// seedValidJobID 任务 ID 只能是纯数字(UnixNano)。审查 D14:gin param 虽不
+// 带 /,Windows 部署下 `\` 可经 URL 传入拼读盘路径,构成有限目录穿越。
+func seedValidJobID(id string) bool {
+	if id == "" {
+		return false
+	}
+	for _, c := range id {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 func accountSnapshotPath(dir, datasetID string) string {
+	if !seedValidDatasetID(datasetID) {
+		return "" // 非法 id 不拼路径,读写方对空路径短路
+	}
 	return filepath.Join(dir, datasetID+".json")
 }
 
 // saveAccountSnapshot 覆盖写(同数据集重跑不追加)。
 func saveAccountSnapshot(dir, datasetID string, rows []AccountBookEntry) error {
-	if datasetID == "" {
-		return nil
+	if !seedValidDatasetID(datasetID) {
+		if datasetID == "" {
+			return nil // 保持原语义:空 = 无数据集,静默跳过
+		}
+		return os.ErrInvalid
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -43,14 +78,15 @@ func saveAccountSnapshot(dir, datasetID string, rows []AccountBookEntry) error {
 	}
 	dst := accountSnapshotPath(dir, datasetID)
 	tmp := dst + ".tmp"
-	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
+	// 0600:账号本含全部派生私钥,是密钥库文件(审查 D13/D21)
+	if err := os.WriteFile(tmp, raw, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, dst)
 }
 
 func loadAccountSnapshot(dir, datasetID string) []AccountBookEntry {
-	if datasetID == "" {
+	if !seedValidDatasetID(datasetID) {
 		return nil
 	}
 	raw, err := os.ReadFile(accountSnapshotPath(dir, datasetID))
