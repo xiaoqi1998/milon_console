@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"sync"
 	"testing"
 )
@@ -130,5 +131,47 @@ func TestSeedActCtxPushTx(t *testing.T) {
 	d2 := x2.txData(nil)
 	if len(d2) != 0 {
 		t.Fatalf("无交易应返回空/原 extra: %v", d2)
+	}
+}
+
+// ---------- C4/K4:spec.Tolerable 接入运行时 ----------
+
+// TestTolerableWiredIntoRuntime 目录 24 处 .tolerable() 声明曾是装饰品
+// (seedClassifyWithTolerable 零调用);接入后声明必须生效,但断言动作与
+// 513 余额不足除外。用 1099(10xx 段但不在任何全局表)才能区分
+// 「声明短路」与「全局兜底」。
+func TestTolerableWiredIntoRuntime(t *testing.T) {
+	spec := SeedActionSpec{ID: "x.test", Tolerable: []int{1099}}
+
+	// 命中容忍码 → idempotent(1099 不在全局幂等表,只能靠声明)
+	out := seedStepOutcome{Err: errors.New("chain error: 1099")}
+	if got, _ := seedStepErrClassTolerant(spec, out); got != seedErrIdempotent {
+		t.Fatalf("容忍码应短路为 idempotent, got %v", got)
+	}
+	// 未声明码回落全局(1282 全局幂等)
+	out2 := seedStepOutcome{Err: errors.New("chain error: 1282")}
+	if got, _ := seedStepErrClassTolerant(spec, out2); got != seedErrIdempotent {
+		t.Fatalf("全局幂等应保留, got %v", got)
+	}
+	// 全局不认的未声明码保持 business
+	out2b := seedStepOutcome{Err: errors.New("chain error: 1098")}
+	if got, _ := seedStepErrClassTolerant(spec, out2b); got != seedErrBusiness {
+		t.Fatalf("未声明且全局不认应 business, got %v", got)
+	}
+	// handler 显式分类(failf)不被容忍码覆盖
+	out3 := seedStepOutcome{Err: errors.New("1099 in assertion text"), Class: seedErrBusiness}
+	if got, _ := seedStepErrClassTolerant(spec, out3); got != seedErrBusiness {
+		t.Fatalf("显式分类应优先, got %v", got)
+	}
+	// 断言动作不走短路:裸 err 是断言素材(285 不在全局表,短路即暴露)
+	aspec := SeedActionSpec{ID: "x.assert", Tolerable: []int{1099}, Assertion: true}
+	if got, _ := seedStepErrClassTolerant(aspec, out); got != seedErrBusiness {
+		t.Fatalf("断言动作不应被容忍码短路, got %v", got)
+	}
+	// 513 余额不足永不短路:维持全局 deferred(12-08 裁定,判幂等会落键永久跳过)
+	bspec := SeedActionSpec{ID: "x.fund", Tolerable: []int{513}}
+	out513 := seedStepOutcome{Err: errors.New("chain error: 513 insufficient balance")}
+	if got, _ := seedStepErrClassTolerant(bspec, out513); got != seedErrDeferred {
+		t.Fatalf("513 应保持全局 deferred, got %v", got)
 	}
 }

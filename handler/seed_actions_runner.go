@@ -503,7 +503,7 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 	}()
 
 	if out.Err != nil {
-		class, codeSrc := seedStepErrClass(out)
+		class, codeSrc := seedStepErrClassTolerant(spec, out)
 		code := 0
 		if codes := seedCodesIn(codeSrc); len(codes) > 0 {
 			code = codes[0]
@@ -727,20 +727,27 @@ func containsFaucetRejected(detail string) bool {
 	return strings.Contains(detail, "faucet rejected")
 }
 
-// seedClassifyWithTolerable 动作级容忍码优先:命中 spec.Tolerable 直接判幂等;
-// 否则回落全局分级(seed_fault.go 的 seedClassifyErr)。
-// 修的是「Tolerable 声明了却从不读取」——此前 20+ 处声明全是装饰品。
-func seedClassifyWithTolerable(spec SeedActionSpec, err error) seedErrClass {
-	if err == nil {
-		return seedErrBusiness
+// seedStepErrClassTolerant 在全局分级之上叠加动作级容忍码(审查 C4/K4:
+// spec.Tolerable 曾是装饰品——seedClassifyWithTolerable 实现了却零调用,
+// 目录 24 处声明在执行路径上从不被读取,新增声明会静默失效)。
+//   - handler 显式分类(Class 非空,failf/panic)不被覆盖:那不是链端语义;
+//   - 断言动作不走短路:裸 err 是断言素材,判 idempotent 会静默吞掉断言失败
+//     (期望「被拦截」却遇到别错时必须照常暴露);
+//   - 513 余额不足永不短路:维持全局 deferred(12-08 裁定,判幂等会落键
+//     永久跳过、掩盖 gas 缺口——12-08 full「归集被幂等键锁死」同类教训);
+//   - 其余按 codeSrc(链端原始错误文案)匹配,命中判 idempotent(状态已达成)。
+func seedStepErrClassTolerant(spec SeedActionSpec, o seedStepOutcome) (seedErrClass, string) {
+	class, codeSrc := seedStepErrClass(o)
+	if o.Class != "" || spec.Assertion || len(spec.Tolerable) == 0 {
+		return class, codeSrc
 	}
-	if len(spec.Tolerable) > 0 {
-		msg := err.Error()
-		for _, code := range spec.Tolerable {
-			if seedHasCode(msg, code) {
-				return seedErrIdempotent
-			}
+	for _, code := range spec.Tolerable {
+		if code == 513 {
+			continue
+		}
+		if seedHasCode(codeSrc, code) {
+			return seedErrIdempotent, codeSrc
 		}
 	}
-	return seedClassifyErr(err.Error())
+	return class, codeSrc
 }

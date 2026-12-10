@@ -56,32 +56,27 @@ func TestContainsFaucetRejected(t *testing.T) {
 }
 
 // ==================== Tolerable 动作级容忍码 ====================
+// 运行时接线(审查 C4/K4)后的核心断言迁入 seed_audit_fixes_test.go
+// (TestTolerableWiredIntoRuntime);这里保留基础回落行为。
 
 func TestTolerable_OverridesGlobal(t *testing.T) {
 	// 用真实码段:seedCodesIn 只提取 285|5xx|10xx|12xx。
 	// 1283 不在全局幂等表(seedIdempotentCodes 无 1283),故只能靠动作级 Tolerable 命中。
 	spec := SeedActionSpec{ID: "x.test", Tolerable: []int{1283}}
 	err := errors.New("chain error: 1283 token not found")
-	if got := seedClassifyWithTolerable(spec, err); got != seedErrIdempotent {
+	if got, _ := seedStepErrClassTolerant(spec, seedStepOutcome{Err: err}); got != seedErrIdempotent {
 		t.Fatalf("动作级容忍码应判 idempotent, got %v", got)
 	}
 	// 未声明的码仍按全局规则
-	if got := seedClassifyWithTolerable(spec, errors.New("chain error: 1282")); got != seedErrIdempotent {
+	if got, _ := seedStepErrClassTolerant(spec, seedStepOutcome{Err: errors.New("chain error: 1282")}); got != seedErrIdempotent {
 		t.Fatalf("全局幂等码仍须生效, got %v", got)
 	}
 }
 
 func TestTolerable_EmptyFallsBackToGlobal(t *testing.T) {
 	spec := SeedActionSpec{ID: "x.test"}
-	if got := seedClassifyWithTolerable(spec, errors.New("chain error: 1282")); got != seedErrIdempotent {
+	if got, _ := seedStepErrClassTolerant(spec, seedStepOutcome{Err: errors.New("chain error: 1282")}); got != seedErrIdempotent {
 		t.Fatalf("空 Tolerable 应回落全局, got %v", got)
-	}
-}
-
-func TestTolerable_NilErr(t *testing.T) {
-	spec := SeedActionSpec{ID: "x.test", Tolerable: []int{1}}
-	if got := seedClassifyWithTolerable(spec, nil); got != seedErrBusiness {
-		t.Fatalf("nil err 应为 business, got %v", got)
 	}
 }
 
