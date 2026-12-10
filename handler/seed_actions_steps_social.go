@@ -199,7 +199,9 @@ func actSocSourceApp(x *seedActCtx) seedStepOutcome {
 	// admin/kycorg 都可能没有 DID——用 vcFlowEnsureDID 补建(Organization)。
 	if _, derr := vcFlowEnsureDID(r.mc, *admin.ADR, admin.SK, admin.PUB,
 		"Organization", &vcFlowDidOptions{AliasOptional: true}); derr != nil {
-		r.logf("    ⚠ owner 组织 DID 补建失败(容忍,已有时报已存在): %v", derr)
+		r.logf("    ⚠ owner(%s) 组织 DID 补建失败: %v", admin.Name, derr)
+	} else {
+		r.logf("    + owner(%s) 组织 DID 就绪", admin.Name)
 	}
 	appID := r.seedNextFreeSocialID("SourceApp", 64)
 	if appID == 0 {
@@ -319,13 +321,17 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 		return x.skip("无可用社区(先跑 soc.community)")
 	}
 	detail := []string{fmt.Sprintf("社区 %d", commID)}
-	// UpdateUri
+	// UpdateUri(容忍 end-of-buffer:SDK 对 community 资源的回执解码 bug,
+	// 交易大概率已上链——批2 五轮冒烟)
 	if tx, err := seedSendSingle(r.mc, socialSeedApp, "UpdateCommunityUri", provider.Args{
 		"owner": admin.Address, "community_id": commID,
 		"uri": "https://community.milon.dev/seed-" + fmt.Sprint(commID) + "-v2.json",
 	}, admin); err == nil {
 		x.pushTx(tx, "UpdateUri")
 		detail = append(detail, "URI")
+	} else if strings.Contains(err.Error(), "end of buffer") || strings.Contains(strings.ToLower(err.Error()), "waitfortransaction timeout") {
+		r.logf("    ⚠ update_uri 回执解码失败(交易可能已上链,容忍继续): %v", err)
+		detail = append(detail, "URI(回执解码失败,容忍)")
 	} else {
 		return seedStepOutcome{Err: fmt.Errorf("update_uri: %w", err)}
 	}
@@ -381,7 +387,8 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("balance: %w", err)}
 	}
-	total, _ := seedAdaptSoftAmount(300, seedBatchUsableAfterGasFloor(have, 1)/2, 2)
+	// 代币动作不留 MIL gas floor(gas 用 MIL 付)
+	total, _ := seedAdaptSoftAmount(300, have/2, 2)
 	if total == 0 {
 		return seedStepOutcome{Err: fmt.Errorf("社区红包: admin 余额不足"), Class: seedErrDeferred}
 	}
