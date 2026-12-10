@@ -74,6 +74,16 @@ var seedActionHandlers = map[string]seedActionFn{
 	"tok.hongbao_create":  actTokHongbaoCreate,
 	"tok.hongbao_life":    actTokHongbaoLife,
 	"tok.readback_rest":   actTokReadbackRest,
+
+	// 批2 sftoken 补全
+	"sft.split":            actSftSplit,
+	"sft.approve":          actSftApprove,
+	"sft.attributes":       actSftAttributes,
+	"sft.meta":             actSftMeta,
+	"sft.authority_transfer": actSftAuthorityTransfer,
+	"sft.backfill":         actSftBackfill,
+	"sft.readback_slot":    actSftReadbackSlot,
+	"sft.readback_rest":    actSftReadbackRest,
 }
 
 // ---------- 计划查询辅助 ----------

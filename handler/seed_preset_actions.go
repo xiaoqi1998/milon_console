@@ -155,6 +155,15 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "tok.hongbao_create", Enabled: true},
 		{ID: "tok.hongbao_life", Enabled: true},
 		{ID: "tok.readback_rest", Enabled: true},
+		// sftoken 补全(2026-12-10 批2)
+		{ID: "sft.split", Enabled: true},
+		{ID: "sft.approve", Enabled: true},
+		{ID: "sft.attributes", Enabled: true},
+		{ID: "sft.meta", Enabled: true},
+		{ID: "sft.authority_transfer", Enabled: true},
+		{ID: "sft.backfill", Enabled: true},
+		{ID: "sft.readback_slot", Enabled: true},
+		{ID: "sft.readback_rest", Enabled: true},
 	}
 
 	return []SeedActionPreset{

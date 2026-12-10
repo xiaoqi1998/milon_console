@@ -29,6 +29,14 @@ func (r *seedRunner) seedLastTokenSymbol() string {
 	return ""
 }
 
+// seedLastSftKey SFT 清单最后一个 key(牺牲 SFT 默认值)。
+func (r *seedRunner) seedLastSftKey() string {
+	if n := len(r.plan.Sfts); n > 0 {
+		return r.plan.Sfts[n-1].Key
+	}
+	return ""
+}
+
 // actTokApprove 授权→动用→撤销全链(ERC20 approve 语义实测)。
 // 额度软约束自适应(需求书 3.4):0/缺省 = 按授权人余额扣 gas 底线。
 func actTokApprove(x *seedActCtx) seedStepOutcome {

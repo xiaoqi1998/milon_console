@@ -133,6 +133,11 @@ var seedParamConsumers = map[string]string{
 	"tok.hongbao_create.token":      "run:actTokHongbaoCreate",
 	"tok.hongbao_create.expiresInSec": "run:actTokHongbaoCreate",
 	"tok.hongbao_life.claimant":     "run:actTokHongbaoLife",
+
+	"sft.approve.spender":           "run:actSftApprove",
+	"sft.attributes.attribute":      "run:actSftAttributes",
+	"sft.authority_transfer.victim": "run:actSftAuthorityTransfer",
+	"sft.authority_transfer.newOwner": "run:actSftAuthorityTransfer",
 	"stk.create_pool.stakeToken":      "plan:spec.Staking.StakeSymbol",
 	"stk.create_pool.rewardToken":     "plan:spec.Staking.RewardSymbol",
 	"stk.create_pool.stakers":         "plan:spec.Staking.Stakers",

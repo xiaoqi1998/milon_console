@@ -478,6 +478,35 @@ func seedActionCatalog() []SeedActionSpec {
 		act(147, "tok.readback_rest", "tokens", "token 域剩余视图回读", []string{"tok.create"}, []string{seedTargetTokens},
 		).perTarget(),
 
+		// ---------- sftoken 补全(批2) ----------
+		act(150, "sft.split", "sft", "拆份额实测", []string{"sft.slot"}, []string{seedTargetSfts},
+		).perTarget().tolerable(1282, 1287, 1288),
+
+		act(151, "sft.approve", "sft", "份额授权实测", []string{"sft.slot"}, []string{seedTargetSfts},
+			pStr("spender", "被授权人", "").desc("留空 = 名单第二个用户"),
+		).perTarget().tolerable(1282, 1283),
+
+		act(152, "sft.attributes", "sft", "槽位属性更新", []string{"sft.slot"}, []string{seedTargetSfts},
+			pStr("attribute", "属性串", "batch2=true&updated=seed").desc("键=值,& 连接(SFT attribute 书写约定)"),
+		).perTarget(),
+
+		act(153, "sft.meta", "sft", "集合元数据更新", []string{"sft.create"}, []string{seedTargetSfts},
+		).perTarget(),
+
+		act(154, "sft.authority_transfer", "sft", "权限移交实测", []string{"sft.create"}, []string{seedTargetSfts},
+			pStr("victim", "牺牲 SFT", "").desc("留空 = SFT 清单最后一个;五项权限移交不可逆,只对牺牲 SFT 执行"),
+			pStr("newOwner", "接盘人", "").desc("留空 = 名单最后一个用户"),
+		).perTarget(),
+
+		act(155, "sft.backfill", "sft", "记账索引回填", []string{"sft.slot"}, []string{seedTargetSfts},
+		).perTarget(),
+
+		act(156, "sft.readback_slot", "sft", "槽位维度视图回读", []string{"sft.slot"}, []string{seedTargetSfts},
+		).perTarget(),
+
+		act(157, "sft.readback_rest", "sft", "集合/总量维度视图回读", []string{"sft.create"}, []string{seedTargetSfts},
+		).perTarget(),
+
 	}
 }
 
