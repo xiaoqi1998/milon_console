@@ -201,7 +201,7 @@ func TestSeedJobFinishUnderLock(t *testing.T) {
 // TestSeedJobFinishNoDeadlockWithReport 回归:带失败条目的报告收尾,同样不得死锁且状态正确。
 func TestSeedJobFinishNoDeadlockWithReport(t *testing.T) {
 	j := &seedJob{ID: "t"}
-	rep := &SeedReport{Status: seedRunCompletedErrors, Counts: SeedReportCounts{Failed: 2}}
+	rep := &SeedReport{Status: "completed", Counts: SeedReportCounts{Failed: 2}}
 	assets := &SeedAssets{Accounts: map[string]SeedAssetAccount{}}
 
 	done := make(chan struct{})
@@ -215,8 +215,8 @@ func TestSeedJobFinishNoDeadlockWithReport(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("带报告收尾时 addLog 死锁")
 	}
-	if j.Status != seedRunCompletedErrors {
-		t.Fatalf("status = %q, want %q", j.Status, seedRunCompletedErrors)
+	if j.Status != "completed" {
+		t.Fatalf("status = %q, want completed(新语义:business 失败不升级任务状态)", j.Status)
 	}
 	if j.report == nil || j.report.Counts.Failed != 2 {
 		t.Fatal("report 未回显")

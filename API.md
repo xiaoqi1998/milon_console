@@ -2847,7 +2847,7 @@ curl -H 'X-Milon-Accounts: <base64>' http://localhost:8080/api/accounts-config
 - `GET /api/tool/seed/chain-watch`：`autoJob {id, status, counts, progress}`。
 
 **状态语义**
-- `completed_with_errors` 只在 `counts.failed > 0` 时出现；只有延后（`counts.deferred > 0`）时状态为 `completed`，前端按 counts 显示「完成 · 有延后」。
+- 2026-12-10 失败语义重定义：任务级只有 `failed`（根基级故障：节点不可达/派生失败/admin 无 gas/用户中止）与 `completed`（其余一切，含步骤级失败/延后/断言不符）两态；`completed_with_errors` 不再产生（旧落盘数据前端按 completed+failed>0 归一显示「完成 · N 项未达成」）。健康度见 `health` 字段（total/ok/skipped/deferred/expected/observed/failed/rate），断言型动作结果不符预期记 `observed` 观察项不算失败。
 - 任务启动时与每个动作结束后落盘 running 态快照；进程重启后轮询器发现上一个自动任务仍 running 且无结束时间，会用同一预设续跑（幂等键直接跳过已完成步骤），最多 5 次。
 - 目录动作数由 34 增至 35（新增 `acct.consolidate`）。
 
@@ -2962,7 +2962,7 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 - **`data/seed_report.json`**（`SeedReport`）：`{jobId, configHash, status, startedAt, finishedAt, fatal?, counts{total,ok,skipped,deferred,expected,failed,fatal}, steps[]}`。`steps[]` 每项 `{action,label,module,target,status,class,code,error?,txHash?,data?,ms,at}`；`status` ∈ `ok/skipped/deferred/expected/failed/fatal`，`class` 为错误分类（`business/transient/idempotent/deferred/fatal/ambiguous`）。
 - **`data/seed_assets.json`**（`SeedAssets`）：按报告汇总的链上资产清单 `{configHash, generatedAt, accounts, multisig, tokens, sfts, vestings, credentials, compliance, txCount}`。**只出地址/公钥/别名，私钥永不入报告**（有单测 `TestSeedAssetsExcludePrivateKeys` 钉死）。
 
-任务状态新增 `completed_with_errors`：有失败条目但 `onError=continue` 未中止时落该状态，前端据此区分「全绿」与「部分失败」。
+任务状态语义（2026-12-10 重定义）：`failed` 仅根基级故障；`onError=continue` 下步骤级失败不再改变任务状态（恒 `completed`），失败明细在 `report.counts` 与 `report.health`。
 
 #### 72. POST /api/tool/seed 与 POST /api/tool/seed/plan
 
@@ -2986,7 +2986,7 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 
 | 字段 | 说明 |
 | --- | --- |
-| `id` / `status` | 任务 id；`running` / `completed` / `completed_with_errors` / `failed` |
+| `id` / `status` | 任务 id；`running` / `completed` / `failed`（旧落盘可能仍带 `completed_with_errors`，按 completed 处理） |
 | `error` | 失败原因（仅 failed） |
 | `preset` / `configHash` | 模板键；配置命名空间哈希（sha256(seedPhrase+规范 JSON) 前 16 hex，同配置同哈希→断点续跑，改任一旋钮→新命名空间） |
 | `modules` / `startedAt` / `finishedAt` | 模块列表与毫秒时间戳 |
@@ -2998,7 +2998,7 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 | `report` | 执行报告（同 `data/seed_report.json`，见 §71c） |
 | `assets` | 链上资产清单（同 `data/seed_assets.json`，见 §71c） |
 
-> `completed_with_errors`：有失败条目但 `onError=continue` 未中止。前端据此区分「全绿」与「部分失败」，并展示失败条目摘要（最多 20 条，其余提示查 `data/seed_report.json`）。
+> 步骤级失败（2026-12-10 语义）：`onError=continue` 下失败条目如实记入 `counts.failed`，但任务状态仍为 `completed`。前端按 counts 显示「完成 · N 项未达成」（黄），并展示失败条目摘要（最多 20 条，其余提示查 `data/seed_report.json`）。
 
 #### 74. POST /api/tool/seed/accounts
 

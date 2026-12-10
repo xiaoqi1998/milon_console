@@ -502,6 +502,13 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 			r.recordFailure(ra, target, seedStepDeferred, class, code, out.Err, out.TxHash, out.Data, start)
 			return
 		default:
+			// 断言型动作的显式断言不符(handler failf,business)→ 记 observed 观察项:
+			// 它的作用是探测环境行为,不是校验环境(2026-12-10 失败语义,规格书第零节铁律 3)。
+			// 环境错误(裸错走分类器)仍按分级落 failed,不误记 observed。
+			if spec.Assertion && out.Class == seedErrBusiness {
+				r.recordFailure(ra, target, seedStepObserved, class, code, out.Err, out.TxHash, out.Data, start)
+				return
+			}
 			r.recordFailure(ra, target, seedStepFailed, class, code, out.Err, out.TxHash, out.Data, start)
 			return
 		}

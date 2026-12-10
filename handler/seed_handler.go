@@ -187,13 +187,9 @@ func (j *seedJob) finish(hasReport bool, report SeedReport, assets *SeedAssets, 
 		j.Error = err.Error()
 		return
 	}
-	// 有失败条目但未中止 → completed_with_errors,前端据此区分「全绿」与「部分失败」
+	// 2026-12-10 失败语义重定义:任务级只有 failed(root)/completed 两态。
+	// 步骤级失败留在 report.counts/health,前端按 counts 显示「完成·N 项未达成」。
 	j.Status = "completed"
-	if j.report != nil && j.report.Status == seedRunCompletedErrors {
-		j.Status = seedRunCompletedErrors
-		j.addLogLocked("⚠ 播种完成,但有失败条目(见 report)")
-		return
-	}
 	j.addLogLocked("============ 播种完成 ============")
 }
 

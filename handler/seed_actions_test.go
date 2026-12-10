@@ -579,8 +579,13 @@ func TestSeedReportCountsAndStatus(t *testing.T) {
 	if rep.Counts.Ok != 1 || rep.Counts.Skipped != 1 || rep.Counts.Failed != 1 || rep.Counts.Deferred != 1 {
 		t.Fatalf("计数错误: %+v", rep.Counts)
 	}
-	if rep.Status != seedRunCompletedErrors {
-		t.Fatalf("有 failed/deferred 应为 completed_with_errors, got %q", rep.Status)
+	// 2026-12-10 失败语义重定义:business 失败不再把整轮标成 completed_with_errors
+	if rep.Status != seedRunCompleted {
+		t.Fatalf("有 failed 但无 fatal 应仍为 completed, got %q", rep.Status)
+	}
+	// 分母 = total(4) - skipped(1) - expected(0) = 3;ok=1 → 33%
+	if rep.Health.Failed != 1 || rep.Health.Rate != 33 {
+		t.Fatalf("健康度错误: %+v(ok=1/有效分母=3)", rep.Health)
 	}
 }
 

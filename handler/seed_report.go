@@ -20,15 +20,18 @@ const (
 	seedStepSkipped  = "skipped"  // 幂等命中(已存在/冷却/余额充足),目标状态已达成
 	seedStepDeferred = "deferred" // 当下做不了(541 cliff 未到 / 513 出资不足),不落幂等键,重跑再试
 	seedStepExpected = "expected" // 断言型动作命中预期错误码
+	seedStepObserved = "observed" // 断言型动作结果与预期不同——探测到环境行为差异,是观察项不是失败(2026-12-10)
 	seedStepFailed   = "failed"   // 单条业务失败,不阻塞后续
 	seedStepFatal    = "fatal"    // 根基级故障,中止整轮
 )
 
-// 整轮状态。
+// 整轮状态。2026-12-10 失败语义重定义(规格书第二节):任务级只有两态——
+// failed 仅限根基级故障(节点不可达/派生失败/admin 无 gas/用户中止),
+// 其余全部情况(含任意数量的步骤失败/延后/断言不符)都是 completed;
+// 原 completed_with_errors 删除,失败明细由 counts/health 如实表达。
 const (
-	seedRunCompleted       = "completed"
-	seedRunCompletedErrors = "completed_with_errors"
-	seedRunFailed          = "failed"
+	seedRunCompleted = "completed"
+	seedRunFailed    = "failed"
 )
 
 // SeedStepResult 单条动作 × 单个目标的执行结果。
@@ -56,8 +59,22 @@ type SeedReportCounts struct {
 	Skipped  int `json:"skipped"`
 	Deferred int `json:"deferred"`
 	Expected int `json:"expected"`
+	Observed int `json:"observed"` // 断言不符的观察项(不是失败)
 	Failed   int `json:"failed"`
 	Fatal    int `json:"fatal"`
+}
+
+// SeedHealth 健康度汇总:替代原 completed_with_errors 的告知作用。
+// 「失败仍如实统计但不算任务失败」;Rate = ok/(total-skipped-expected) 百分比。
+type SeedHealth struct {
+	Total    int `json:"total"`
+	Ok       int `json:"ok"`
+	Skipped  int `json:"skipped"`
+	Deferred int `json:"deferred"`
+	Expected int `json:"expected"`
+	Observed int `json:"observed"`
+	Failed   int `json:"failed"`
+	Rate     int `json:"rate"`
 }
 
 // SeedReport 整轮执行报告。
@@ -69,6 +86,7 @@ type SeedReport struct {
 	FinishedAt int64            `json:"finishedAt,omitempty"`
 	Fatal      string           `json:"fatal,omitempty"`
 	Counts     SeedReportCounts `json:"counts"`
+	Health     SeedHealth       `json:"health"`
 	Steps      []SeedStepResult `json:"steps"`
 }
 
@@ -110,6 +128,8 @@ func (c *seedReportCollector) recount() {
 			n.Deferred++
 		case seedStepExpected:
 			n.Expected++
+		case seedStepObserved:
+			n.Observed++
 		case seedStepFatal:
 			n.Fatal++
 		default:
@@ -117,23 +137,29 @@ func (c *seedReportCollector) recount() {
 		}
 	}
 	c.rep.Counts = n
+	// 健康度:ok/(total-skipped-expected),观察项不算失败也不进分母
+	h := SeedHealth{
+		Total: n.Total, Ok: n.Ok, Skipped: n.Skipped, Deferred: n.Deferred,
+		Expected: n.Expected, Observed: n.Observed, Failed: n.Failed,
+	}
+	if denom := n.Total - n.Skipped - n.Expected; denom > 0 {
+		h.Rate = n.Ok * 100 / denom
+	}
+	c.rep.Health = h
 }
 
-// finish 收尾:有 fatal → failed;有 failed → completed_with_errors;否则 completed。
-// 延后(deferred)不算错误:它是「当下做不了、重跑可续」,counts.deferred 仍如实保留,
-// 由前端按 counts 展示「完成 · 有延后」(P7 / F1)。
+// finish 收尾(2026-12-10 失败语义重定义):只有根基级故障 → failed;
+// 其余全部情况 → completed。步骤级失败/延后/断言不符都如实留在 counts/health,
+// 但不再把整轮标成「有失败」——播种是造数据,个别目标造不出来是可接受的。
 func (c *seedReportCollector) finish(fatalMsg string) SeedReport {
 	c.recount()
 	c.rep.FinishedAt = time.Now().UnixMilli()
-	switch {
-	case fatalMsg != "" || c.rep.Counts.Fatal > 0:
+	if fatalMsg != "" || c.rep.Counts.Fatal > 0 {
 		c.rep.Status = seedRunFailed
 		c.rep.Fatal = fatalMsg
-	case c.rep.Counts.Failed > 0:
-		c.rep.Status = seedRunCompletedErrors
-	default:
-		c.rep.Status = seedRunCompleted
+		return c.rep
 	}
+	c.rep.Status = seedRunCompleted
 	return c.rep
 }
 
