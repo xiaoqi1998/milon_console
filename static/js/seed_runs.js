@@ -12,15 +12,18 @@ function seedFmtTime(ms) {
 }
 
 // seedStatusLabel 状态列按 counts 显示中文(后端状态枚举不再直接外露)。
-// completed_with_errors 现在只表示「确有失败」;只有延后时是 completed + counts.deferred>0。
+// 2026-12-10 新语义:任务级只有 failed(根基级)/completed 两态;「未达成」数=failed+fatal,
+// 有未达成→黄「完成 · N 项未达成」,只有延后→蓝「完成 · N 项待补」;completed_with_errors
+// 是旧落盘兼容值,按 completed+failed>0 归一(不再显示「有失败」)。
 function seedStatusLabel(status, counts) {
-  if (status === 'running') return '运行中';
-  if (status === 'failed') return '失败';
-  if (status === 'completed_with_errors') return '有失败';
-  if (status === 'completed') {
-    return (counts && counts.deferred > 0) ? '完成 · 有延后' : '完成';
-  }
-  return status || '-';
+  var fin = (typeof seedFinishLabel === 'function') ? seedFinishLabel(status, counts) : 'other';
+  var c = counts || {};
+  if (fin === 'running') return '运行中';
+  if (fin === 'failed') return '失败';
+  if (fin === 'failed_partial') return '完成 · ' + ((c.failed || 0) + (c.fatal || 0)) + ' 项未达成';
+  if (fin === 'deferred') return '完成 · ' + (c.deferred || 0) + ' 项待补';
+  if (fin === 'ok') return '完成';
+  return seedEsc(seedNormStatus(status) || '-');
 }
 
 // ---------- 表格 ----------

@@ -31,7 +31,7 @@ check('计划树按场景聚合计数', seedJs.includes('counts[sc.key]'));
 
 // 3. 执行记录:状态按 counts 显示中文,不再直接显示原始枚举
 check('seed_runs 有 seedStatusLabel', runsJs.includes('function seedStatusLabel'));
-check('状态文案 完成 · 有延后', runsJs.includes('完成 · 有延后'));
+check('状态文案 新语义四档(未达成/待补/完成)', runsJs.includes('项未达成') && runsJs.includes('项待补') && runsJs.includes("'完成'"));
 check('状态文案 有失败', runsJs.includes('有失败'));
 check('状态列调用 seedStatusLabel', runsJs.includes('seedStatusLabel(r.status, r.counts)'));
 

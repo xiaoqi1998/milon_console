@@ -85,7 +85,7 @@ check('行:data-job + 展开箭头', row.indexOf('class="seed-run-main" data-job
 check('行:耗时', row.indexOf('4 秒') >= 0, row);
 check('行:6 个数值单元格(成功 / 跳过 / 延后 / 预期失败 / 失败 / 耗时)', (row.match(/<td class="num/g) || []).length === 6, String((row.match(/<td class="num/g) || []).length));
 check('行:计数各就各位', row.indexOf('<td class="num">6</td><td class="num">1</td><td class="num">2</td><td class="num">1</td><td class="num">0</td>') >= 0, row);
-check('行:状态文案与徽标按 counts', row.indexOf('完成 · 有延后') >= 0 && row.indexOf('seed-pill b-warn') >= 0, row);
+check('行:状态文案与徽标按 counts(completed+deferred>0 → 蓝「待补」)', row.indexOf('完成 · 2 项待补') >= 0 && row.indexOf('seed-pill b-info') >= 0, row);
 check('行:预设名', row.indexOf('>标准</td>') >= 0);
 const row2 = seedRunsRowHtml(list[1], 1);
 check('行:无预设显示自定义', row2.indexOf('>自定义</td>') >= 0);
@@ -304,3 +304,43 @@ check('展开行 colspan 覆盖整行', rh.indexOf('colspan="11"') >= 0);
   console.log(failed === 0 ? 'test_seed_runs_v4: 全部通过' : '\n' + failed + ' 项断言失败');
   process.exit(failed === 0 ? 0 : 1);
 })();
+
+// ---------- P0-2 失败语义重定义:任务级四档(规格书 2.2) ----------
+// failed 红「失败」;completed+failed>0 黄「完成·N 项未达成」;completed+deferred>0 蓝「完成·N 项待补」;
+// completed 全零 绿「完成」。completed_with_errors(旧落盘)归一为 completed+failed>0。
+
+check('新语义:completed+failed>0 → 黄「完成 · N 项未达成」',
+  seedStatusLabel('completed', { failed: 15, deferred: 12 }) === '完成 · 15 项未达成',
+  seedStatusLabel('completed', { failed: 15, deferred: 12 }));
+check('新语义:completed+failed>0 徽标黄(b-warn)而非红',
+  seedBadgeClass('completed', { failed: 15 }) === 'b-warn',
+  seedBadgeClass('completed', { failed: 15 }));
+check('新语义:completed+deferred>0+failed=0 → 蓝「完成 · N 项待补」',
+  seedStatusLabel('completed', { failed: 0, deferred: 12 }) === '完成 · 12 项待补' &&
+  seedBadgeClass('completed', { failed: 0, deferred: 12 }) === 'b-info',
+  seedStatusLabel('completed', { failed: 0, deferred: 12 }));
+check('新语义:completed 全零 → 绿「完成」',
+  seedStatusLabel('completed', { failed: 0, deferred: 0 }) === '完成' &&
+  seedBadgeClass('completed', { failed: 0, deferred: 0 }) === 'b-ok');
+check('新语义:failed → 红「失败」',
+  seedStatusLabel('failed', {}) === '失败' && seedBadgeClass('failed', {}) === 'b-err');
+check('兼容:completed_with_errors(旧落盘)按 completed+failed>0 归一(黄)',
+  (seedStatusLabel('completed_with_errors', { failed: 3 }) || '').indexOf('未达成') >= 0 &&
+  seedBadgeClass('completed_with_errors', { failed: 3 }) === 'b-warn' &&
+  (seedStatusLabel('completed_with_errors', { failed: 3 }) || '').indexOf('有失败') < 0,
+  seedStatusLabel('completed_with_errors', { failed: 3 }));
+check('兼容:completed_with_errors 无 counts 时也归一为黄',
+  seedBadgeClass('completed_with_errors', null) === 'b-warn');
+check('短标签:completed+failed>0 → 「完成·N 项未达成」短文案',
+  (seedStatusShort('completed', { failed: 15 }) || '').indexOf('未达成') >= 0,
+  seedStatusShort('completed', { failed: 15 }));
+check('短标签:completed+deferred>0 → 「完成·N 项待补」',
+  (seedStatusShort('completed', { failed: 0, deferred: 3 }) || '').indexOf('待补') >= 0,
+  seedStatusShort('completed', { failed: 0, deferred: 3 }));
+check('fatal 计入「未达成」数(failed+fatal 合并计)',
+  seedStatusLabel('completed', { failed: 2, fatal: 1, deferred: 0 }).indexOf('3 项') >= 0,
+  seedStatusLabel('completed', { failed: 2, fatal: 1, deferred: 0 }));
+
+finished = true;
+if (failed) { console.error('\n' + failed + ' 项失败'); process.exit(1); }
+console.log('\n全部通过');

@@ -339,17 +339,24 @@ function seedPoll() {
       if (d.status === 'completed' || d.status === 'completed_with_errors' || d.status === 'failed') {
         seedClearJob();
         seedRenderReport(d.report, d.assets, d.actions);
+        var counts = (d.report && d.report.counts) || {};
         if (d.status === 'failed') {
           showToast('播种中止: ' + (d.error || ''), 'error');
           var lb = seedEl('seedLog');
           if (lb) lb.classList.add('is-error');
-        } else if (d.status === 'completed_with_errors') {
-          showToast('播种完成,但有 ' + ((d.report && d.report.counts && d.report.counts.failed) || 0) +
-            ' 项失败(数据已尽量写入,详见报告)', 'warning');
-          seedRenderAddrTable(d.accounts || {});
-          if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
         } else {
-          showToast('播种完成 ✓', 'success');
+          // 新语义(2026-12-10):completed 含任意 counts;「未达成」数 = failed+fatal。
+          // completed_with_errors 是旧落盘兼容值,经 seedFinishLabel 归一后同走此分支。
+          var fin = (typeof seedFinishLabel === 'function')
+            ? seedFinishLabel(d.status, counts) : 'ok';
+          var undone = (counts.failed || 0) + (counts.fatal || 0);
+          if (fin === 'failed_partial') {
+            showToast('播种完成,但 ' + undone + ' 项未达成(数据已尽量写入,详见报告)', 'warning');
+          } else if (fin === 'deferred') {
+            showToast('播种完成 · ' + (counts.deferred || 0) + ' 项待补(重跑可自动补齐)', 'info');
+          } else {
+            showToast('播种完成 ✓', 'success');
+          }
           seedRenderAddrTable(d.accounts || {});
           if (typeof refreshSeedOverview === 'function') refreshSeedOverview();
         }
@@ -367,7 +374,9 @@ function seedRenderReport(rep, assets, actions) {
   var L = [];
   var c = rep.counts || {};
   var dur = (rep.finishedAt && rep.startedAt) ? Math.round((rep.finishedAt - rep.startedAt) / 1000) : 0;
-  L.push('状态: ' + rep.status + (dur ? '  耗时 ' + dur + 's' : '') + '  configHash ' + (rep.configHash || '-'));
+  L.push('状态: ' + (typeof seedStatusLabel === 'function'
+    ? seedStatusLabel(rep.status, c) : (rep.status || '-')) +
+    (dur ? '  耗时 ' + dur + 's' : '') + '  configHash ' + (rep.configHash || '-'));
   L.push('明细: ok ' + (c.ok || 0) + ' · 跳过 ' + (c.skipped || 0) + ' · 延后 ' + (c.deferred || 0) +
     ' · 预期失败 ' + (c.expected || 0) + ' · 失败 ' + (c.failed || 0) +
     (c.fatal ? ' · 致命 ' + c.fatal : '') + ' / 共 ' + (c.total || 0) + ' 项');

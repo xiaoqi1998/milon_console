@@ -4184,6 +4184,7 @@ body {
 .seed-pill.b-warn { color: var(--warning); background: rgba(217, 193, 92, 0.09); border-color: rgba(217, 193, 92, 0.4); }
 .seed-pill.b-err { color: var(--error); background: rgba(217, 126, 110, 0.09); border-color: rgba(217, 126, 110, 0.4); }
 .seed-pill.b-run { color: var(--accent); background: var(--accent-dim); border-color: var(--accent-line); }
+.seed-pill.b-info { color: #6aa9d8; background: rgba(106, 169, 216, 0.10); border-color: rgba(106, 169, 216, 0.4); }
 .seed-pill.b-mute { color: var(--text-muted); background: var(--bg-tertiary); border-color: var(--border-color); }
 
 /* 进度条(右栏任务卡 / 覆盖汇总 / 执行记录共用) */

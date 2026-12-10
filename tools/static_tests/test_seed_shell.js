@@ -30,15 +30,15 @@ check('hash 空', seedViewFromHash('') === '' && seedViewFromHash(null) === '' &
 
 check('徽标 运行中', seedBadgeClass('running', null) === 'b-run');
 check('徽标 完成', seedBadgeClass('completed', { deferred: 0 }) === 'b-ok');
-check('徽标 有延后', seedBadgeClass('completed', { deferred: 5 }) === 'b-warn');
-check('徽标 有失败', seedBadgeClass('completed_with_errors', { failed: 2 }) === 'b-err');
+check('徽标 有延后(新语义为蓝「待补」)', seedBadgeClass('completed', { deferred: 5 }) === 'b-info');
+check('徽标 旧枚举有失败(新语义归一为黄「未达成」)', seedBadgeClass('completed_with_errors', { failed: 2 }) === 'b-warn');
 check('徽标 失败', seedBadgeClass('failed', null) === 'b-err');
 check('徽标 未知', seedBadgeClass('idle', null) === 'b-mute' && seedBadgeClass('', undefined) === 'b-mute');
 
 check('短状态 运行中', seedStatusShort('running', null) === '运行中');
 check('短状态 完成', seedStatusShort('completed', {}) === '完成');
-check('短状态 有延后', seedStatusShort('completed', { deferred: 1 }) === '有延后');
-check('短状态 有失败', seedStatusShort('completed_with_errors', {}) === '有失败');
+check('短状态 有延后(新语义为「待补」)', seedStatusShort('completed', { deferred: 1 }).indexOf('待补') >= 0);
+check('短状态 旧枚举有失败(归一黄「未达成」)', seedStatusShort('completed_with_errors', { failed: 1 }).indexOf('未达成') >= 0);
 check('短状态 失败', seedStatusShort('failed', {}) === '失败');
 
 check('时长 53 秒', seedFmtDuration(53 * 1000) === '53 秒');
@@ -81,7 +81,7 @@ check('任务卡 全部成功', seedJobCardHtml({ id: 'j5', status: 'completed',
   report: { counts: { total: 5, ok: 5, deferred: 0, failed: 0 } } }).indexOf('全部成功') >= 0);
 const failHtml = seedJobCardHtml({ id: 'j3', status: 'completed_with_errors', preset: '', startedAt: 1, finishedAt: 2000,
   report: { counts: { total: 10, failed: 2, deferred: 0 } } });
-check('任务卡 无预设=自定义', failHtml.indexOf('自定义') >= 0 && failHtml.indexOf('b-err') >= 0, failHtml);
+check('任务卡 无预设=自定义(旧枚举归一黄)', failHtml.indexOf('自定义') >= 0 && failHtml.indexOf('b-warn') >= 0 && failHtml.indexOf('2项未达成') >= 0, failHtml);
 check('任务卡 有失败列出条数', failHtml.indexOf('失败 2') >= 0, failHtml);
 const deadHtml = seedJobCardHtml({ id: 'j6', status: 'failed', preset: 'standard', startedAt: 1, error: '节点不可达' });
 check('任务卡 失败且无报告:只显示预设与错误', deadHtml.indexOf('标准') >= 0 && deadHtml.indexOf('节点不可达') >= 0 && deadHtml.indexOf('步') < 0, deadHtml);
@@ -90,7 +90,7 @@ check('任务卡 进度文案转义', seedJobCardHtml({ id: 'j7', status: 'runni
   progress: { total: 1, done: 1, percent: 50, label: '<img src=x onerror=alert(1)>' } }).indexOf('<img') < 0);
 
 const row = seedAsideRunRowHtml({ jobId: 'j2', status: 'completed', preset: 'standard', startedAt: T0, counts: { deferred: 1 } }, 0);
-check('最近任务行', row.indexOf('data-job="j2"') >= 0 && row.indexOf('有延后') >= 0 && row.indexOf('b-warn') >= 0, row);
+check('最近任务行(新语义蓝「待补」)', row.indexOf('data-job="j2"') >= 0 && row.indexOf('待补') >= 0 && row.indexOf('b-info') >= 0, row);
 check('最近任务行 预设名与短时间', row.indexOf('标准') >= 0 && row.indexOf('12-07 18:10') >= 0, row);
 check('最近任务行 转义', seedAsideRunRowHtml({ jobId: 'a"b', status: 'failed', preset: '<x>', startedAt: 0 }, 0).indexOf('<x>') < 0);
 check('最近任务行 jobId 进属性前转义', seedAsideRunRowHtml({ jobId: 'a"b', status: 'failed', preset: 'full', startedAt: 0 }, 0).indexOf('data-job="a&quot;b"') >= 0);
@@ -202,7 +202,7 @@ check('seed_shell.js 在 seed.js 之后',
 for (const f of ['style.css', 'seed.js', 'seed_shell.js', 'seed_gen.js', 'seed_chain.js', 'seed_coverage.js',
   'seed_runs.js', 'seed_overview.js', 'account_book.js']) {
   const m = html.match(new RegExp(f.replace('.', '\\.') + '\\?v=(\\d+)'));
-  check(f + ' 版本 = 20261209', !!m && m[1] === '20261209', m ? m[0] : '未找到');
+  check(f + ' 版本 >= SEED_ASSET_VERSION(集中一处,bump 只改这里)', !!m && Number(m[1]) >= 20261210, m ? m[0] : '未找到');
 }
 
 // ---------- Task 7:实时面板归位到执行记录页 + 轮询接线 ----------

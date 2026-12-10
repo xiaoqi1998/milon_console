@@ -43,20 +43,55 @@ function seedPresetName(key) {
   return SEED_PRESET_NAMES[key] || '自定义';
 }
 
-// 状态 → 徽标配色:完成=绿,有延后=黄,有失败/失败=红,运行中=琥珀(信号色),其余灰
+// 旧落盘兼容:completed_with_errors 在新语义(2026-12-10)下后端不再产生,
+// 但历史 job 还带着这个值——统一归一为 completed,失败明细由 counts 表达。
+function seedNormStatus(status) {
+  return status === 'completed_with_errors' ? 'completed' : status;
+}
+
+// 任务级收尾档位:'ok' 绿 | 'deferred' 蓝(有待补) | 'failed_partial' 黄(有未达成) |
+// 'failed' 红(根基级失败) | 'running' | 'other'。
+// 「未达成」数 = failed + fatal;这是 job 级语义,step 级分组(seedGroupSteps)不适用。
+function seedFinishLabel(status, counts) {
+  var c = counts || {};
+  if (status === 'running') return 'running';
+  if (status === 'failed') return 'failed';
+  if (seedNormStatus(status) === 'completed') {
+    // 旧枚举 completed_with_errors 在旧 finish 语义里只由 failed>0 触发——
+    // counts 缺失时按「有过失败」保守显示黄,有 counts 则按数字算。
+    if ((c.failed || 0) + (c.fatal || 0) > 0) return 'failed_partial';
+    if (status === 'completed_with_errors' && !counts) return 'failed_partial';
+    if ((c.deferred || 0) > 0) return 'deferred';
+    return 'ok';
+  }
+  return 'other';
+}
+
+// 状态 → 徽标配色:完成=绿,待补=蓝,有未达成=黄,根基级失败=红,运行中=琥珀,其余灰
 function seedBadgeClass(status, counts) {
-  if (status === 'running') return 'b-run';
-  if (status === 'failed' || status === 'completed_with_errors') return 'b-err';
-  if (status === 'completed') return (counts && counts.deferred > 0) ? 'b-warn' : 'b-ok';
+  var fin = seedFinishLabel(status, counts);
+  if (fin === 'running') return 'b-run';
+  if (fin === 'failed') return 'b-err';
+  if (fin === 'failed_partial') return 'b-warn';
+  if (fin === 'deferred') return 'b-info';
+  if (fin === 'ok') return 'b-ok';
   return 'b-mute';
 }
 
 // 状态 → 右栏用的短标签(完整文案见 seed_runs.js 的 seedStatusLabel)
 function seedStatusShort(status, counts) {
-  if (status === 'running') return '运行中';
-  if (status === 'failed') return '失败';
-  if (status === 'completed_with_errors') return '有失败';
-  if (status === 'completed') return (counts && counts.deferred > 0) ? '有延后' : '完成';
+  var fin = seedFinishLabel(status, counts);
+  if (fin === 'running') return '运行中';
+  if (fin === 'failed') return '失败';
+  if (fin === 'failed_partial') {
+    var c = counts || {};
+    return '完成·' + ((c.failed || 0) + (c.fatal || 0)) + '项未达成';
+  }
+  if (fin === 'deferred') {
+    var c2 = counts || {};
+    return '完成·' + (c2.deferred || 0) + '项待补';
+  }
+  if (fin === 'ok') return '完成';
   return '-';
 }
 
