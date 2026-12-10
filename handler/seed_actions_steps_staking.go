@@ -58,6 +58,24 @@ func seedEnsureTokenBalance(r *seedRunner, symbol string, holder *SeedPlanAccoun
 	return nil
 }
 
+// seedCycleBasisValue 构造 CycleBasis 枚举的 wire 值(批1 实跑校准 2026-12-10):
+// CycleBasis 是带字段枚举——裸字符串被 provider 拒(encode staking.CreatePool:
+// CycleBasis.Time),Timestamp 变体需要 anchor_timestamp_ms+length_ms,
+// Epoch 无字段,Block 需要 anchor_block+length_blocks。anchor 取当前时间,
+// length 给 1 分钟(测试口径:cycle 轮转比激活延迟慢,不干扰质押/解押实测)。
+func seedCycleBasisValue(basis string) map[string]any {
+	switch basis {
+	case "Epoch":
+		return map[string]any{"variant": "Epoch"}
+	case "Block":
+		return map[string]any{"variant": "Block", "fields": map[string]any{
+			"anchor_block": uint64(0), "length_blocks": uint64(10)}}
+	default: // Timestamp
+		return map[string]any{"variant": "Timestamp", "fields": map[string]any{
+			"anchor_timestamp_ms": uint64(time.Now().UnixMilli()), "length_ms": uint64(60_000)}}
+	}
+}
+
 func actStkCreatePool(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	s := r.stakingSpecOf(x.target)
@@ -75,7 +93,7 @@ func actStkCreatePool(x *seedActCtx) seedStepOutcome {
 		"owner": admin.Address, "nonce": s.Nonce,
 		"stake_asset": stake.Address, "reward_asset": reward.Address,
 		"cycle_config": map[string]any{
-			"basis":                    s.CycleBasis,
+			"basis":                    seedCycleBasisValue(s.CycleBasis),
 			"stake_activation_delay":   s.StakeDelaySec,
 			"unstake_activation_delay": s.UnstakeDelaySec,
 			"commission_change_delay":  s.StakeDelaySec,
@@ -88,17 +106,27 @@ func actStkCreatePool(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("create pool %s: %w", s.Key, err)}
 	}
-	poolID := ""
-	if ids := seedEventHex32s(seedEventsOf(r, txHash)); len(ids) > 0 {
-		poolID = ids[0]
+	// poolId 来源(批1 实跑校准 2026-12-10,Blocker 登记):CreatePool 的返回值
+	// (IDL Returns B256)不进回执 TxReceipt,链端也没有 PoolCreated 事件——交易
+	// 事件里只有 GasCharged(其 token 字段恰是 32B 对齐,曾把 admin 地址误当
+	// poolId,下游全部 pool not found)。Pool 视图又必须拿 pool_id 才能查,
+	// 派生算法未知 → poolId 当前不可程序化获取,登记 Blocker,等链端补创建
+	// 事件或按 owner 枚举视图。run 参数 poolId 可人工注入兜底。
+	poolID := x.params.Str("poolId", "")
+	if poolID == "" {
+		if ids := seedEventHex32s(seedEventsOf(r, txHash)); len(ids) > 0 {
+			// 注:这是事件里第一个 32B 对齐值(实为 GasCharged 的地址字段),
+			// 不是 poolId——保留提取仅为兼容旧键,不要新用。
+			poolID = ""
+		}
 	}
 	detail := fmt.Sprintf("stake=%s reward=%s 延迟=%d/%ds", s.StakeSymbol, s.RewardSymbol,
 		s.StakeDelaySec, s.UnstakeDelaySec)
 	if poolID == "" {
-		detail += " ⚠ 事件未提取到 poolId,后续动作将跳过"
+		detail += " ⚠ Blocker:链端未回 poolId(无创建事件/回执无返回值),后续动作跳过;可用 run 参数 poolId 注入"
 	}
 	return x.txOk(txHash, detail, map[string]any{
-		"key": s.Key, "poolId": poolID, "createdAt": seedNowMillis(),
+		"key": s.Key, "poolId": poolID, "blocker": poolID == "", "createdAt": seedNowMillis(),
 	})
 }
 
@@ -154,7 +182,7 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 	}
 	poolID := r.stakingPoolID(key)
 	if poolID == "" {
-		return x.skip("poolId 未知(创建步未提取到)")
+		return x.skip("poolId 不可得(链端 Blocker:无创建事件/回执无返回值);可用 stk.create_pool 的 poolId 参数注入")
 	}
 	// 占位补建代币只建不铸:执行前按余额自备(失败记警告,链上 513 分级延后兜底)
 	if err := seedEnsureTokenBalance(r, s.StakeSymbol, staker, s.StakeAmount); err != nil {
@@ -222,7 +250,7 @@ func actStkUnstake(x *seedActCtx) seedStepOutcome {
 	staker := r.acct(who)
 	poolID := r.stakingPoolID(key)
 	if staker == nil || poolID == "" {
-		return x.skip("poolId 未知或质押人不在计划中")
+		return x.skip("poolId 不可得或质押人不在计划中(链端 Blocker;可用 stk.create_pool 的 poolId 参数注入)")
 	}
 	stakedAt := int64(0)
 	if m := r.stepData("stk.stake", x.target); m != nil {

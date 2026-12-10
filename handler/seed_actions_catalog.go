@@ -396,6 +396,7 @@ func seedActionCatalog() []SeedActionSpec {
 			pStr("stakeToken", "质押资产", "").plan().desc("留空 = 用计划里的第一个普通代币"),
 			pStr("rewardToken", "奖励资产", "").plan().desc("留空 = 第二个普通代币,不足补建 SD01"),
 			pInt("stakers", "质押人数", 2).plan().bounds(1, 50),
+			pStr("poolId", "池 ID 注入", "").desc("批1 校准:链端不回 poolId(无创建事件/回执无返回值),人工从官方工具取到后注入,下游动作即可跑"),
 			pUint("stakeAmount", "每人质押量", 100).plan(),
 			pUint("rewardAmount", "admin 注资额", 1000).plan(),
 			pUint("stakeDelaySec", "质押激活延迟", 5).plan().unit("s"),
