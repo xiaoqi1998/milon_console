@@ -81,6 +81,7 @@ var seedAmbiguousNeedles = []string{
 	"wait tx",
 	"waitfortransaction timeout",
 	"failed to deserialize txhistory",
+	"hit the end of buffer", // SDK 对新资源类型的回执解码失败,交易大概率已上链
 }
 
 // seedDeferredCodes 当下做不了、重跑可继续的链端码:541 无可领(cliff 未到)、

@@ -442,6 +442,9 @@ func actSocRequestJoin(x *seedActCtx) seedStepOutcome {
 	}
 	commID := x.params.Uint("communityId", 0)
 	if commID == 0 {
+		commID = r.seedLatestCommunityID()
+	}
+	if commID == 0 {
 		return x.skip("无可用社区(先跑 soc.community)")
 	}
 	// 切 Approval 模式
