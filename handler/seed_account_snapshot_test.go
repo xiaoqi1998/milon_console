@@ -20,10 +20,10 @@ func TestAccountSnapshot_SaveAndLoad(t *testing.T) {
 		{Name: "admin", Address: "A1", PrivateKey: "k1", PublicKey: "p1", KeyType: "fndsa512", Note: "owner"},
 		{Name: "test01", Address: "A2", PrivateKey: "k2", PublicKey: "p2", KeyType: "fndsa512"},
 	}
-	if err := saveAccountSnapshot(dir, "ds123", rows); err != nil {
+	if err := saveAccountSnapshot(dir, "d51200000000000a", rows); err != nil {
 		t.Fatal(err)
 	}
-	got := loadAccountSnapshot(dir, "ds123")
+	got := loadAccountSnapshot(dir, "d51200000000000a")
 	if len(got) != 2 {
 		t.Fatalf("应读回 2 条, got %d", len(got))
 	}
@@ -40,8 +40,8 @@ func TestAccountSnapshot_MissingReturnsEmpty(t *testing.T) {
 
 func TestAccountSnapshot_ListDatasets(t *testing.T) {
 	dir := t.TempDir()
-	_ = saveAccountSnapshot(dir, "aaa", []AccountBookEntry{{Name: "a"}})
-	_ = saveAccountSnapshot(dir, "bbb", []AccountBookEntry{{Name: "b"}})
+	_ = saveAccountSnapshot(dir, "aaa0000000000000", []AccountBookEntry{{Name: "a"}})
+	_ = saveAccountSnapshot(dir, "bbb0000000000000", []AccountBookEntry{{Name: "b"}})
 	got := listAccountSnapshotIDs(dir)
 	if len(got) != 2 {
 		t.Fatalf("应列出 2 个数据集, got %v", got)
@@ -51,9 +51,9 @@ func TestAccountSnapshot_ListDatasets(t *testing.T) {
 // TestAccountSnapshot_OverwriteIdempotent 同数据集重跑覆盖(不是追加)。
 func TestAccountSnapshot_OverwriteIdempotent(t *testing.T) {
 	dir := t.TempDir()
-	_ = saveAccountSnapshot(dir, "ds", []AccountBookEntry{{Name: "a"}, {Name: "b"}})
-	_ = saveAccountSnapshot(dir, "ds", []AccountBookEntry{{Name: "a"}})
-	if got := loadAccountSnapshot(dir, "ds"); len(got) != 1 {
+	_ = saveAccountSnapshot(dir, "d50000000000000a", []AccountBookEntry{{Name: "a"}, {Name: "b"}})
+	_ = saveAccountSnapshot(dir, "d50000000000000a", []AccountBookEntry{{Name: "a"}})
+	if got := loadAccountSnapshot(dir, "d50000000000000a"); len(got) != 1 {
 		t.Fatalf("重跑应覆盖为 1 条, got %d", len(got))
 	}
 }
@@ -61,11 +61,11 @@ func TestAccountSnapshot_OverwriteIdempotent(t *testing.T) {
 // TestAccountSnapshot_DeleteWithDataset 数据集删除时快照一并清理。
 func TestAccountSnapshot_DeleteWithDataset(t *testing.T) {
 	dir := t.TempDir()
-	_ = saveAccountSnapshot(dir, "ds", []AccountBookEntry{{Name: "a"}})
-	if err := removeAccountSnapshot(dir, "ds"); err != nil {
+	_ = saveAccountSnapshot(dir, "d50000000000000a", []AccountBookEntry{{Name: "a"}})
+	if err := removeAccountSnapshot(dir, "d50000000000000a"); err != nil {
 		t.Fatal(err)
 	}
-	if got := loadAccountSnapshot(dir, "ds"); len(got) != 0 {
+	if got := loadAccountSnapshot(dir, "d50000000000000a"); len(got) != 0 {
 		t.Fatalf("删除后应为空, got %d", len(got))
 	}
 }
@@ -104,13 +104,13 @@ func TestAccountSnapshot_NoStoreHeader(t *testing.T) {
 	old := seedAccountBookDir
 	seedAccountBookDir = dir
 	defer func() { seedAccountBookDir = old }()
-	if err := saveAccountSnapshot(dir, "dsx", []AccountBookEntry{{Name: "admin", PrivateKey: "k"}}); err != nil {
+	if err := saveAccountSnapshot(dir, "d5cafe0000000001", []AccountBookEntry{{Name: "admin", PrivateKey: "k"}}); err != nil {
 		t.Fatal(err)
 	}
 	gin.SetMode(gin.TestMode)
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	c.Request = httptest.NewRequest("GET", "/api/tool/seed/account-snapshot?datasetId=dsx", nil)
+	c.Request = httptest.NewRequest("GET", "/api/tool/seed/account-snapshot?datasetId=d5cafe0000000001", nil)
 	(&SeedJobHandler{}).SeedAccountSnapshot(c)
 	if w.Code != 200 {
 		t.Fatalf("code=%d", w.Code)

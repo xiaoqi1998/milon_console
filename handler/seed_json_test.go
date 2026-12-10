@@ -53,10 +53,10 @@ func TestSeedJobSnapshotAttributeNotEscaped(t *testing.T) {
 func TestAccountSnapshotNotEscaped(t *testing.T) {
 	dir := t.TempDir()
 	rows := []AccountBookEntry{{Name: "admin", Address: "A1", Note: "attr=" + seedAttrSample}}
-	if err := saveAccountSnapshot(dir, "ds-attr", rows); err != nil {
+	if err := saveAccountSnapshot(dir, "deadbeefcafe0123", rows); err != nil {
 		t.Fatalf("saveAccountSnapshot: %v", err)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "ds-attr.json"))
+	raw, err := os.ReadFile(filepath.Join(dir, "deadbeefcafe0123.json"))
 	if err != nil {
 		t.Fatalf("read account snapshot: %v", err)
 	}
