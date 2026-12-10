@@ -188,3 +188,45 @@ func TestSeedTargetKindDomains(t *testing.T) {
 		}
 	}
 }
+
+// TestSeedPlanVcSchemaCountOne 创世首轮实跑回归(2026-12-10):链端 RegisterOrganization
+// 不支持追加 schema(vc_flow_handler 1032 分支),组织一旦以部分 schema 注册,后续
+// 补挂必然 1032「already registered」并被分类器判幂等假跳过 → 全量凭证没签发。
+// SchemaCount 恒 1(下游 vi.Schema/cmp/freeze/revoke 只消费 SeedKyc1),一次注册到位。
+func TestSeedPlanVcSchemaCountOne(t *testing.T) {
+	cfg := SeedConfigDefaults()
+	plan, err := BuildSeedPlanV2(cfg)
+	if err != nil {
+		t.Fatalf("build: %v", err)
+	}
+	if len(plan.VcIssuers) != 1 {
+		t.Fatalf("VcIssuers=%d, want 1", len(plan.VcIssuers))
+	}
+	if plan.VcIssuers[0].SchemaCount != 1 {
+		t.Fatalf("SchemaCount=%d, want 1(多 schema 在链端 1032 下是定时炸弹)", plan.VcIssuers[0].SchemaCount)
+	}
+}
+
+// TestSeedStaleIdempotentDataVcIssue 创世首轮实跑回归(2026-12-10):vc.issue 被分类器
+// 假跳过的幂等键没有 Data(actVcIssue 成功必带 count/invalid/txHashes)——判陈旧,
+// 重跑自愈,不必人工 reset。
+func TestSeedStaleIdempotentDataVcIssue(t *testing.T) {
+	vc := seedActionIndex()["vc.issue"]
+	if vc.ID == "" {
+		t.Fatal("目录缺 vc.issue")
+	}
+	if !seedStaleIdempotentData(vc, nil) {
+		t.Fatal("vc.issue 无载荷应判陈旧")
+	}
+	if seedStaleIdempotentData(vc, map[string]any{"count": 2, "invalid": []any{}}) {
+		t.Fatal("带 count 的正常载荷不陈旧")
+	}
+	sft := seedActionIndex()["sft.slot"]
+	if !seedStaleIdempotentData(sft, map[string]any{"status": "skipped"}) {
+		t.Fatal("sft.slot 缺 slotId 应判陈旧(既有语义)")
+	}
+	other := seedActionIndex()["tok.mint"]
+	if seedStaleIdempotentData(other, nil) {
+		t.Fatal("未登记动作不参与陈旧判定")
+	}
+}

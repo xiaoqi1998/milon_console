@@ -487,9 +487,15 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 			r.recordFailure(ra, target, seedStepFatal, class, code, out.Err, out.TxHash, out.Data, start)
 			return
 		case seedErrIdempotent:
-			// 链端幂等:目标状态已达成,落幂等键,记 skipped
-			r.recordSuccess(ra, target, seedStepSkipped, out.TxHash,
-				seedOr(out.Detail, "链端幂等命中"), out.Data, start)
+			// 链端幂等:目标状态已达成,落幂等键,记 skipped。
+			// 明细必须带原始错误摘录:2026-12-10 创世首轮 88 条假幂等(vc.issue 撞
+			// 「Organization already registered」被误判)只有一句「链端幂等命中」,
+			// 原始错误全被吞,事故溯源只能重放。
+			detail := seedOr(out.Detail, "")
+			if detail == "" {
+				detail = "链端幂等命中: " + truncateErr(out.Err)
+			}
+			r.recordSuccess(ra, target, seedStepSkipped, out.TxHash, detail, out.Data, start)
 			return
 		case seedErrDeferred:
 			// 当下做不了(cliff 未到 / 出资不足):不落幂等键,重跑自动重试
@@ -513,11 +519,19 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 // 误判(见 seedStepErrClass)落了只有 {"status":"skipped"} 的键,按原逻辑永远跳过;
 // 判为陈旧后由 execStep 作废重做,坏键在下次重跑时自愈。
 func seedStaleIdempotentData(spec SeedActionSpec, data map[string]any) bool {
-	if spec.ID != "sft.slot" {
-		return false
+	switch spec.ID {
+	case "sft.slot":
+		// 建槽成功必然带回 slotId;只有 {"status":"skipped"} 的假键没有它。
+		_, ok := data["slotId"]
+		return !ok
+	case "vc.issue":
+		// 成功的 vc.issue 载荷必带 count(actVcIssue 的 ok Data);分类器假跳过的键
+		// Data 为 nil——创世首轮(2026-12-10)88 条「链端幂等命中」假键把整条合规线
+		// 拖崩,判陈旧让重跑自愈,不必人工 reset。
+		_, ok := data["count"]
+		return !ok
 	}
-	_, ok := data["slotId"]
-	return !ok
+	return false
 }
 
 // seedShouldMarkIdempotent 是否该为该动作落幂等键。

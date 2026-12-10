@@ -144,6 +144,14 @@ func TestSeedClassifyRealChainErrors(t *testing.T) {
 			want: seedErrTransient,
 		},
 		{
+			// 创世首轮实跑(2026-12-10):余额不足是 simulate 文案,不带数字码 513。
+			// 保持 business failed(12-08 事故裁定:可见性优先,seed_fault_context_test
+			// 钉死);动作层的 gas 预留问题在 Task 6 校准,不走全局分类器。
+			name: "余额不足(simulate 文案无码)仍判 business",
+			msg:  "batch: submit_tx returned error status 6: {Message:simulate tx error: insufficient balance (token: M11on1111111111111111111111, account: nG47akLzi5i4Q366, available: 305)}",
+			want: seedErrBusiness,
+		},
+		{
 			// 2026-12-09 部署实例实跑:网关返回 502(请求没进链),221 条失败里大半是它。
 			// 修前判 business —— 一次都不重试。
 			name: "网关 502(提交阶段)",

@@ -91,6 +91,9 @@ var seedDeferredCodes = []int{541, 513}
 var seedDeferredNeedles = []string{
 	"faucet cooldown",
 	"cooldown active",
+	// 注意:余额不足(simulate 文案无 513 码)保持 business failed——12-08 事故裁定
+	// 可见性优先(seed_fault_context_test 钉死),tx.batch_transfer 的 gas 预留问题
+	// 在动作层解决,不走全局分类器(2026-12-10 曾试改 deferred,与该裁定冲突,撤)。
 }
 
 // seedIdempotentCodes 链端幂等码:重复执行被拒但目标状态已达成。

@@ -380,7 +380,10 @@ func vcFlowEnsureOrganization(mc *milon.Client, addr crypto.Address, sk crypto.S
 	}
 	txHash, err := flowSendTx(mc, tx)
 	if err != nil {
-		if isTolerableChainError(err.Error(), "OrganizationAlreadyExists", "1032") {
+		// 「already registered」:链端 1032 的新版 simulate 文案不带数字码(2026-12-10
+		// 实锤:"Organization already registered: <addr>"),不补文案就匹配不上,
+		// 错误上抛后被分类器 needle "already registered" 判成幂等假跳过。
+		if isTolerableChainError(err.Error(), "OrganizationAlreadyExists", "1032", "already registered") {
 			// 组织已注册但缺目标 schema:链端 RegisterOrganization 不支持追加,
 			// 直接跳过会让下游 CredentialId 拿到无效 ID(1062 credential definition not found)。
 			// 明确报错,提示换 seedPhrase 或清理链上组织。

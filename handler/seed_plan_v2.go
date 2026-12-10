@@ -552,7 +552,11 @@ func BuildSeedPlanV2(cfg SeedConfig) (SeedPlan, error) {
 		certNames := names[:n-leave]
 		certifies := append([]string{"admin"}, certNames...)
 		p.VcIssuers = []SeedVcIssuerSpec{
-			{IssuerName: "kycorg", SchemaPrefix: "SeedKyc", SchemaCount: 2, Schema: "SeedKyc1",
+			// SchemaCount 恒 1:链端 RegisterOrganization 不支持追加 schema(vc_flow
+			// 1032 分支),首轮以部分 schema 注册后,后续补挂必撞「already registered」
+			// 并被分类器判幂等假跳过(2026-12-10 创世首轮:88 人没签成,合规线全崩)。
+			// 下游 vi.Schema/cmp/freeze/revoke 只消费 SeedKyc1,多 schema 纯属风险。
+			{IssuerName: "kycorg", SchemaPrefix: "SeedKyc", SchemaCount: 1, Schema: "SeedKyc1",
 				Certifies: certifies},
 		}
 		if n >= 3 && len(certNames) >= 2 {
