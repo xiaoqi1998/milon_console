@@ -36,6 +36,22 @@ func (r *seedRunner) seedNextFreeSocialID(view string, max int) uint64 {
 	return 0
 }
 
+// seedLatestCommunityID 从 soc.community 的 stepData 拿最新创建的社区 ID
+// (Community view 对新建实体的解码曾失败导致探测误判空位,stepData 是
+// 创建步的权威落盘,优先于探测回退)。
+func (r *seedRunner) seedLatestCommunityID() uint64 {
+	for _, u := range r.plan.Users {
+		m := r.stepData("soc.community", u.Name)
+		if m == nil {
+			continue
+		}
+		if n, ok := seedCoerceInt(m["communityId"]); ok && n > 0 {
+			return uint64(n)
+		}
+	}
+	return 0
+}
+
 // actSocFollow 关注→回读→取关(u01→u02;不可自关注)。
 func actSocFollow(x *seedActCtx) seedStepOutcome {
 	r := x.r
@@ -179,6 +195,12 @@ func actSocSourceApp(x *seedActCtx) seedStepOutcome {
 	if admin == nil || publisher == nil {
 		return x.skip("组织账号/发布者不在计划中")
 	}
+	// 前置:owner 须持 active 组织级 DID(批2 冒烟:个人/无 DID 均被拒)。
+	// admin/kycorg 都可能没有 DID——用 vcFlowEnsureDID 补建(Organization)。
+	if _, derr := vcFlowEnsureDID(r.mc, *admin.ADR, admin.SK, admin.PUB,
+		"Organization", &vcFlowDidOptions{AliasOptional: true}); derr != nil {
+		r.logf("    ⚠ owner 组织 DID 补建失败(容忍,已有时报已存在): %v", derr)
+	}
 	appID := r.seedNextFreeSocialID("SourceApp", 64)
 	if appID == 0 {
 		return x.skip("未探测到可用 source_app_id(1..64 全占用)")
@@ -187,12 +209,7 @@ func actSocSourceApp(x *seedActCtx) seedStepOutcome {
 		"owner": admin.Address, "uri": "https://app.milon.dev/seed-" + fmt.Sprint(appID) + ".json",
 	}, admin)
 	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "already") {
-			appID++
-			r.logf("    ↻ source_app_id %d 已被占用,顺延重试", appID-1)
-		} else {
-			return seedStepOutcome{Err: fmt.Errorf("register_source_app: %w", err)}
-		}
+		return seedStepOutcome{Err: fmt.Errorf("register_source_app: %w", err)}
 	}
 	x.pushTx(txHash, "RegisterSourceApp")
 	detail := []string{fmt.Sprintf("注册 id=%d", appID)}
@@ -294,7 +311,10 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 	if admin == nil || victim == nil {
 		return x.skip("admin/候选管理员不在计划中")
 	}
-	commID := x.params.Uint("communityId", r.seedNextFreeSocialID("Community", 64)-1)
+	commID := x.params.Uint("communityId", 0)
+	if commID == 0 {
+		commID = r.seedLatestCommunityID()
+	}
 	if commID == 0 {
 		return x.skip("无可用社区(先跑 soc.community)")
 	}
@@ -344,11 +364,10 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	}
 	commID := x.params.Uint("communityId", 0)
 	if commID == 0 {
-		if id := r.seedNextFreeSocialID("Community", 64); id > 1 {
-			commID = id - 1 // 最新创建的社区
-		} else {
-			return x.skip("无可用社区(先跑 soc.community)")
-		}
+		commID = r.seedLatestCommunityID()
+	}
+	if commID == 0 {
+		return x.skip("无可用社区(先跑 soc.community)")
 	}
 	tok := r.acct(x.params.Str("token", ""))
 	if tok == nil && len(r.plan.Tokens) > 0 {

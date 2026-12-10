@@ -94,6 +94,16 @@ func seedHongbaoIdFromEvents(events []api.EventEntry) string {
 // actTokHongbaoCreate 创建均分+拼手气红包(admin 出资,金额按余额自适应)。
 // expires 默认 2s:给 hongbao_life 的 claim→过期→清算链路留时间。
 func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
+	// Blocker(批2 四轮冒烟实证 2026-12-10):链端红包是独立 app(app_id=8
+	// "hongbao",AvailableMethods 实证 create_equal_hongbao disc=18087 等 13
+	// 方法),不在 token 域;而 SDK 的 gen.DefaultIDLs 与 provider/IDL 目录均无
+	// hongbao 定义,LoadIDLsFromData 无米下锅——本地 IDL 的 disc 56849 链端报
+	// unknown method discriminator。等 SDK 补 hongbao.idl.json 后把本文件
+	// seedTokenApp 的红包调用切 "hongbao" app 即可恢复。
+	return x.skip("Blocker:链端 hongbao 独立 app(app_id=8)的 IDL 未进 SDK(gen.DefaultIDLs 缺),编码不可达;等 SDK 补 hongbao.idl.json")
+}
+
+func actTokHongbaoCreateBlocked(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	victim := x.params.Str("token", "")
 	if victim == "" {
@@ -164,6 +174,11 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 // actTokHongbaoLife 领取→等过期→清算→退款调度/执行。
 // 全程容错:资格不符(530)/重复领取(531)按容忍处理;过期类(527/528)重试语义。
 func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
+	// 同 tok.hongbao_create 的 Blocker:hongbao app IDL 未进 SDK
+	return x.skip("Blocker:链端 hongbao 独立 app 的 IDL 未进 SDK,见 tok.hongbao_create")
+}
+
+func actTokHongbaoLifeBlocked(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	claimant := r.seedPickUser(x.params.Str("claimant", ""), 0)
 	if claimant == nil {
@@ -292,7 +307,7 @@ func actTokReadbackRest(x *seedActCtx) seedStepOutcome {
 			}
 		}
 	}
-	if hbID != "" {
+	if false { // 红包 view 在 hongbao app(IDL 未进 SDK),见 tok.hongbao_create 的 Blocker
 		for _, name := range []string{"HongbaoInfo", "HongbaoSettlement", "HongbaoMessage"} {
 			a := provider.Args{"hongbao_id": hbID}
 			if name == "HongbaoMessage" {
