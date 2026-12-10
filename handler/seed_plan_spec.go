@@ -130,6 +130,56 @@ func seedPlanSpecFromActions(actions []seedResolvedAction) seedPlanSpec {
 		s.Vesting.Claim = true
 	}
 
+	// ---------- staking ----------
+	if p, ok := get("stk.create_pool"); ok {
+		s.Staking.Pools = int(p.Int("pools", 1))
+		s.Staking.StakeSymbol = p.Str("stakeToken", "")
+		s.Staking.RewardSymbol = p.Str("rewardToken", "")
+		s.Staking.Stakers = int(p.Int("stakers", 2))
+		s.Staking.StakeAmount = p.Uint("stakeAmount", 100)
+		s.Staking.RewardAmount = p.Uint("rewardAmount", 1000)
+		s.Staking.StakeDelaySec = p.Uint("stakeDelaySec", 5)
+		s.Staking.UnstakeDelaySec = p.Uint("unstakeDelaySec", 10)
+		s.Staking.CommissionBps = p.Uint("commissionBps", 500)
+	}
+
+	// ---------- dex ----------
+	if p, ok := get("dex.create_market"); ok {
+		s.Dex.Markets = int(p.Int("markets", 1))
+		s.Dex.BaseSymbol = p.Str("baseToken", "")
+		s.Dex.QuoteSymbol = p.Str("quoteToken", "")
+	}
+	if p, ok := get("dex.amm"); ok {
+		s.Dex.AmmBase = p.Uint("initBase", 1000)
+		s.Dex.AmmQuote = p.Uint("initQuote", 1000)
+	}
+	if p, ok := get("dex.swap"); ok {
+		s.Dex.SwapAmount = p.Uint("amount", 10)
+		if dir := p.Str("direction", "base"); dir == "quote" {
+			s.Dex.SwapIn = "quote"
+		} else {
+			s.Dex.SwapIn = "base"
+		}
+	}
+	if p, ok := get("dex.orders"); ok {
+		s.Dex.OrderLots = p.Uint("lots", 5)
+		s.Dex.PriceTick = p.Uint("priceTick", 1)
+	}
+
+	// ---------- commission ----------
+	if p, ok := get("col.create"); ok {
+		s.Commission.Collections = int(p.Int("count", 1))
+		s.Commission.AssetSymbol = p.Str("assetToken", "")
+		s.Commission.CommissionBps = p.Uint("commissionBps", 500)
+		s.Commission.PayAmount = p.Uint("payAmount", 50)
+	}
+
+	// ---------- funds ----------
+	if p, ok := get("fnd.claim_reward"); ok {
+		s.Funds.ClaimReward = true
+		s.Funds.AssetSymbol = p.Str("assetToken", "")
+	}
+
 	s.SeedPhrase = SeedDefaultPhrase
 	return NormalizeSeedPlanSpec(s)
 }

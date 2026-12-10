@@ -160,17 +160,17 @@ type SeedLifecycleOp struct {
 }
 
 type SeedComplianceSpec struct {
-	Symbol             string `json:"symbol"`
-	Name               string `json:"name"`
-	Decimals           uint8  `json:"decimals"`
-	IconURL            string `json:"iconUrl"`
-	URI                string `json:"uri"`
-	IssuerName         string `json:"issuerName"`
-	Schema             string `json:"schema"`
-	Mode               string `json:"mode"`
-	MinterUser         string `json:"minterUser"`
-	CertifiedReceiver  string `json:"certifiedReceiver"`
-	UncertifiedVictim  string `json:"uncertifiedVictim"`
+	Symbol            string `json:"symbol"`
+	Name              string `json:"name"`
+	Decimals          uint8  `json:"decimals"`
+	IconURL           string `json:"iconUrl"`
+	URI               string `json:"uri"`
+	IssuerName        string `json:"issuerName"`
+	Schema            string `json:"schema"`
+	Mode              string `json:"mode"`
+	MinterUser        string `json:"minterUser"`
+	CertifiedReceiver string `json:"certifiedReceiver"`
+	UncertifiedVictim string `json:"uncertifiedVictim"`
 }
 
 type SeedFailureSpec struct {
@@ -229,6 +229,56 @@ type SeedVestingSpec struct {
 	Claim             bool                       `json:"claim,omitempty"` // postOps:建成后各领一次
 }
 
+// SeedStakingSpec 一个质押池 = 一次 CreatePool。
+// pool_id 由创建事件携带,执行期落 stepData(sp01 的 "poolId"),后续动作复用。
+type SeedStakingSpec struct {
+	Key             string   `json:"key"`
+	Owner           string   `json:"owner"`
+	Nonce           uint64   `json:"nonce"`
+	StakeSymbol     string   `json:"stakeSymbol"`
+	RewardSymbol    string   `json:"rewardSymbol"`
+	Stakers         []string `json:"stakers"`
+	StakeAmount     uint64   `json:"stakeAmount"`
+	RewardAmount    uint64   `json:"rewardAmount"`
+	CycleBasis      string   `json:"cycleBasis"` // Epoch|Block|Timestamp
+	StakeDelaySec   uint64   `json:"stakeDelaySec"`
+	UnstakeDelaySec uint64   `json:"unstakeDelaySec"`
+	CommissionBps   uint64   `json:"commissionBps"`
+}
+
+// SeedDexSpec 一个交易市场 = 一次 CreateMarket(base/quote 代币对)。
+// market_id 由创建事件携带,执行期落 stepData(dm01 的 "marketId")。
+type SeedDexSpec struct {
+	Key           string `json:"key"`
+	Authority     string `json:"authority"`
+	Provider      string `json:"provider"`
+	BaseSymbol    string `json:"baseSymbol"`
+	QuoteSymbol   string `json:"quoteSymbol"`
+	AmmBase       uint64 `json:"ammBase"`
+	AmmQuote      uint64 `json:"ammQuote"`
+	SwapAmount    uint64 `json:"swapAmount"`
+	SwapIn        string `json:"swapIn"` // base|quote,SwapExactIn 的 input_token 侧
+	LiquidityUser string `json:"liquidityUser"`
+	OrderLots     uint64 `json:"orderLots"`
+	PriceTick     uint64 `json:"priceTick"`
+	MaxTick       uint64 `json:"maxTick"`
+}
+
+// SeedCollectionSpec 一个收款集合 = 一次 CreateCollection。
+// scheme_id/collection_address/order_id 由事件携带,执行期落 stepData。
+type SeedCollectionSpec struct {
+	Key               string `json:"key"`
+	Owner             string `json:"owner"`
+	AssetSymbol       string `json:"assetSymbol"`
+	Merchant          string `json:"merchant"`
+	Promoter          string `json:"promoter"` // 空 = rules.promoter 传 null
+	CommissionBps     uint64 `json:"commissionBps"`
+	PayAmount         uint64 `json:"payAmount"`
+	RefundWindowMs    uint64 `json:"refundWindowMs"`
+	SettlementDelayMs uint64 `json:"settlementDelayMs"`
+	RefundMode        uint64 `json:"refundMode"`
+}
+
 type SeedPlan struct {
 	Scale       string               `json:"scale"`      // 模板键 minimal|standard|full 或 custom
 	ConfigHash  string               `json:"configHash"` // 配置命名空间哈希
@@ -244,6 +294,10 @@ type SeedPlan struct {
 	VcLifecycle []SeedLifecycleOp    `json:"vcLifecycle"`
 	Compliance  []SeedComplianceSpec `json:"compliance"`
 	Vestings    []SeedVestingSpec    `json:"vestings,omitempty"`
+	Stakings    []SeedStakingSpec    `json:"stakings,omitempty"`
+	Dexes       []SeedDexSpec        `json:"dexes,omitempty"`
+	Collections []SeedCollectionSpec `json:"collections,omitempty"`
+	Funds       SeedFundsCfg         `json:"funds,omitempty"`
 	Txs         SeedTxsSpec          `json:"txs"`
 }
 

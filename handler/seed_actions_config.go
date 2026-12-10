@@ -29,13 +29,13 @@ type SeedActionConfig struct {
 
 // SeedRunOptions 全局执行旋钮(不属于任何单个动作)。
 type SeedRunOptions struct {
-	OnError          string   `json:"onError"`          // continue(默认) | stop
-	TransientRetries int      `json:"transientRetries"` // 瞬态重试次数(不含首次),默认 3
-	BackoffBaseMs    int      `json:"backoffBaseMs"`    // 退避基数,默认 800
-	BackoffMaxMs     int      `json:"backoffMaxMs"`     // 退避封顶,默认 8000
-	ThrottleMs       int      `json:"throttleMs"`       // 每笔提交后固定间隔,默认 0;治 verify queue full
-	DryRun           bool     `json:"dryRun"`           // 只解析与校验,不上链
-	Reset            bool     `json:"reset"`            // 清空本命名空间幂等状态后重跑
+	OnError          string   `json:"onError"`           // continue(默认) | stop
+	TransientRetries int      `json:"transientRetries"`  // 瞬态重试次数(不含首次),默认 3
+	BackoffBaseMs    int      `json:"backoffBaseMs"`     // 退避基数,默认 800
+	BackoffMaxMs     int      `json:"backoffMaxMs"`      // 退避封顶,默认 8000
+	ThrottleMs       int      `json:"throttleMs"`        // 每笔提交后固定间隔,默认 0;治 verify queue full
+	DryRun           bool     `json:"dryRun"`            // 只解析与校验,不上链
+	Reset            bool     `json:"reset"`             // 清空本命名空间幂等状态后重跑
 	Modules          []string `json:"modules,omitempty"` // 兼容旧 modules 过滤
 	ReportPath       string   `json:"reportPath"`
 	AssetsPath       string   `json:"assetsPath"`
@@ -602,7 +602,8 @@ func seedIsTargetKind(s string) bool {
 	switch s {
 	case seedTargetAdmin, seedTargetIssuers, seedTargetUsers, seedTargetMultisig,
 		seedTargetTokens, seedTargetSfts, seedTargetVestings, seedTargetCompliance,
-		seedTargetCreds, seedTargetTxs:
+		seedTargetCreds, seedTargetTxs, seedTargetStakings, seedTargetDexes,
+		seedTargetCollections:
 		return true
 	}
 	return false
@@ -686,6 +687,21 @@ func seedEntityKeyInPlan(key string, plan SeedPlan) bool {
 	}
 	for _, is := range plan.Issuers {
 		if is.Name == base && scene == "" {
+			return true
+		}
+	}
+	for _, sp := range plan.Stakings {
+		if sp.Key == base && scene == "" {
+			return true
+		}
+	}
+	for _, dm := range plan.Dexes {
+		if dm.Key == base && scene == "" {
+			return true
+		}
+	}
+	for _, col := range plan.Collections {
+		if col.Key == base && scene == "" {
 			return true
 		}
 	}

@@ -30,12 +30,16 @@ var seedScenarioKeys = map[string]bool{
 }
 
 type SeedConfig struct {
-	SeedPhrase string          `json:"seedPhrase"`
-	Accounts   SeedAccountsCfg `json:"accounts"`
-	Multisig   SeedMultisigCfg `json:"multisig"`
-	Tokens     SeedTokensCfg   `json:"tokens"`
-	SFT        SeedSftCfg      `json:"sft"`
-	Vesting    SeedVestingCfg  `json:"vesting"`
+	SeedPhrase string            `json:"seedPhrase"`
+	Accounts   SeedAccountsCfg   `json:"accounts"`
+	Multisig   SeedMultisigCfg   `json:"multisig"`
+	Tokens     SeedTokensCfg     `json:"tokens"`
+	SFT        SeedSftCfg        `json:"sft"`
+	Vesting    SeedVestingCfg    `json:"vesting"`
+	Staking    SeedStakingCfg    `json:"staking"`
+	Dex        SeedDexCfg        `json:"dex"`
+	Commission SeedCommissionCfg `json:"commission"`
+	Funds      SeedFundsCfg      `json:"funds"`
 }
 
 type SeedAccountsCfg struct {
@@ -88,6 +92,47 @@ type SeedVestingCfg struct {
 	Periods           uint64   `json:"periods"`
 	StartDelaySeconds uint64   `json:"startDelaySeconds"` // start = 执行时 now + 延迟
 	Claim             bool     `json:"claim"`             // postOps:计划建好后领一次款
+}
+
+// SeedStakingCfg 质押池旋钮。pools=0 整块关闭。
+// cycle 用 Timestamp 基准(延迟按秒),秒级激活延迟让一轮内走完 stake→unstake→claim。
+type SeedStakingCfg struct {
+	Pools           int    `json:"pools"`
+	StakeSymbol     string `json:"stakeSymbol"`  // 空 = 第一个普通代币
+	RewardSymbol    string `json:"rewardSymbol"` // 空 = 第二个普通代币,不足补建 SD01
+	Stakers         int    `json:"stakers"`
+	StakeAmount     uint64 `json:"stakeAmount"`
+	RewardAmount    uint64 `json:"rewardAmount"` // admin 注资(AccruePoolReward)
+	StakeDelaySec   uint64 `json:"stakeDelaySec"`
+	UnstakeDelaySec uint64 `json:"unstakeDelaySec"`
+	CommissionBps   uint64 `json:"commissionBps"`
+}
+
+// SeedDexCfg 交易市场旋钮。markets=0 整块关闭。authority/provider 恒 admin。
+type SeedDexCfg struct {
+	Markets     int    `json:"markets"`
+	BaseSymbol  string `json:"baseSymbol"`  // 空 = 第一个普通代币
+	QuoteSymbol string `json:"quoteSymbol"` // 空 = 第二个普通代币,不足补建 SD01
+	AmmBase     uint64 `json:"ammBase"`     // AMM 初始 base 注入(provider=admin)
+	AmmQuote    uint64 `json:"ammQuote"`
+	SwapAmount  uint64 `json:"swapAmount"`       // SwapExactIn 的 amount_in
+	SwapIn      string `json:"swapIn,omitempty"` // base|quote,dex.swap.direction 的派生载体(展开读入 Spec)
+	OrderLots   uint64 `json:"orderLots"`        // 挂单手数
+	PriceTick   uint64 `json:"priceTick"`        // 挂单价格档
+}
+
+// SeedCommissionCfg 收款集合旋钮。collections=0 整块关闭。
+type SeedCommissionCfg struct {
+	Collections   int    `json:"collections"`
+	AssetSymbol   string `json:"assetSymbol"` // 空 = 第一个普通代币
+	CommissionBps uint64 `json:"commissionBps"`
+	PayAmount     uint64 `json:"payAmount"`
+}
+
+// SeedFundsCfg 运营者奖励实测开关(无实体)。
+type SeedFundsCfg struct {
+	ClaimReward bool   `json:"claimReward"`
+	AssetSymbol string `json:"assetSymbol"` // 空 = 第一个普通代币
 }
 
 // SeedConfigDefaults 缺省配置(= standard 模板内容)。
@@ -238,17 +283,17 @@ func ValidateSeedConfig(c SeedConfig) []string {
 			if !seedScenarioKeys[s] {
 				addf("sft.scenarios[%s]: 非法场景(可选 transferable/frozen/merge/burn/reject_transfer)", s)
 			}
-		if sseen[s] {
-			addf("sft.scenarios[%s]: 重复", s)
+			if sseen[s] {
+				addf("sft.scenarios[%s]: 重复", s)
+			}
+			sseen[s] = true
 		}
-		sseen[s] = true
+		switch c.SFT.HolderMode {
+		case "", "rotate", "first":
+		default:
+			addf("sft.holderMode: 非法取值 %q(可选 rotate/first)", c.SFT.HolderMode)
+		}
 	}
-	switch c.SFT.HolderMode {
-	case "", "rotate", "first":
-	default:
-		addf("sft.holderMode: 非法取值 %q(可选 rotate/first)", c.SFT.HolderMode)
-	}
-}
 
 	if c.Vesting.Plans < 0 || c.Vesting.Plans > 20 {
 		addf("vesting.plans: 须在 0..20, got %d", c.Vesting.Plans)
@@ -286,6 +331,23 @@ func ValidateSeedConfig(c SeedConfig) []string {
 				addf("vesting.startDelaySeconds: 须 ≥1, got %d(start 不能在过去,链端 537)", c.Vesting.StartDelaySeconds)
 			}
 		}
+	}
+	if c.Staking.Pools < 0 || c.Staking.Pools > 20 {
+		addf("staking.pools: 须在 0..20, got %d", c.Staking.Pools)
+	}
+	if c.Staking.Pools > 0 {
+		if c.Staking.Stakers < 1 || c.Staking.Stakers > 50 {
+			addf("staking.stakers: 须在 1..50, got %d", c.Staking.Stakers)
+		}
+		if c.Staking.StakeAmount == 0 {
+			addf("staking.stakeAmount: 须 > 0")
+		}
+	}
+	if c.Dex.Markets < 0 || c.Dex.Markets > 20 {
+		addf("dex.markets: 须在 0..20, got %d", c.Dex.Markets)
+	}
+	if c.Commission.Collections < 0 || c.Commission.Collections > 20 {
+		addf("commission.collections: 须在 0..20, got %d", c.Commission.Collections)
 	}
 	return errs
 }

@@ -77,17 +77,20 @@ func pIntList(key, label string, def ...int64) SeedParamSpec {
 
 // 目标域:动作作用在哪一类对象上。前端据此渲染「作用于」选择器。
 const (
-	seedTargetAdmin      = "admin"
-	seedTargetIssuers    = "issuers"
-	seedTargetUsers      = "users"
-	seedTargetMultisig   = "multisig"
-	seedTargetTokens     = "tokens"
-	seedTargetSfts       = "sfts"
-	seedTargetVestings   = "vestings"
-	seedTargetCompliance = "compliance"
-	seedTargetCreds      = "credentials"
-	seedTargetTxs        = "txs"
-	seedTargetNone       = "none"
+	seedTargetAdmin       = "admin"
+	seedTargetIssuers     = "issuers"
+	seedTargetUsers       = "users"
+	seedTargetMultisig    = "multisig"
+	seedTargetTokens      = "tokens"
+	seedTargetSfts        = "sfts"
+	seedTargetVestings    = "vestings"
+	seedTargetCompliance  = "compliance"
+	seedTargetCreds       = "credentials"
+	seedTargetTxs         = "txs"
+	seedTargetStakings    = "stakings"
+	seedTargetDexes       = "dexes"
+	seedTargetCollections = "collections"
+	seedTargetNone        = "none"
 )
 
 // SeedActionSpec 目录条目。
@@ -99,11 +102,11 @@ type SeedActionSpec struct {
 	Desc       string          `json:"desc,omitempty"`
 	Requires   []string        `json:"requires,omitempty"`
 	Targets    []string        `json:"targetKinds,omitempty"`
-	PerTarget  bool            `json:"perTarget,omitempty"`  // 逐目标执行(条目级容错)
-	Assertion  bool            `json:"assertion,omitempty"`  // 断言型:命中预期错误码才算过
-	Critical   bool            `json:"critical,omitempty"`   // 默认失败即中止
+	PerTarget  bool            `json:"perTarget,omitempty"` // 逐目标执行(条目级容错)
+	Assertion  bool            `json:"assertion,omitempty"` // 断言型:命中预期错误码才算过
+	Critical   bool            `json:"critical,omitempty"`  // 默认失败即中止
 	Params     []SeedParamSpec `json:"params,omitempty"`
-	Defaults   map[string]any  `json:"defaults,omitempty"`   // 由 Params 派生,便于前端一次取全
+	Defaults   map[string]any  `json:"defaults,omitempty"` // 由 Params 派生,便于前端一次取全
 	Tolerable  []int           `json:"tolerableCodes,omitempty"`
 	ExpectCode int             `json:"expectCode,omitempty"` // 断言型默认期望码
 	// SkipIdempotentKey 为 true 时执行器不落幂等键:每次跑都重新执行。
@@ -113,13 +116,14 @@ type SeedActionSpec struct {
 	SkipIdempotentKey bool `json:"skipIdempotentKey,omitempty"`
 }
 
-func (a SeedActionSpec) desc(s string) SeedActionSpec      { a.Desc = s; return a }
-func (a SeedActionSpec) perTarget() SeedActionSpec         { a.PerTarget = true; return a }
-func (a SeedActionSpec) assertion() SeedActionSpec         { a.Assertion = true; return a }
-func (a SeedActionSpec) critical() SeedActionSpec          { a.Critical = true; return a }
+func (a SeedActionSpec) desc(s string) SeedActionSpec { a.Desc = s; return a }
+func (a SeedActionSpec) perTarget() SeedActionSpec    { a.PerTarget = true; return a }
+func (a SeedActionSpec) assertion() SeedActionSpec    { a.Assertion = true; return a }
+func (a SeedActionSpec) critical() SeedActionSpec     { a.Critical = true; return a }
 func (a SeedActionSpec) tolerable(codes ...int) SeedActionSpec {
 	a.Tolerable = codes
-	return a }
+	return a
+}
 func (a SeedActionSpec) expect(code int) SeedActionSpec { a.ExpectCode = code; return a }
 
 // skipIdem 声明「不落幂等键」:按实时状态重算的整块动作用。
@@ -206,7 +210,6 @@ func seedActionCatalog() []SeedActionSpec {
 		act(30, "tok.create", "tokens", "创建代币", []string{"acct.faucet"}, []string{seedTargetTokens},
 			pInt("count", "代币数", 3).plan().bounds(1, 20),
 			pIntList("decimals", "精度", 0, 6, 9).plan().desc("按序轮转;链端上限 9(519)"),
-
 		).perTarget().tolerable(516),
 
 		act(31, "tok.mint", "tokens", "铸造分发", []string{"tok.create"}, []string{seedTargetTokens},
@@ -227,7 +230,6 @@ func seedActionCatalog() []SeedActionSpec {
 		// ---------- sft ----------
 		act(40, "sft.create", "sft", "创建 SFT 集合", []string{"acct.faucet"}, []string{seedTargetSfts},
 			pInt("count", "集合数", 2).plan().bounds(0, 10),
-
 		).perTarget().tolerable(516),
 
 		act(41, "sft.slot", "sft", "建槽位并分发", []string{"sft.create"}, []string{seedTargetSfts},
@@ -299,7 +301,6 @@ func seedActionCatalog() []SeedActionSpec {
 			pInt("schemaCount", "schema 数", 0).bounds(0, 20).desc("留空/0 = 用计划里的 schemaCount"),
 			pInt("leaveUncertified", "留作无证的用户数", 0).plan().bounds(0, 5).
 				desc("从签发名单末尾留出 N 个无证用户,供合规拦截实测"),
-
 		).perTarget(),
 
 		act(61, "vc.freeze", "vc", "冻结凭证", []string{"vc.issue"}, []string{seedTargetCreds},
@@ -356,6 +357,8 @@ func seedActionCatalog() []SeedActionSpec {
 			[]string{seedTargetCompliance}).perTarget(),
 
 		// ---------- txs ----------
+		// (新域 staking/dex/commission/funds 的目录条目由 Task 2-4 注册,插在本段之前;
+		//   targetKind 常量 seedTargetStakings/Dexes/Collections 已在 Task 1 就位)
 		act(80, "tx.mil_transfer", "txs", "MIL 互转", []string{"acct.faucet"}, []string{seedTargetTxs},
 			pInt("ratioPercent", "转账比例", 98).bounds(1, 100).unit("%").
 				desc("按出资方余额的百分比转,留余量作 gas(devNet 水龙头额度有限,固定金额会恒失败)"),
