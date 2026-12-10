@@ -126,7 +126,7 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 	expires := uint64(time.Now().UnixMilli()) + x.params.Uint("expiresInSec", 2)*1000
 	// HongbaoRules 结构体三字段都要显式给(批2 二轮冒烟:缺 credential_id
 	// 被拒 missing struct field;option 字段传 nil 表示 None)
-	rules := map[string]any{"credential_id": nil, "recipients": nil, "expires_at_ms": expires}
+	rules := map[string]any{"credential_id": nil, "recipients": []any{}, "expires_at_ms": expires}
 	msg := "seed-hongbao"
 	ids := map[string]string{}
 	for _, kind := range []string{"Equal", "Lucky"} {

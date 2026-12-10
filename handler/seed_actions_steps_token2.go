@@ -167,9 +167,14 @@ func actTokMetadata(x *seedActCtx) seedStepOutcome {
 		"token": tok.Address, "uri": uri,
 	}, owner)
 	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("set_uri %s: %w", x.target, err)}
+		if strings.Contains(strings.ToLower(err.Error()), "waitfortransaction timeout") {
+			r.logf("    ⚠ set_uri %s 回执超时(容忍继续): %v", x.target, err)
+		} else {
+			return seedStepOutcome{Err: fmt.Errorf("set_uri %s: %w", x.target, err)}
+		}
+	} else {
+		x.pushTx(txHash2, "SetUri")
 	}
-	x.pushTx(txHash2, "SetUri")
 	// 回读自证
 	meta, verr := flowCallView(r.mc, seedTokenApp, "Metadata", provider.Args{"token": tok.Address})
 	detail := fmt.Sprintf("icon=%s uri=%s", shortHash(icon), shortHash(uri))
