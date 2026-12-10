@@ -63,6 +63,7 @@ var seedParamConsumers = map[string]string{
 	"sft.post_transfer.to":         "run:actSftPostTransfer",
 	"sft.post_transfer.amount":     "run:actSftPostTransfer",
 	"sft.post_reject_transfer.requireBlocked": "run:actSftPostReject",
+	"sft.post_reject_transfer.expectCodes":     "run:actSftPostReject",
 	"sft.post_freeze.tokenIndex": "run:actSftPostFreeze",
 	"sft.post_merge.fromIndex":   "run:actSftPostMerge",
 	"sft.post_merge.toIndex":     "run:actSftPostMerge",

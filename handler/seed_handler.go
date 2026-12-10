@@ -312,31 +312,7 @@ func seedModulesOf(ap seedActionPlan) []string {
 // 无任务时返回 success + 空 jobId(空是正常状态,不是 404)。
 func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
 	h.jobsMu.Lock()
-	id, status, startedAt, finishedAt := "", "", int64(0), int64(0)
-	// 优先运行中的任务
-	if h.runningID != "" {
-		if job := h.jobs[h.runningID]; job != nil {
-			id, status, startedAt = job.ID, job.Status, job.StartedAt
-			job.mu.Lock()
-			finishedAt = job.FinishedAt
-			job.mu.Unlock()
-		}
-	}
-	// 没有运行中的:取任务表里 StartedAt 最大的一条
-	if id == "" {
-		var newest *seedJob
-		for _, job := range h.jobs {
-			if newest == nil || job.StartedAt > newest.StartedAt {
-				newest = job
-			}
-		}
-		if newest != nil {
-			id, startedAt = newest.ID, newest.StartedAt
-			newest.mu.Lock()
-			status, finishedAt = newest.Status, newest.FinishedAt
-			newest.mu.Unlock()
-		}
-	}
+	id, status, startedAt, finishedAt := h.readSeedJobBasics()
 	h.jobsMu.Unlock()
 
 	// 内存无记录(服务重启):回落磁盘最新的落盘快照
@@ -354,6 +330,37 @@ func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
 	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
 		"jobId": id, "status": status, "startedAt": startedAt, "finishedAt": finishedAt,
 	}, "ok"))
+}
+
+// readSeedJobBasics 取最新任务的四元组。调用方须已持 h.jobsMu;
+// job 内字段(Status/StartedAt/FinishedAt 由 finish/panic 段在 job.mu 下写)
+// 的读取同样要在 job.mu 下进行——审查 D-03:第一分支曾无锁读 Status。
+// 前提:h.jobsMu 已锁(本函数不再加)。
+func (h *SeedJobHandler) readSeedJobBasics() (id, status string, startedAt, finishedAt int64) {
+	// 优先运行中的任务
+	if h.runningID != "" {
+		if job := h.jobs[h.runningID]; job != nil {
+			job.mu.Lock()
+			id, status, startedAt, finishedAt = job.ID, job.Status, job.StartedAt, job.FinishedAt
+			job.mu.Unlock()
+		}
+	}
+	// 没有运行中的:取任务表里 StartedAt 最大的一条
+	if id == "" {
+		var newest *seedJob
+		for _, job := range h.jobs {
+			if newest == nil || job.StartedAt > newest.StartedAt {
+				newest = job
+			}
+		}
+		if newest != nil {
+			newest.mu.Lock()
+			id, startedAt = newest.ID, newest.StartedAt
+			status, finishedAt = newest.Status, newest.FinishedAt
+			newest.mu.Unlock()
+		}
+	}
+	return id, status, startedAt, finishedAt
 }
 
 // buildSnapshot 由 job 构建快照(内存态)。SeedStatus 与落盘共用。

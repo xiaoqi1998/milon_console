@@ -259,6 +259,7 @@ func seedActionCatalog() []SeedActionSpec {
 		act(44, "sft.post_reject_transfer", "sft", "后置:不可转移拦截实测", []string{"sft.slot"},
 			[]string{seedTargetSfts},
 			pBool("requireBlocked", "必须被链端拦截", true).desc("竟然转移成功 → 记环境异常失败"),
+			pIntList("expectCodes", "期望拦截码", 1287, 1290).desc("1287 非转移 / 1290 冻结;其他码视为瞬态重试"),
 		).perTarget().assertion(),
 
 		act(45, "sft.post_freeze", "sft", "后置:冻结", []string{"sft.slot"}, []string{seedTargetSfts},
@@ -298,7 +299,7 @@ func seedActionCatalog() []SeedActionSpec {
 		// ---------- vc ----------
 		act(60, "vc.issue", "vc", "签发凭证(含建 schema 七步)", []string{"acct.did"}, []string{seedTargetUsers},
 			pStr("schemaPrefix", "schema 前缀", "").desc("留空 = 用计划里的 schemaPrefix(如 SeedKyc)"),
-			pInt("schemaCount", "schema 数", 0).bounds(0, 20).desc("留空/0 = 用计划里的 schemaCount"),
+			pInt("schemaCount", "schema 数", 0).bounds(0, 1).desc("留空/0 = 用计划里的 schemaCount;恒 ≤1——链端 RegisterOrganization 不支持追加 schema(多 schema 曾致 88 条假幂等,2026-12-10 创世首轮)"),
 			pInt("leaveUncertified", "留作无证的用户数", 0).plan().bounds(0, 5).
 				desc("从签发名单末尾留出 N 个无证用户,供合规拦截实测"),
 		).perTarget(),

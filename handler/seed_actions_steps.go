@@ -988,6 +988,16 @@ func actSftPostTransfer(x *seedActCtx) seedStepOutcome {
 		map[string]any{"key": sftKey, "tokenId": tid, "to": toName})
 }
 
+// clampSeedVcSchemaCount schemaCount 上限钉死为 1(审查 C3):链端
+// RegisterOrganization 不支持追加 schema,>1 会重演 88 条假幂等事故;
+// 0/负数原样返回(0 = 用计划值)。双保险:run 参数绕过目录 bounds 也拦得住。
+func clampSeedVcSchemaCount(n int) int {
+	if n > 1 {
+		return 1
+	}
+	return n
+}
+
 // actSftPostReject 断言:不可转移槽位的转移必须被链端拦截。
 // 只在计划配了 reject_transfer 后置的槽位上跑(后置归位 F5):
 // 曾经对可转移槽也跑并报「已确认被拦截」——假阳性。
@@ -1021,10 +1031,32 @@ func actSftPostReject(x *seedActCtx) seedStepOutcome {
 		}
 		return x.ok("转移成功(requireBlocked=false,不视为异常)", nil)
 	}
-	// 被拦截即为断言通过;错误码交给执行器记录
+	// 只有不可转移/冻结类错误才算断言通过(审查 D1:曾把任何 err 都当
+	// 「已确认拦截」,瞬态错如 verify queue full 也会记成假阳性);
+	// 其余裸错上抛,交执行器按错误分级处理(瞬态可重试)。
+	expect := x.params.IntList("expectCodes", []int64{1287, 1290})
+	if !seedSftTransferBlockedErr(err.Error(), expect) {
+		return x.failf("拦截错误码异常(期望 %v): %v", expect, truncateErr(err))
+	}
 	return x.expected("已确认被链端拦截", map[string]any{
 		"key": sftKey, "blocked": true, "code": firstCode(err.Error()),
 	})
+}
+
+// seedSftTransferBlockedErr 判定 SFT 转移被「不可转移/冻结」类链端规则拦截。
+// expectCodes 可由动作参数覆盖(默认 1287 非转移 / 1290 冻结);新版 SDK 的
+// simulate 错误可能只有文案无数字码,按文案兜底。
+func seedSftTransferBlockedErr(msg string, expectCodes []int64) bool {
+	if seedHasCode(msg, seedCodesInt(expectCodes)...) {
+		return true
+	}
+	low := strings.ToLower(msg)
+	for _, needle := range []string{"not transferable", "non-transferable", "frozen"} {
+		if strings.Contains(low, needle) {
+			return true
+		}
+	}
+	return false
 }
 
 // actSftPostFreeze 冻结 token(admin 作 freezer)。
@@ -1290,7 +1322,7 @@ func actVcIssue(x *seedActCtx) seedStepOutcome {
 	}
 	prefix := x.params.Str("schemaPrefix", vi.SchemaPrefix)
 	// schemaCount 0/缺省 → 用计划值(与 schemaPrefix 同语义)
-	count := int(x.params.Int("schemaCount", 0))
+	count := clampSeedVcSchemaCount(int(x.params.Int("schemaCount", 0)))
 	if count < 1 {
 		count = vi.SchemaCount
 	}
