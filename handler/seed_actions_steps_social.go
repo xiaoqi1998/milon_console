@@ -382,6 +382,16 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	if tok == nil {
 		return x.skip("红包代币不在计划中")
 	}
+	// admin 通常不在 mint 矩阵:先自备补铸(同 tok.hongbao_create)
+	victimSym := ""
+	if len(r.plan.Tokens) > 0 {
+		victimSym = r.plan.Tokens[0].Symbol
+	}
+	if victimSym != "" {
+		if err := seedEnsureTokenBalance(r, victimSym, admin, 600); err != nil {
+			r.logf("    ⚠ 社区红包资产自备失败(%s): %v", victimSym, err)
+		}
+	}
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
 		"token": tok.Address, "account": admin.Address})
 	if err != nil {
