@@ -236,3 +236,28 @@ func TestK3_RequiredArtifactDeclarations(t *testing.T) {
 		t.Errorf("带 address 的正常键不应判陈旧")
 	}
 }
+
+// ---------- K9:批量转账扣绝对 gas 底线 ----------
+
+// TestSeedBatchUsableAfterGasFloor 98% 比例分配曾不留绝对 gas 底线:余额刚够
+// 时金额+gas>余额,整批 513(2026-12-08 full「转账按 98% 比例」教训)。
+// 底线按打包公式 4000+1428×n 估再乘 2 倍余量;余额低于底线时不分钱。
+func TestSeedBatchUsableAfterGasFloor(t *testing.T) {
+	// 100 个收款人:底线 = (4000+1428*100)*2 = 293600
+	floor := seedBatchGasFloor(100)
+	if floor != (4000+1428*100)*2 {
+		t.Fatalf("gasFloor=%d", floor)
+	}
+	// 余额刚好等于底线 → 可分金额 0,不产生转账
+	if got := seedBatchUsableAfterGasFloor(293600, 100); got != 0 {
+		t.Fatalf("usable=%d, want 0(余额只够 gas)", got)
+	}
+	// 正常余额:扣除底线后分配
+	if got := seedBatchUsableAfterGasFloor(10_000_000, 100); got != 10_000_000-293600 {
+		t.Fatalf("usable=%d", got)
+	}
+	// 余额低于底线:0(不硬抠)
+	if got := seedBatchUsableAfterGasFloor(1000, 100); got != 0 {
+		t.Fatalf("usable=%d, want 0", got)
+	}
+}

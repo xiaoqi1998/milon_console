@@ -1742,14 +1742,16 @@ func actTxBatchTransfer(x *seedActCtx) seedStepOutcome {
 	if len(tos) == 0 {
 		return x.skip("无收款人")
 	}
-	// 按出资方余额比例均分(默认 98%),留 2% 作 gas。
+	// 按出资方余额比例均分(默认 98%),留 2% 作 gas;再扣绝对 gas 底线
+	// (审查 K9:余额刚够时 2% < 单笔 gas,金额+gas>余额 整批 513)。
 	// 原实现固定每笔 1 MIL,余额不足时整批失败(日志:644694 < 5000000)。
 	bal, berr := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
 		provider.Args{"token": api.MILToken.ToBase58(), "account": src.Address})
 	if berr != nil {
 		return seedStepOutcome{Err: fmt.Errorf("查余额 %s: %w", from, berr)}
 	}
-	amounts := seedRatioBatchAmounts(bal,
+	usable := seedBatchUsableAfterGasFloor(bal, len(tos))
+	amounts := seedRatioBatchAmounts(usable,
 		int(x.params.Int("ratioPercent", seedDefaultTransferRatio)), len(tos))
 	if sumU64(amounts) == 0 {
 		return x.skip(fmt.Sprintf("余额 %d 不足批量转账,跳过", bal))
@@ -1861,6 +1863,22 @@ func seedRatioAmount(balance uint64, ratio int) uint64 {
 		ratio = 100
 	}
 	return balance * uint64(ratio) / 100
+}
+
+// seedBatchGasFloor 批量转账的 gas 底线:按打包公式 4000+1428×指令数估,
+// 乘 2 倍安全余量(2026-12-08 逐笔回执实测口径)。
+func seedBatchGasFloor(recipients int) uint64 {
+	return (uint64(4000) + 1428*uint64(recipients)) * 2
+}
+
+// seedBatchUsableAfterGasFloor 余额扣除绝对 gas 底线后的可分配金额;
+// 余额不足底线时返回 0(不硬抠——发了也 513,不如留给归集)。
+func seedBatchUsableAfterGasFloor(balance uint64, recipients int) uint64 {
+	floor := seedBatchGasFloor(recipients)
+	if balance <= floor {
+		return 0
+	}
+	return balance - floor
 }
 
 // seedRatioBatchAmounts 把余额的 ratio% 均分给 n 个收款人。
