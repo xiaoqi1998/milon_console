@@ -25,6 +25,55 @@ type seedDatasetEntry struct {
 	StageCount int                       `json:"stageCount"`
 }
 
+// redactSeedDatasetStages 对 stage 产物做出口脱敏：pqsigners:/pqowner: 阶段
+// 在 state 里存的是明文 FN-DSA-512 私钥（2562 hex，运行时多签签名要用，
+// 见 seed_pq_signers.go），但本端点是展示出口，前端不消费私钥——曾原样透出
+// 造成私钥经 HTTP 泄漏（审查缺陷 D-01）。递归剥离 privateKey 字段，保留
+// publicKey/address 供排查；只深拷贝被脱敏的 stage，普通 stage 原样透出。
+func redactSeedDatasetStages(stages map[string]any) map[string]any {
+	out := stages
+	copied := false
+	for name, v := range stages {
+		if !strings.HasPrefix(name, "pqsigners:") && !strings.HasPrefix(name, "pqowner:") {
+			continue
+		}
+		if !copied {
+			cp := make(map[string]any, len(stages))
+			for k, item := range stages {
+				cp[k] = item
+			}
+			out = cp
+			copied = true
+		}
+		out[name] = redactSeedPqValue(v)
+	}
+	return out
+}
+
+// redactSeedPqValue 递归拷贝并剥离 privateKey 字段（owner 是单对象，
+// signers 是数组载体，两种都要覆盖）。
+func redactSeedPqValue(v any) any {
+	switch t := v.(type) {
+	case []any:
+		out := make([]any, len(t))
+		for i, item := range t {
+			out[i] = redactSeedPqValue(item)
+		}
+		return out
+	case map[string]any:
+		out := make(map[string]any, len(t))
+		for k, item := range t {
+			if k == "privateKey" {
+				continue
+			}
+			out[k] = redactSeedPqValue(item)
+		}
+		return out
+	default:
+		return v
+	}
+}
+
 func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
 	// 可选过滤:多数据集并存时前端须按当前 datasetId 取,不能硬取第一个
 	// (字典序第一个不是「当前正在用的」)。未知 id 返回空列表,不是 404。
@@ -47,7 +96,7 @@ func (h *SeedJobHandler) SeedDataset(c *gin.Context) {
 			continue
 		}
 		e := get(hash)
-		e.Modules[module] = stages
+		e.Modules[module] = redactSeedDatasetStages(stages)
 		e.StageCount += len(stages)
 	}
 	// 补齐登记表信息 + 结构化实体视图
