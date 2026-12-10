@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"encoding/binary"
 	"errors"
 	"fmt"
+
+	"github.com/milon-labs/milon-go-sdk/api"
 	"sync"
 	"testing"
 )
@@ -259,5 +262,40 @@ func TestSeedBatchUsableAfterGasFloor(t *testing.T) {
 	// 余额低于底线:0(不硬抠)
 	if got := seedBatchUsableAfterGasFloor(1000, 100); got != 0 {
 		t.Fatalf("usable=%d, want 0", got)
+	}
+}
+
+// ---------- K8:事件 effective_cycle 提取加金额过滤 ----------
+
+// TestSeedEventEffectiveCycle 三个调用点曾「取全部 u64 的最后一个」:
+// 事件追加金额字段就会取错。cycle 是小整数,MIL 级金额(≥10^12)应被排除;
+// 全部被排除时回落 1(与原兜底一致)。
+func TestSeedEventEffectiveCycle(t *testing.T) {
+	mk := func(vals ...uint64) []api.EventEntry {
+		ev := api.EventEntry{}
+		v := []byte{}
+		for _, x := range vals {
+			b := make([]byte, 8)
+			binary.BigEndian.PutUint64(b, x)
+			v = append(v, b...)
+		}
+		ev.Data.Value = v
+		return []api.EventEntry{ev}
+	}
+	// 正常:cycle 5 → 5
+	if got := seedEventEffectiveCycle(mk(5)); got != 5 {
+		t.Fatalf("cycle=%d, want 5", got)
+	}
+	// 尾部是金额:排除后取前面的 cycle
+	if got := seedEventEffectiveCycle(mk(3, 2_000_000_000_000)); got != 3 {
+		t.Fatalf("cycle=%d, want 3(金额字段被排除)", got)
+	}
+	// 全是金额 → 回落 1
+	if got := seedEventEffectiveCycle(mk(2_000_000_000_000)); got != 1 {
+		t.Fatalf("cycle=%d, want 1(兜底)", got)
+	}
+	// 空事件 → 1
+	if got := seedEventEffectiveCycle(nil); got != 1 {
+		t.Fatalf("cycle=%d, want 1", got)
 	}
 }

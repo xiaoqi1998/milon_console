@@ -59,6 +59,27 @@ func seedEventAddr0(events []api.EventEntry) string {
 	return ""
 }
 
+// seedEventEffectiveCycle 从 stake/unstake 事件提取 effective_cycle(审查 K8 校准)。
+// 三个调用点曾共用「取全部 u64 的最后一个」:事件尾部追加金额类字段就会取错,
+// 拿着金额当 cycle 去 Cancel 会撞 effective_cycle 不匹配。校准假设:
+//   - cycle 是小整数;金额(≥ 1<<40,即百万 MIL 级)被排除——质押金额字段
+//     无论排前排后都不会再冒充 cycle;
+//   - 取最后一个合法值(事件字段追加在尾部);
+//   - 全被排除/无事件 → 1(与原兜底一致;cycle=1 的取消失败走「继续正式质押」
+//     分支,孤儿 pending 由重跑兜底)。
+// 事件结构变化时优先查这里,再校 seedEventU64s 的对齐扫描。
+func seedEventEffectiveCycle(events []api.EventEntry) uint64 {
+	const amountLike = uint64(1) << 40
+	cycle := uint64(1)
+	for _, v := range seedEventU64s(events) {
+		if v == 0 || v >= amountLike {
+			continue
+		}
+		cycle = v
+	}
+	return cycle
+}
+
 // seedEventsOf 拉取交易事件;失败返回 nil(调用方按「提取不到 → skip/兜底」处理)。
 func seedEventsOf(r *seedRunner, txHash string) []api.EventEntry {
 	if txHash == "" || r == nil || r.mc == nil {

@@ -167,10 +167,7 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 		if err != nil {
 			return seedStepOutcome{Err: fmt.Errorf("stake(试单) %s by %s: %w", key, who, err)}
 		}
-		cycle := uint64(1)
-		if u64s := seedEventU64s(seedEventsOf(r, txHash)); len(u64s) > 0 {
-			cycle = u64s[len(u64s)-1]
-		}
+		cycle := seedEventEffectiveCycle(seedEventsOf(r, txHash)) // 金额过滤+校准注释(审查 K8)
 		if cHash, cerr := seedSendSingle(r.mc, seedStakingApp, "CancelPendingStake", provider.Args{
 			"owner": staker.Address, "pool_id": poolID, "effective_cycle": cycle,
 		}, staker); cerr != nil {
@@ -222,10 +219,7 @@ func actStkUnstake(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("request unstake %s by %s: %w", key, who, err)}
 	}
 	if x.params.Bool("cancelFirst", true) {
-		cycle := uint64(1)
-		if u64s := seedEventU64s(seedEventsOf(r, txHash)); len(u64s) > 0 {
-			cycle = u64s[len(u64s)-1]
-		}
+		cycle := seedEventEffectiveCycle(seedEventsOf(r, txHash)) // 金额过滤+校准注释(审查 K8)
 		if _, cerr := seedSendSingle(r.mc, seedStakingApp, "CancelUnstake", provider.Args{
 			"owner": staker.Address, "pool_id": poolID, "effective_cycle": cycle,
 		}, staker); cerr != nil {
