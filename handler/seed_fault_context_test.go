@@ -370,22 +370,41 @@ func TestSeedExecStep_ValidSlotKeyStillSkipped(t *testing.T) {
 	}
 }
 
-// TestSeedExecStep_StaleCheckOnlyForSlots 其它动作的键本来就不带 slotId,不得被误伤。
+// TestSeedExecStep_StaleCheckOnlyForSlots K3 声明式后的两面:已声明产物键的
+// 动作(tok.create→address)假键自愈重做;未声明动作(tok.mint)不参与判定。
 func TestSeedExecStep_StaleCheckOnlyForSlots(t *testing.T) {
+	// tok.create 已声明 address:无产物假键应作废重做(K3 扩展的自愈面)
 	r := newExecStepRunner(t)
 	r.state.Mark(seedActionsModule, "tok.create:TK1",
 		map[string]any{"status": "skipped", "detail": "链端幂等命中"})
 	calls := 0
 	withActionHandler(t, "tok.create", func(x *seedActCtx) seedStepOutcome {
 		calls++
-		return x.txOk("tx2", "不应被调用", nil)
+		return x.txOk("tx2", "假键已作废,重做", nil)
 	})
 	r.execStep(seedResolvedAction{Spec: seedActionCatalogEntry(t, "tok.create")}, "TK1")
 
-	if calls != 0 {
-		t.Fatalf("非 sft.slot 动作的键不应被作废:handler 调用 %d 次", calls)
+	if calls != 1 {
+		t.Fatalf("tok.create 假键应被作废重做:handler 调用 %d 次", calls)
 	}
-	if s := lastStep(t, r); s.Status != seedStepSkipped {
+	if s := lastStep(t, r); s.Status != seedStepOK {
+		t.Fatalf("status = %s, 期望 ok(重做成功)", s.Status)
+	}
+
+	// 未声明动作(tok.mint)不误伤:假键原样跳过
+	r2 := newExecStepRunner(t)
+	r2.state.Mark(seedActionsModule, "tok.mint:MK1",
+		map[string]any{"status": "skipped", "detail": "链端幂等命中"})
+	calls2 := 0
+	withActionHandler(t, "tok.mint", func(x *seedActCtx) seedStepOutcome {
+		calls2++
+		return x.txOk("tx3", "不应被调用", nil)
+	})
+	r2.execStep(seedResolvedAction{Spec: seedActionCatalogEntry(t, "tok.mint")}, "MK1")
+	if calls2 != 0 {
+		t.Fatalf("未声明动作的键不应被作废:handler 调用 %d 次", calls2)
+	}
+	if s := lastStep(t, r2); s.Status != seedStepSkipped {
 		t.Fatalf("status = %s, 期望 skipped", s.Status)
 	}
 }
