@@ -79,6 +79,8 @@ var seedAmbiguousNeedles = []string{
 	"error status 5",
 	// 交易已提交、查回执时才 502:可能已上链,绝不重发(优先级高于 transient 的 status 502)
 	"wait tx",
+	"waitfortransaction timeout",
+	"failed to deserialize txhistory",
 }
 
 // seedDeferredCodes 当下做不了、重跑可继续的链端码:541 无可领(cliff 未到)、

@@ -20,8 +20,14 @@ const socialSeedApp = "social"
 // 全链共享资源、无创建事件、返回值不进回执——与 staking poolId 同困境,
 // 探测空位是唯一无人工干预的获取路径。上限 64 防御死循环。
 func (r *seedRunner) seedNextFreeSocialID(view string, max int) uint64 {
+	// 参数按 view 名精确给(批2 冒烟实证:两个键一起塞会被编码层拒,
+	// 全部"报错"被误判成空位)
+	key := "community_id"
+	if view == "SourceApp" {
+		key = "source_app_id"
+	}
 	for id := uint64(1); id <= uint64(max); id++ {
-		if _, err := flowCallView(r.mc, socialSeedApp, view, provider.Args{"community_id": id, "source_app_id": id}); err != nil {
+		if _, err := flowCallView(r.mc, socialSeedApp, view, provider.Args{key: id}); err != nil {
 			return id // 第一个查不到的 = 空位
 		}
 	}
@@ -102,9 +108,19 @@ func actSocSponsor(x *seedActCtx) seedStepOutcome {
 	} else {
 		x.pushTx(txHash2, "FollowSponsored")
 	}
-	// 关池取回(只关自己的)
+	// 关池取回:池地址从 FollowSponsorAddress view 反查(CreateFollowSponsor
+	// 的返回值不进回执,批2 冒烟实证缺 sponsor 参数被拒)
+	sponsorAddr := ""
+	if v, verr := flowCallView(r.mc, socialSeedApp, "FollowSponsorAddress", provider.Args{"target": admin.Address}); verr == nil {
+		if s, ok := v.(string); ok {
+			sponsorAddr = s
+		}
+	}
+	if sponsorAddr == "" {
+		return x.skip("Blocker:赞助池地址反查不到(FollowSponsorAddress 空),无法关闭取回")
+	}
 	txHash3, err := seedSendSingle(r.mc, socialSeedApp, "CloseFollowSponsor", provider.Args{
-		"owner": admin.Address,
+		"owner": admin.Address, "sponsor": sponsorAddr,
 	}, admin)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("close_sponsor: %w", err)}
@@ -124,7 +140,7 @@ func actSocProfile(x *seedActCtx) seedStepOutcome {
 	}
 	uri := x.params.Str("uri", "https://social.milon.dev/u/"+who.Name+".json")
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "UpsertSocialProfile", provider.Args{
-		"owner": who.Address, "uri": uri,
+		"subject": who.Address, "uri": uri,
 	}, who)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("profile %s: %w", who.Name, err)}

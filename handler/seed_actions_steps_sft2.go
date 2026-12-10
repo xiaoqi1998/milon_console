@@ -59,6 +59,19 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	if spender == nil || spender.Address == c.holder.Address {
 		return x.skip("接收人不可用(须非持有人本人)")
 	}
+	// Split 要求 amount < 源余额(1288 FullBalanceSplit):先给持有人补铸一份
+	// 同 token(mint authority=admin),保证源余额 ≥2(批2 冒烟实证:每 token
+	// 各 1 份时拆分必撞 1288)
+	admin := r.acct("admin")
+	if admin != nil {
+		if txM, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Mint", provider.Args{
+			"sft": c.sftAddr, "token_id": c.tokenID, "to": c.holder.Address, "amount": uint64(1),
+		}, admin); merr == nil {
+			x.pushTx(txM, "Mint(拆分前置)")
+		} else {
+			r.logf("    ⚠ 拆分前置 Mint 失败(容忍,源余额可能已 ≥2): %v", merr)
+		}
+	}
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Split", provider.Args{
 		"owner": c.holder.Address, "sft": c.sftAddr,
 		"from_token_id": c.tokenID, "to": spender.Address, "amount": uint64(1),
@@ -66,9 +79,10 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("split %s: %w", x.target, err)}
 	}
-	return x.ok(fmt.Sprintf("拆 1 份 token%d → %s", c.tokenID, spender.Name), map[string]any{
-		"holder": c.holder.Name, "to": spender.Name, "txHash": txHash,
-	})
+	x.pushTx(txHash, "Split")
+	return x.ok(fmt.Sprintf("拆 1 份 token%d → %s", c.tokenID, spender.Name), x.txData(map[string]any{
+		"holder": c.holder.Name, "to": spender.Name,
+	}))
 }
 
 // actSftApprove 份额授权实测:Approve(spender)→RevokeApproval。
@@ -122,9 +136,10 @@ func actSftAttributes(x *seedActCtx) seedStepOutcome {
 		args   provider.Args
 		label  string
 	}{
-		{"SetSlotAttribute", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID, "attribute": attr}, "Attribute"},
-		{"SetSlotCoverUrl", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID, "cover_url": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
-		{"SetSlotUri", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID, "uri": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
+		// author 是显式 Signer 参数(IDL 实参名,缺了编码层直接拒)
+		{"SetSlotAttribute", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "attribute": attr}, "Attribute"},
+		{"SetSlotCoverUrl", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "cover_url": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
+		{"SetSlotUri", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "uri": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
 	}
 	detail := []string{}
 	for _, s := range steps {
@@ -150,14 +165,14 @@ func actSftMeta(x *seedActCtx) seedStepOutcome {
 		return x.skip("SFT/admin 不在计划中")
 	}
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "SetCoverUrl", provider.Args{
-		"sft": tok.Address, "cover_url": "https://picsum.photos/seed/" + sftKey + "/128",
+		"owner": author.Address, "sft": tok.Address, "cover_url": "https://picsum.photos/seed/" + sftKey + "/128",
 	}, author)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("set_cover %s: %w", sftKey, err)}
 	}
 	x.pushTx(txHash, "SetCoverUrl")
 	txHash2, err := seedSendSingle(r.mc, sftFlowIdentityApp, "SetUri", provider.Args{
-		"sft": tok.Address, "uri": "https://meta.milon.dev/sft/" + sftKey + ".json",
+		"owner": author.Address, "sft": tok.Address, "uri": "https://meta.milon.dev/sft/" + sftKey + ".json",
 	}, author)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("set_uri %s: %w", sftKey, err)}
@@ -226,23 +241,9 @@ func actSftBackfill(x *seedActCtx) seedStepOutcome {
 	if tok == nil || admin == nil || holder == nil {
 		return x.skip("SFT/admin/持有人不在计划中")
 	}
-	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "BackfillTotalBalance", provider.Args{
-		"sft": tok.Address, "owner": holder.Address,
-	}, admin)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("backfill_balance %s: %w", sftKey, err)}
-	}
-	x.pushTx(txHash, "BackfillTotalBalance")
-	txHash2, err := seedSendSingle(r.mc, sftFlowIdentityApp, "BackfillTotalSupply", provider.Args{
-		"sft": tok.Address,
-	}, admin)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("backfill_supply %s: %w", sftKey, err)}
-	}
-	x.pushTx(txHash2, "BackfillTotalSupply")
-	return x.ok(fmt.Sprintf("%s 记账索引已回填(%s)", sftKey, holder.Name), x.txData(map[string]any{
-		"holder": holder.Name,
-	}))
+	// 批2 冒烟实证:两条 Backfill 指令「expected 0 authorizing accounts」——
+	// 不接受任何用户签名(链端迁移工具语义),普通交易不可达,登记 Blocker。
+	return x.skip(fmt.Sprintf("Blocker:%s 的 Backfill 指令拒绝用户签名(expected 0 authorizing accounts),等链端开放或治理通道", sftKey))
 }
 
 // actSftReadbackSlot 槽位维度 view 回读。

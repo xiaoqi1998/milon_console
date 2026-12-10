@@ -109,13 +109,17 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 	if tok == nil || admin == nil {
 		return x.skip("红包代币/admin 不在计划中")
 	}
+	// admin 通常不在 mint 矩阵里:先自备补铸(staking 同款),失败容忍(余额检查兜底)
+	if err := seedEnsureTokenBalance(r, victim, admin, 4000); err != nil {
+		r.logf("    ⚠ 红包资产自备失败(%s): %v", victim, err)
+	}
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
 		"token": tok.Address, "account": admin.Address})
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", victim, err)}
 	}
-	// 两个红包:可用额度的一半给均分,一半给拼手气(各扣 gas 底线)
-	total, _ := seedAdaptSoftAmount(2000, seedBatchUsableAfterGasFloor(have, 1)/2, 2)
+	// 两个红包:可用额度的一半给均分,一半给拼手气(代币动作不留 MIL floor)
+	total, _ := seedAdaptSoftAmount(2000, have/2, 2)
 	if total == 0 {
 		return seedStepOutcome{Err: fmt.Errorf("红包 %s: admin 余额付不起最小红包", victim), Class: seedErrDeferred}
 	}

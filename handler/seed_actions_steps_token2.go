@@ -59,7 +59,9 @@ func actTokApprove(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", x.target, err)}
 	}
-	amount, how := seedAdaptSoftAmount(want, seedBatchUsableAfterGasFloor(have, 1), 1)
+	// 代币动作不留 MIL gas 底线(gas 用 MIL 付,授权的标的币全额可用;
+	// 批2 冒烟实证:0dp 代币 2000 单位被 6002 的 floor 吃成 deferred)
+	amount, how := seedAdaptSoftAmount(want, have, 1)
 	if amount == 0 {
 		return seedStepOutcome{Err: fmt.Errorf("授权 %s: %s 余额付不起最小额度", x.target, owner.Name), Class: seedErrDeferred}
 	}
@@ -191,7 +193,7 @@ func actTokOwnerTransfer(x *seedActCtx) seedStepOutcome {
 	detail := []string{}
 	// Owner:Transfer→(接盘人签)Abandon
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "TransferOwner", provider.Args{
-		"token": tok.Address, "new_owner": newOwner.Address,
+		"token": tok.Address, "to": newOwner.Address,
 	}, owner)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("transfer_owner %s: %w", victimSym, err)}
