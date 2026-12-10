@@ -213,3 +213,26 @@ func TestK1_ActionScopedIdempotentPhrases(t *testing.T) {
 		t.Errorf("vc.issue 包装文案应兜底, got %v", got)
 	}
 }
+
+// TestK3_RequiredArtifactDeclarations 目录声明式自愈:5 个产物明确动作
+// 必须声明 RequiredArtifact,且判定只认声明(审查 K3)。
+func TestK3_RequiredArtifactDeclarations(t *testing.T) {
+	for aid, key := range map[string]string{
+		"tok.create": "address", "sft.create": "address", "acct.did": "alias",
+		"sft.slot": "slotId", "vc.issue": "count",
+	} {
+		spec := seedActionCatalogEntry(t, aid)
+		if spec.RequiredArtifact != key {
+			t.Errorf("%s RequiredArtifact=%q, want %q", aid, spec.RequiredArtifact, key)
+		}
+	}
+	// 未声明动作不判陈旧
+	if seedStaleIdempotentData(seedActionCatalogEntry(t, "tok.mint"), map[string]any{"status": "ok"}) {
+		t.Errorf("tok.mint 未声明,不应判陈旧")
+	}
+	// 带产物的正常键不陈旧
+	spec := seedActionCatalogEntry(t, "tok.create")
+	if seedStaleIdempotentData(spec, map[string]any{"status": "ok", "address": "0x1"}) {
+		t.Errorf("带 address 的正常键不应判陈旧")
+	}
+}

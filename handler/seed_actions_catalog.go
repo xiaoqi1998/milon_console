@@ -114,9 +114,19 @@ type SeedActionSpec struct {
 	// 它的语义是「补足缺口」,余额变了就该重算;落了键会被永久挡住,
 	// 缺口再也补不上(2026-12-08 实跑回归)。
 	SkipIdempotentKey bool `json:"skipIdempotentKey,omitempty"`
+	// RequiredArtifact 成功幂等键的必带产物键(审查 K3 声明式自愈):
+	// 分类器假跳过落的键只有 {"status":...} 没有产物,执行器判陈旧作废重做。
+	// 空串 = 未声明,不参与陈旧判定(保留硬编码两例的语义,全部迁到目录声明)。
+	RequiredArtifact string `json:"requiredArtifact,omitempty"`
 }
 
 func (a SeedActionSpec) desc(s string) SeedActionSpec { a.Desc = s; return a }
+
+// requires 声明成功幂等键的必带产物键(审查 K3)。
+func (a SeedActionSpec) requires(key string) SeedActionSpec {
+	a.RequiredArtifact = key
+	return a
+}
 func (a SeedActionSpec) perTarget() SeedActionSpec    { a.PerTarget = true; return a }
 func (a SeedActionSpec) assertion() SeedActionSpec    { a.Assertion = true; return a }
 func (a SeedActionSpec) critical() SeedActionSpec     { a.Critical = true; return a }
@@ -165,7 +175,7 @@ func seedActionCatalog() []SeedActionSpec {
 			pBool("aliasOptional", "别名被占则跳过", true).desc("别名是装饰性数据,占用不影响 DID 本体"),
 			pEnum("subjectType", "主体类型", "", "", "Personal", "Organization").
 				desc("留空 = 用计划里的角色推导值"),
-		).perTarget().tolerable(1059, 1064),
+		).perTarget().tolerable(1059, 1064).requires("alias"),
 
 		act(12, "acct.balance_tiers", "accounts", "余额档位补差", []string{"acct.faucet"},
 			[]string{seedTargetUsers},
@@ -210,7 +220,7 @@ func seedActionCatalog() []SeedActionSpec {
 		act(30, "tok.create", "tokens", "创建代币", []string{"acct.faucet"}, []string{seedTargetTokens},
 			pInt("count", "代币数", 3).plan().bounds(1, 20),
 			pIntList("decimals", "精度", 0, 6, 9).plan().desc("按序轮转;链端上限 9(519)"),
-		).perTarget().tolerable(516),
+		).perTarget().tolerable(516).requires("address"),
 
 		act(31, "tok.mint", "tokens", "铸造分发", []string{"tok.create"}, []string{seedTargetTokens},
 			pEnum("mode", "分配方式", "matrix", "matrix", "equal", "total").
@@ -230,7 +240,7 @@ func seedActionCatalog() []SeedActionSpec {
 		// ---------- sft ----------
 		act(40, "sft.create", "sft", "创建 SFT 集合", []string{"acct.faucet"}, []string{seedTargetSfts},
 			pInt("count", "集合数", 2).plan().bounds(0, 10),
-		).perTarget().tolerable(516),
+		).perTarget().tolerable(516).requires("address"),
 
 		act(41, "sft.slot", "sft", "建槽位并分发", []string{"sft.create"}, []string{seedTargetSfts},
 			pInt("slotsPerSft", "每集合槽位数", 2).plan().bounds(1, 20),
@@ -243,7 +253,7 @@ func seedActionCatalog() []SeedActionSpec {
 				desc("一槽的代币打包进尽量少的交易(每笔 ≤ maxPerTx 条指令);关掉回到逐笔"),
 			pInt("maxPerTx", "每笔指令上限", 60).bounds(1, 62).
 				desc("链端单笔最多 62 条指令"),
-		).perTarget(),
+		).perTarget().requires("slotId"),
 
 		act(42, "sft.post_burn", "sft", "后置:烧卡", []string{"sft.slot"}, []string{seedTargetSfts},
 			pInt("tokenIndex", "tokenId 下标", -1).desc("负数从尾数(-1 = 最后一个)"),
@@ -302,7 +312,7 @@ func seedActionCatalog() []SeedActionSpec {
 			pInt("schemaCount", "schema 数", 0).bounds(0, 1).desc("留空/0 = 用计划里的 schemaCount;恒 ≤1——链端 RegisterOrganization 不支持追加 schema(多 schema 曾致 88 条假幂等,2026-12-10 创世首轮)"),
 			pInt("leaveUncertified", "留作无证的用户数", 0).plan().bounds(0, 5).
 				desc("从签发名单末尾留出 N 个无证用户,供合规拦截实测"),
-		).perTarget(),
+		).perTarget().requires("count"),
 
 		act(61, "vc.freeze", "vc", "冻结凭证", []string{"vc.issue"}, []string{seedTargetCreds},
 			pStr("user", "被冻结人", "").desc("留空 = 用计划里 vcLifecycle 的配置"),

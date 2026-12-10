@@ -548,23 +548,16 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 }
 
 // seedStaleIdempotentData 幂等键的载荷是否「不像这个动作的完成产物」。
-// 目前只认 sft.slot:建槽成功必然带回 slotId。2026-12-08 full 实跑有 19 个槽位因分级
-// 误判(见 seedStepErrClass)落了只有 {"status":"skipped"} 的键,按原逻辑永远跳过;
-// 判为陈旧后由 execStep 作废重做,坏键在下次重跑时自愈。
+// 声明式(审查 K3):目录里 .requires(key) 声明的动作,完成产物必带该键;
+// 分类器假跳过落的键只有 {"status":...} 没有它——2026-12-08 full 实跑 19 个
+// 槽位、2026-12-10 创世首轮 88 条 vc.issue 假键都是这个形态。判为陈旧后由
+// execStep 作废重做,坏键在下次重跑时自愈。未声明的动作不参与判定。
 func seedStaleIdempotentData(spec SeedActionSpec, data map[string]any) bool {
-	switch spec.ID {
-	case "sft.slot":
-		// 建槽成功必然带回 slotId;只有 {"status":"skipped"} 的假键没有它。
-		_, ok := data["slotId"]
-		return !ok
-	case "vc.issue":
-		// 成功的 vc.issue 载荷必带 count(actVcIssue 的 ok Data);分类器假跳过的键
-		// Data 为 nil——创世首轮(2026-12-10)88 条「链端幂等命中」假键把整条合规线
-		// 拖崩,判陈旧让重跑自愈,不必人工 reset。
-		_, ok := data["count"]
-		return !ok
+	if spec.RequiredArtifact == "" {
+		return false
 	}
-	return false
+	_, ok := data[spec.RequiredArtifact]
+	return !ok
 }
 
 // seedShouldMarkIdempotent 是否该为该动作落幂等键。
