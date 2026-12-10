@@ -507,6 +507,51 @@ func seedActionCatalog() []SeedActionSpec {
 		act(157, "sft.readback_rest", "sft", "集合/总量维度视图回读", []string{"sft.create"}, []string{seedTargetSfts},
 		).perTarget(),
 
+		// ---------- social 补全(批2):全局实体(社区/源应用)自增 ID 用 view 空位探测 ----------
+		act(160, "soc.follow", "social", "关注取关实测", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("follower", "关注人", "").desc("留空 = 名单第一个用户(仅首个目标真正执行,其余路过)"),
+			pStr("target", "被关注人", "").desc("留空 = 名单第二个用户"),
+		).perTarget().tolerable(2601),
+
+		act(161, "soc.sponsor", "social", "关注赞助池实测", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("follower", "赞助关注人", "").desc("留空 = 名单第二个用户"),
+			pUint("amount", "注资", 100).unit("最小单位").desc("按 admin 余额自适应"),
+		).perTarget(),
+
+		act(162, "soc.profile", "social", "社交档案写入", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("user", "用户", "").desc("留空 = 名单第一个用户"),
+			pStr("uri", "档案 URI", "https://social.milon.dev/u/{name}.json"),
+		).perTarget(),
+
+		act(163, "soc.source_app", "social", "源应用全链实测", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("publisher", "发布者", "").desc("留空 = 名单第一个用户"),
+		).perTarget(),
+
+		act(164, "soc.community", "social", "社区创建加入实测", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("joiner", "加入人", "").desc("留空 = 名单第一个用户"),
+		).perTarget(),
+
+		act(165, "soc.community_admin", "social", "社区管理实测", []string{"soc.community"}, []string{seedTargetUsers},
+			pStr("adminUser", "候选管理员", "").desc("留空 = 名单第三个用户;Grant→Revoke"),
+			pUint("communityId", "社区 ID", 0).desc("0 = 自动取最新探测位前一个"),
+		).perTarget(),
+
+		act(166, "soc.hongbao", "social", "社区红包实测", []string{"soc.community"}, []string{seedTargetUsers},
+			pStr("claimant", "领取人", "").desc("留空 = 名单第一个用户"),
+			pStr("token", "红包代币", "").desc("留空 = 第一个普通代币"),
+			pUint("expiresInSec", "过期秒数", 60).bounds(1, 86400),
+			pUint("communityId", "社区 ID", 0).desc("0 = 自动取最新探测位前一个"),
+		).perTarget(),
+
+		act(167, "soc.request_join", "social", "审批制加入实测", []string{"soc.community"}, []string{seedTargetUsers},
+			pStr("applicant", "申请人", "").desc("留空 = 名单第三个用户"),
+			pUint("communityId", "社区 ID", 0).desc("0 = 自动取最新探测位前一个"),
+		).perTarget(),
+
+		act(168, "soc.readback", "social", "social 域视图回读", []string{"acct.did"}, []string{seedTargetUsers},
+			pUint("communityId", "社区 ID", 1).desc("回读用;0/1 = 取探测或首个"),
+		).perTarget(),
+
 	}
 }
 

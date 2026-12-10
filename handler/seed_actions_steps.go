@@ -84,6 +84,17 @@ var seedActionHandlers = map[string]seedActionFn{
 	"sft.backfill":         actSftBackfill,
 	"sft.readback_slot":    actSftReadbackSlot,
 	"sft.readback_rest":    actSftReadbackRest,
+
+	// 批2 social 补全
+	"soc.follow":          actSocFollow,
+	"soc.sponsor":         actSocSponsor,
+	"soc.profile":         actSocProfile,
+	"soc.source_app":      actSocSourceApp,
+	"soc.community":       actSocCommunity,
+	"soc.community_admin": actSocCommunityAdmin,
+	"soc.hongbao":         actSocHongbao,
+	"soc.request_join":    actSocRequestJoin,
+	"soc.readback":        actSocReadback,
 }
 
 // ---------- 计划查询辅助 ----------

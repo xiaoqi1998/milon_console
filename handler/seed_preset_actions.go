@@ -164,6 +164,16 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "sft.backfill", Enabled: true},
 		{ID: "sft.readback_slot", Enabled: true},
 		{ID: "sft.readback_rest", Enabled: true},
+		// social 补全(2026-12-10 批2)
+		{ID: "soc.follow", Enabled: true},
+		{ID: "soc.sponsor", Enabled: true},
+		{ID: "soc.profile", Enabled: true},
+		{ID: "soc.source_app", Enabled: true},
+		{ID: "soc.community", Enabled: true},
+		{ID: "soc.community_admin", Enabled: true},
+		{ID: "soc.hongbao", Enabled: true},
+		{ID: "soc.request_join", Enabled: true},
+		{ID: "soc.readback", Enabled: true},
 	}
 
 	return []SeedActionPreset{
