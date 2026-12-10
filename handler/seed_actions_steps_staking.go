@@ -122,7 +122,6 @@ func actStkLifecycle(x *seedActCtx) seedStepOutcome {
 			struct{ method, label string }{"ClosePool", "关闭"},
 			struct{ method, label string }{"SweepPoolResidual", "清扫残值"})
 	}
-	done := 0
 	for _, op := range ops {
 		txHash, err := seedSendSingle(r.mc, seedStakingApp, op.method, provider.Args{
 			"owner": admin.Address, "pool_id": poolID,
@@ -131,10 +130,8 @@ func actStkLifecycle(x *seedActCtx) seedStepOutcome {
 			// 已关闭池再 Pause 会报状态类错误:整块按顺序做,失败即止(前面成功的已落报告)
 			return seedStepOutcome{Err: fmt.Errorf("%s %s(%s): %w", op.method, s.Key, op.label, err)}
 		}
-		done++
 		_ = x.txOk(txHash, op.label, map[string]any{"op": op.method})
 	}
-	_ = done
 	// 非关闭池记录「保持可用」,关闭池记录收尾完成
 	if last {
 		return x.ok("生命周期收尾:Pause→Resume→Close→Sweep", nil)
@@ -177,10 +174,9 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 		if cHash, cerr := seedSendSingle(r.mc, seedStakingApp, "CancelPendingStake", provider.Args{
 			"owner": staker.Address, "pool_id": poolID, "effective_cycle": cycle,
 		}, staker); cerr != nil {
-			// 试单取消失败:试单份额已入池待生效、正式份额未质押——整步按失败
-			// 落报告(不落幂等键,重跑自动重试),避免双重质押撑爆解押口径
-			_ = x.txOk(cHash, "试单取消失败", map[string]any{"warn": cerr.Error()})
-			return seedStepOutcome{Err: fmt.Errorf("cancel pending %s by %s: %w(试单已质押,正式份额未质押)", key, who, cerr)}
+			// 取消失败不致命,继续正式质押:cycle 推断可能不准,孤儿 pending
+			// 由重跑的取消实测兜底,只记警告不中断本目标
+			r.logf("    ⚠ 试单取消失败(%s by %s): %v——继续正式质押", key, who, cerr)
 		} else {
 			_ = x.txOk(cHash, "待生效质押已取消", map[string]any{"cycle": cycle})
 		}

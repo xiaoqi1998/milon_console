@@ -392,12 +392,6 @@ func seedActionCatalog() []SeedActionSpec {
 			pUint("commissionBps", "池佣金", 500).plan().desc("万分比;佣金 recipient = admin"),
 		).perTarget().tolerable(1059, 1064),
 
-		act(91, "stk.lifecycle", "staking", "池生命周期演示", []string{"stk.create_pool"},
-			[]string{seedTargetStakings},
-			pBool("closeLast", "关闭最后一个池", true).
-				desc("true = 名单最后一个池 Pause→Resume→Close→Sweep;其余池只 Pause→Resume 保持可用"),
-		).perTarget(),
-
 		act(92, "stk.stake", "staking", "质押与撤单实测", []string{"stk.create_pool"},
 			[]string{seedTargetStakings},
 			pBool("cancelPending", "实测取消待生效质押", true).
@@ -423,6 +417,14 @@ func seedActionCatalog() []SeedActionSpec {
 
 		act(96, "stk.readback", "staking", "质押域全量回读", []string{"stk.create_pool"},
 			[]string{seedTargetStakings},
+		).perTarget(),
+
+		// 生命周期收尾放最后(order 97):closeLast 会把名单最后一个池 Close+Sweep,
+		// 排在 stake/unstake/rewards 之前会让它们对已关闭池操作必然链端报错。
+		act(97, "stk.lifecycle", "staking", "池生命周期演示", []string{"stk.create_pool"},
+			[]string{seedTargetStakings},
+			pBool("closeLast", "关闭最后一个池", true).
+				desc("true = 名单最后一个池 Pause→Resume→Close→Sweep;其余池只 Pause→Resume 保持可用"),
 		).perTarget(),
 	}
 }

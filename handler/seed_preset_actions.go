@@ -139,12 +139,13 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "stk.create_pool", Enabled: true, Params: map[string]any{
 			"pools": 1, "stakers": 2, "stakeAmount": 100, "rewardAmount": 1000,
 		}},
-		{ID: "stk.lifecycle", Enabled: true},
 		{ID: "stk.stake", Enabled: true},
 		{ID: "stk.unstake", Enabled: true},
 		{ID: "stk.rewards", Enabled: true},
 		{ID: "stk.commission", Enabled: true},
 		{ID: "stk.readback", Enabled: true},
+		// lifecycle 收尾放最后:closeLast 会 Close+Sweep 名单最后一个池,先关后质押必炸
+		{ID: "stk.lifecycle", Enabled: true},
 	}
 
 	return []SeedActionPreset{
