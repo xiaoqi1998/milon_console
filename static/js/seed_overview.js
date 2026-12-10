@@ -76,12 +76,19 @@ function seedPrivKey(phrase, role, name) {
 
 // ---------- 数据变换(纯函数,直测) ----------
 
-// 给端点行补私钥(行自带 role/name,自描述;返回副本不改入参)
+// 给端点行补私钥(行自带 role/name,自描述;返回副本不改入参)。
+// 2026-12-10:仅显式经典曲线允许前端派生(64hex=真实私钥);fndsa512 的 sha256
+// 产物是种子摘要而非签名私钥(2562hex),不可冒充私钥——真实私钥在账号快照里。
 function seedAttachKeys(accounts, phrase) {
   return (accounts || []).map(function (r) {
     var copy = {};
     for (var k in r) copy[k] = r[k];
-    copy.privateKey = seedPrivKey(phrase, r.role, r.name);
+    var cv = r.curve || r.keyType || '';
+    if (cv === 'secp256k1' || cv === 'ed25519' || cv === 'bls12381') {
+      copy.privateKey = seedPrivKey(phrase, r.role, r.name);
+    } else if (!copy.privateKey) {
+      copy.privateKey = '';
+    }
     return copy;
   });
 }

@@ -19,7 +19,8 @@ import (
 // 私钥是 seedPhrase 确定性派生的结果,写盘供控制台复制使用——
 // 账号本(data/custom_accounts.json)本就是密钥库,同一性质。
 
-const seedAccountBookDir = "data/account_book"
+// var 而非 const:测试要注入临时目录。
+var seedAccountBookDir = "data/account_book"
 
 func accountSnapshotPath(dir, datasetID string) string {
 	return filepath.Join(dir, datasetID+".json")
@@ -171,6 +172,9 @@ func (h *SeedJobHandler) seedSaveAccountSnapshotFor(plan SeedPlan, datasetID str
 // SeedAccountSnapshot GET /api/tool/seed/account-snapshot?datasetId=xxx
 // 返回该数据集的账号本快照(含私钥);不带 datasetId 时列出可用快照。
 func (h *SeedJobHandler) SeedAccountSnapshot(c *gin.Context) {
+	// 私钥类响应绝不许进 HTTP 缓存:浏览器缓存陈旧(空)响应会让前端落到
+	// 「sha256 种子摘要冒充私钥」的兜底,用户复制去钱包导入必然错位(2026-12-10 实锤)。
+	c.Header("Cache-Control", "no-store")
 	id := strings.TrimSpace(c.Query("datasetId"))
 	if id == "" {
 		c.PureJSON(200, types.SuccessResponse(gin.H{

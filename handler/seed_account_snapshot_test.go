@@ -1,9 +1,12 @@
 package handler
 
 import (
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/gin-gonic/gin"
 )
 
 // ==================== 账号本按数据集快照 ====================
@@ -92,3 +95,27 @@ func TestAccountSnapshot_FromPlanAccounts(t *testing.T) {
 
 var _ = os.Stat
 var _ = filepath.Join
+
+// TestAccountSnapshot_NoStoreHeader 快照接口必须带 Cache-Control: no-store——
+// 2026-12-10 实锤:浏览器缓存陈旧空响应后,前端拿 sha256 种子摘要冒充私钥展示,
+// 用户复制去钱包导入必然错位。私钥类响应绝不许进 HTTP 缓存。
+func TestAccountSnapshot_NoStoreHeader(t *testing.T) {
+	dir := t.TempDir()
+	old := seedAccountBookDir
+	seedAccountBookDir = dir
+	defer func() { seedAccountBookDir = old }()
+	if err := saveAccountSnapshot(dir, "dsx", []AccountBookEntry{{Name: "admin", PrivateKey: "k"}}); err != nil {
+		t.Fatal(err)
+	}
+	gin.SetMode(gin.TestMode)
+	w := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(w)
+	c.Request = httptest.NewRequest("GET", "/api/tool/seed/account-snapshot?datasetId=dsx", nil)
+	(&SeedJobHandler{}).SeedAccountSnapshot(c)
+	if w.Code != 200 {
+		t.Fatalf("code=%d", w.Code)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control=%q, want no-store", got)
+	}
+}

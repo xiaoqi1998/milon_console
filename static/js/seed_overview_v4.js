@@ -116,12 +116,20 @@ function seedOverviewModel(ds, snapshotRows, derived, plan) {
     a = a || {};
     var s = snap[a.name] || {}, d = deriv[a.name] || {};
     var role = d.role || seedRoleOf(a.name);
+    var curve = s.keyType || d.curve || '';
     var key = s.privateKey || d.privateKey || '';
-    // 快照与派生表都没有私钥时,按 seed 短语在前端派生(与 Go SeedDeriveKey 逐字节一致)
-    if (!key && role && phrase && typeof seedPrivKey === 'function') key = seedPrivKey(phrase, role, a.name);
+    // 快照与派生表都没有私钥时:仅 legacy 数据集(经典曲线纪元,sha256 产物=真实私钥)
+    // 允许前端派生;2026-11-24 起全角色 fndsa512,sha256 产物是「种子摘要」而非签名
+    // 私钥(2562hex),展示出来会让用户复制去钱包导入必然错位(2026-12-10 实锤)——
+    // 非 legacy 一律不派生,缺快照就标 keyMissing 显示「快照缺失」。
+    if (!key && phrase && ds && ds.legacy && curve !== 'fndsa512' &&
+        role && typeof seedPrivKey === 'function') {
+      key = seedPrivKey(phrase, role, a.name);
+    }
     return {
       name: a.name || '', role: role, roleLabel: labels[role] || role || '—',
-      address: s.address || d.address || '', privateKey: key, curve: s.keyType || d.curve || '',
+      address: s.address || d.address || '', privateKey: key, curve: curve,
+      keyMissing: !key,
       alias: d.alias || '', subjectType: d.subjectType || '', did: a.did || '', certs: certs[a.name] || 0,
     };
   });
@@ -259,7 +267,9 @@ function seedAcctRowHtml(a, i) {
       ? '<span class="mono seed-key">' + seedEsc(show ? a.privateKey : masked) + '</span>' +
         '<button class="seed-mini" type="button" data-act="key" data-name="' + seedEsc(a.name) + '">' + (show ? '隐藏' : '显示') + '</button>' +
         '<button class="seed-mini" type="button" data-act="copy" data-kind="key" data-name="' + seedEsc(a.name) + '">复制</button>'
-      : '<span class="muted">—</span>') +
+      : (a.keyMissing
+        ? '<span class="muted" title="该数据集的账号快照缺失:重跑一轮播种(任意成功轮)自动补齐真实私钥;sha256 摘要不是私钥,不可导入钱包">快照缺失</span>'
+        : '<span class="muted">—</span>')) +
     '</td>' +
     '<td class="num seed-bal" data-addr="' + seedEsc(a.address) + '">' + balText + '</td>' +
     '<td>' + seedDidLabel(a.did) + '</td>' +
