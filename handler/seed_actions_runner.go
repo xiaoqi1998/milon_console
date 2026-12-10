@@ -136,7 +136,7 @@ func (r *seedRunner) runActions(ap seedActionPlan) error {
 				r.progress(r.progDone, r.progTotal, r.progAction, r.progLabel)
 			}
 		}
-		r.state.Save()
+		r.state.SaveMerged() // 合并式保存:尊重其他写者的删除与新增(审查 D-02)
 		if r.checkpoint != nil {
 			r.checkpoint()
 		}
@@ -428,7 +428,7 @@ func (r *seedRunner) execStep(ra seedResolvedAction, target string) {
 		if seedStaleIdempotentData(spec, data) {
 			// 坏键作废重做:不删的话那一步永远被「幂等命中」挡住
 			r.state.DeleteStage(seedActionsModule, stageKey)
-			r.state.Save()
+			r.state.SaveMerged() // 合并式保存:尊重其他写者的删除与新增(审查 D-02)
 			r.logf("  ↻ %s 幂等键里没有完成产物,作废重做", seedStepLabel(spec, target))
 		} else {
 			r.rep.add(SeedStepResult{
@@ -573,7 +573,7 @@ func (r *seedRunner) recordSuccess(ra seedResolvedAction, target, status, txHash
 	if spec.ID == "sft.slot" && target != "" {
 		r.state.DeleteStage(seedActionsModule, seedSlotProgressKey(target))
 	}
-	r.state.Save()
+	r.state.SaveMerged() // 合并式保存:尊重其他写者的删除与新增(审查 D-02)
 	r.rep.add(SeedStepResult{
 		Action: spec.ID, Label: spec.Label, Module: spec.Module, Target: target,
 		Status: status, TxHash: txHash, Detail: detail, Data: data,

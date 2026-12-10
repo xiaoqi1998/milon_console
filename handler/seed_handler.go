@@ -680,11 +680,11 @@ func (h *SeedJobHandler) launchJob(mc *milon.Client, ap seedActionPlan, plan See
 			plan:  plan,
 			jobID: jobID,
 			state: func() *SeedState {
-				st := LoadSeedState(statePath)
 				if ap.RunOpts.Reset {
-					st.Reset()
-					_ = st.Save()
+					// 全清重跑:锁内清盘(审查 D-02),再 Load 与磁盘一致的实例
+					_ = mutateSeedStateFile(statePath, func(disk *SeedState) { disk.Reset() })
 				}
+				st := LoadSeedState(statePath)
 				st.UsePrefix(ap.DatasetID)
 				return st
 			}(),

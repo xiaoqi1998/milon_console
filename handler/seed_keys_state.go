@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
+	"sync"
 
 	"milon-api-server/types"
 
@@ -287,6 +289,45 @@ func (s *SeedState) DeleteStage(module, stage string) {
 	if m := s.data[s.key(module)]; m != nil {
 		delete(m, stage)
 	}
+}
+
+// seedStateMu 全局状态文件互斥:seed_state.json 曾是无锁 load-modify-save
+// 多写者模型(runner 每步全量 Save,删除端点/链观测各自 Load→改→全量覆盖),
+// 跑 A 数据集时删 B 会被 runner 下一次覆盖回滚,runner 新写的键也会被删除
+// 端点丢掉(审查缺陷 D-02)。所有「Load→改→Save」序列必须经 seedStateMu
+// 序列化;runner 的长命实例改走 SaveMerged(合并式保存)。
+var seedStateMu sync.Mutex
+
+// mutateSeedStateFile 在全局锁内执行 load→mutate→save。HTTP 端点与轮询器
+// 的状态改动一律走这里,不再裸 LoadSeedState+Save。
+func mutateSeedStateFile(path string, fn func(st *SeedState)) error {
+	seedStateMu.Lock()
+	defer seedStateMu.Unlock()
+	st := LoadSeedState(path)
+	fn(st)
+	return st.Save()
+}
+
+// SaveMerged 合并式保存(长命实例专用):在全局锁内重新读盘,以磁盘为底,
+// 只覆盖「磁盘上仍在的键」与「本实例自己命名空间的键」;磁盘上已消失且非
+// 自己命名空间的键视为被其他写者删除,从内存一并丢弃——删除数据集不再被
+// 回滚,其他写者(链观测等)的新键也不再被覆盖。单次调用成本是多一次全量
+// 解析,换的是与删除端点/轮询器的并发正确性。
+func (s *SeedState) SaveMerged() error {
+	seedStateMu.Lock()
+	defer seedStateMu.Unlock()
+	disk := LoadSeedState(s.path)
+	own := s.prefix // 自己命名空间的键前缀;空 prefix 实例(工具场景)保持全量覆盖语义
+	if own != "" {
+		own += ":"
+	}
+	for k, v := range s.data {
+		if _, onDisk := disk.data[k]; onDisk || own == "" || strings.HasPrefix(k, own) {
+			disk.data[k] = v
+		}
+	}
+	s.data = disk.data
+	return s.Save()
 }
 
 // Save 原子落盘(tmp + rename),不留半截文件。

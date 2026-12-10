@@ -25,22 +25,24 @@ func (h *SeedJobHandler) SeedDeleteDataset(c *gin.Context) {
 			"该数据集有任务正在运行,请等待结束后再删除", nil))
 		return
 	}
-	st := LoadSeedState(h.statePath)
 	prefix := id + ":"
 	removed := 0
-	for key := range st.Data() {
-		if strings.HasPrefix(key, prefix) {
-			removed += len(st.Data()[key])
-			st.DeleteKey(key)
+	// 全局锁内 load→delete→save:正在跑的任务用合并式保存,不会再把这次
+	// 删除回滚(审查 D-02)
+	if err := mutateSeedStateFile(h.statePath, func(st *SeedState) {
+		for key := range st.Data() {
+			if strings.HasPrefix(key, prefix) {
+				removed += len(st.Data()[key])
+				st.DeleteKey(key)
+			}
 		}
+	}); err != nil {
+		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		return
 	}
 	if removed == 0 {
 		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 			"数据集不存在或没有本地记录: "+id, nil))
-		return
-	}
-	if err := st.Save(); err != nil {
-		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
 	}
 	// 同步删登记项与账号本快照
@@ -60,20 +62,26 @@ func (h *SeedJobHandler) SeedResetStage(c *gin.Context) {
 		c.PureJSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "datasetId/stage 不能为空", nil))
 		return
 	}
-	st := LoadSeedState(h.statePath)
 	key := id + ":" + seedActionsModule
-	stages, ok := st.Data()[key]
-	if !ok {
-		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "数据集不存在: "+id, nil))
-		return
-	}
-	if _, ok := stages[stage]; !ok {
-		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "阶段不存在: "+stage, nil))
-		return
-	}
-	st.DeleteStageIn(key, stage)
-	if err := st.Save(); err != nil {
+	notFound := ""
+	// 全局锁内 load→delete→save(审查 D-02)
+	if err := mutateSeedStateFile(h.statePath, func(st *SeedState) {
+		stages, ok := st.Data()[key]
+		if !ok {
+			notFound = "数据集不存在: " + id
+			return
+		}
+		if _, ok := stages[stage]; !ok {
+			notFound = "阶段不存在: " + stage
+			return
+		}
+		st.DeleteStageIn(key, stage)
+	}); err != nil {
 		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
+		return
+	}
+	if notFound != "" {
+		c.PureJSON(http.StatusNotFound, types.ErrorResponse(types.ERR_INVALID_PARAMETER, notFound, nil))
 		return
 	}
 	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{

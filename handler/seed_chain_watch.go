@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -62,10 +63,16 @@ func loadChainSeen(path string, chainID uint64) (chainSeenRecord, bool) {
 	return rec, ok
 }
 
+// seedChainSeenMu 观测文件互斥:SeedChainStatus(HTTP) 与 checkOnce(轮询器)
+// 并发观测时,裸 load→改→save 会互相覆盖丢失对方的记录(审查 D-02)。
+var seedChainSeenMu sync.Mutex
+
 // recordChainSeen 记录一次观测。
 //   - 已存在且哈希相同:保留 FirstSeenAt 与 GenesisTimeMs,只更新 LastSeenAt
 //   - 哈希变化(链重置):FirstSeenAt 重置为 now,GenesisTimeMs 用新链的创世时间
 func recordChainSeen(path string, chainID uint64, genesisHash string, genesisTimeMs, nowMs int64) error {
+	seedChainSeenMu.Lock()
+	defer seedChainSeenMu.Unlock()
 	all := loadChainSeenAll(path)
 	key := chainIDKey(chainID)
 	rec, existed := all[key]
@@ -88,13 +95,13 @@ func recordChainSeen(path string, chainID uint64, genesisHash string, genesisTim
 // 返回清理的条目数(状态阶段数 + 登记项数 + job 文件数)。
 func clearStaleSeedData(statePath, registryPath, jobsDir string) (int, error) {
 	n := 0
-	// 1) 断点状态
-	st := LoadSeedState(statePath)
-	for key, stages := range st.Data() {
-		n += len(stages)
-		st.DeleteKey(key)
-	}
-	if err := st.Save(); err != nil {
+	// 1) 断点状态(全局锁内改,与 runner/删除端点互斥——审查 D-02)
+	if err := mutateSeedStateFile(statePath, func(st *SeedState) {
+		for key, stages := range st.Data() {
+			n += len(stages)
+			st.DeleteKey(key)
+		}
+	}); err != nil {
 		return n, err
 	}
 	// 2) 数据集登记表
@@ -194,21 +201,22 @@ var seedNowMs = func() int64 { return time.Now().UnixMilli() }
 // pruneSeedNamespaces 清掉不在 keep 集合里的命名空间(链重置后旧链残留)。
 // 返回清理的模块键数。keep 为空 = 全清。
 func pruneSeedNamespaces(statePath string, keep map[string]bool) (int, error) {
-	st := LoadSeedState(statePath)
 	n := 0
-	for key := range st.Data() {
-		ns := key
-		if i := strings.Index(key, ":"); i >= 0 {
-			ns = key[:i]
+	err := mutateSeedStateFile(statePath, func(st *SeedState) { // 全局锁内改(审查 D-02)
+		for key := range st.Data() {
+			ns := key
+			if i := strings.Index(key, ":"); i >= 0 {
+				ns = key[:i]
+			}
+			if keep[ns] {
+				continue
+			}
+			st.DeleteKey(key)
+			n++
 		}
-		if keep[ns] {
-			continue
-		}
-		st.DeleteKey(key)
-		n++
-	}
+	})
 	if n == 0 {
 		return 0, nil
 	}
-	return n, st.Save()
+	return n, err
 }
