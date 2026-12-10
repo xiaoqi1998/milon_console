@@ -462,6 +462,22 @@ func seedActionCatalog() []SeedActionSpec {
 			pBool("abandon", "实测永久放弃", true).desc("移交后 AbandonOwner/AbandonFreezer(不可逆,该代币管理权作废)"),
 		).perTarget(),
 
+		act(144, "tok.compliance_admin", "tokens", "合规配置管理实测", []string{"cmp.add_requirement"}, []string{seedTargetCompliance},
+			pStr("victim", "牺牲合规代币", "SCUSD2").desc("RemoveRequirement→Clear 不可自动复原,只对牺牲代币执行;Disclose 需发行方签名材料,缺失容忍跳过"),
+		).perTarget(),
+
+		act(145, "tok.hongbao_create", "tokens", "红包创建实测", []string{"tok.mint"}, []string{seedTargetTokens},
+			pStr("token", "红包代币", "").desc("留空 = 第一个普通代币;其余代币路过 skip"),
+			pUint("expiresInSec", "过期秒数", 2).bounds(1, 3600).desc("给 hongbao_life 的 claim→过期→清算链路留时间"),
+		).perTarget(),
+
+		act(146, "tok.hongbao_life", "tokens", "红包领取清算实测", []string{"tok.hongbao_create"}, []string{seedTargetUsers},
+			pStr("claimant", "领取人", "").desc("留空 = 名单第一个用户"),
+		).perTarget(),
+
+		act(147, "tok.readback_rest", "tokens", "token 域剩余视图回读", []string{"tok.create"}, []string{seedTargetTokens},
+		).perTarget(),
+
 	}
 }
 

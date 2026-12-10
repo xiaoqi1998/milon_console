@@ -128,6 +128,11 @@ var seedParamConsumers = map[string]string{
 	"tok.owner_transfer.victim":     "run:actTokOwnerTransfer",
 	"tok.owner_transfer.newOwner":   "run:actTokOwnerTransfer",
 	"tok.owner_transfer.abandon":    "run:actTokOwnerTransfer",
+
+	"tok.compliance_admin.victim":   "run:actTokComplianceAdmin",
+	"tok.hongbao_create.token":      "run:actTokHongbaoCreate",
+	"tok.hongbao_create.expiresInSec": "run:actTokHongbaoCreate",
+	"tok.hongbao_life.claimant":     "run:actTokHongbaoLife",
 	"stk.create_pool.stakeToken":      "plan:spec.Staking.StakeSymbol",
 	"stk.create_pool.rewardToken":     "plan:spec.Staking.RewardSymbol",
 	"stk.create_pool.stakers":         "plan:spec.Staking.Stakers",

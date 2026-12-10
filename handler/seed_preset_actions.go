@@ -151,6 +151,10 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "tok.burn", Enabled: true},
 		{ID: "tok.metadata", Enabled: true},
 		{ID: "tok.owner_transfer", Enabled: true},
+		{ID: "tok.compliance_admin", Enabled: true},
+		{ID: "tok.hongbao_create", Enabled: true},
+		{ID: "tok.hongbao_life", Enabled: true},
+		{ID: "tok.readback_rest", Enabled: true},
 	}
 
 	return []SeedActionPreset{

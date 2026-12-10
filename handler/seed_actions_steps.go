@@ -66,10 +66,14 @@ var seedActionHandlers = map[string]seedActionFn{
 	"stk.readback":            actStkReadback,
 
 	// 批2 token 补全
-	"tok.approve":        actTokApprove,
-	"tok.burn":           actTokBurn,
-	"tok.metadata":       actTokMetadata,
-	"tok.owner_transfer": actTokOwnerTransfer,
+	"tok.approve":         actTokApprove,
+	"tok.burn":            actTokBurn,
+	"tok.metadata":        actTokMetadata,
+	"tok.owner_transfer":  actTokOwnerTransfer,
+	"tok.compliance_admin": actTokComplianceAdmin,
+	"tok.hongbao_create":  actTokHongbaoCreate,
+	"tok.hongbao_life":    actTokHongbaoLife,
+	"tok.readback_rest":   actTokReadbackRest,
 }
 
 // ---------- 计划查询辅助 ----------
