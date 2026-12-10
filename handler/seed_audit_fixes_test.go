@@ -104,3 +104,31 @@ func TestSeedLatestReadsUnderLock(t *testing.T) {
 		t.Fatalf("status=%s", status)
 	}
 }
+
+// ---------- C5/D2/D3:staking 中间交易哈希带回报告 ----------
+
+// TestSeedActCtxPushTx 中间 txOk 曾被 _ = 丢弃,报告/幂等键无任何 txHash;
+// pushTx+txData 保证动作内多笔交易全部可反查。
+func TestSeedActCtxPushTx(t *testing.T) {
+	x := &seedActCtx{}
+	x.pushTx("h1", "Pause")
+	x.pushTx("h2", "Resume")
+	x.pushTx("", "空哈希忽略")
+	data := x.txData(map[string]any{"k": "v"})
+	hashes, _ := data["txHashes"].([]map[string]any)
+	if len(hashes) != 2 || hashes[0]["txHash"] != "h1" || hashes[1]["op"] != "Resume" {
+		t.Fatalf("txHashes=%v", hashes)
+	}
+	if data["txHash"] != "h2" {
+		t.Fatalf("顶层 txHash 应取最后一笔, got %v", data["txHash"])
+	}
+	if data["k"] != "v" {
+		t.Fatalf("extra 应保留: %v", data)
+	}
+	// 无中间交易时 Data 即 extra(不塞空数组)
+	x2 := &seedActCtx{}
+	d2 := x2.txData(nil)
+	if len(d2) != 0 {
+		t.Fatalf("无交易应返回空/原 extra: %v", d2)
+	}
+}

@@ -38,6 +38,8 @@ type seedActCtx struct {
 	params seedParams
 	target string // 当前目标名(账户名/代币符号/SFT key/vesting key/tx 描述);非 perTarget 动作为空
 	acct   *SeedPlanAccount
+
+	txs []map[string]any // 本动作内已发生的交易明细(每步新建 ctx,无需清理)
 }
 
 type seedActionFn func(x *seedActCtx) seedStepOutcome
@@ -47,6 +49,30 @@ func (x *seedActCtx) ok(detail string, data map[string]any) seedStepOutcome {
 }
 func (x *seedActCtx) txOk(txHash, detail string, data map[string]any) seedStepOutcome {
 	return seedStepOutcome{Status: seedStepOK, TxHash: txHash, Detail: detail, Data: data}
+}
+
+// pushTx 记录动作内一笔中间交易的哈希(审查 C5/D2/D3:staking 系动作曾把
+// 中间 txOk 的返回值整块丢弃,报告/幂等键里无任何 txHash,重跑命中后无法
+// 反查 gas)。收尾用 x.txData() 带回。
+func (x *seedActCtx) pushTx(txHash, op string) {
+	if txHash == "" {
+		return
+	}
+	x.txs = append(x.txs, map[string]any{"op": op, "txHash": txHash})
+}
+
+// txData 把收集到的交易明细并入 Data:txHashes 全列表 + 顶层 txHash 取
+// 最后一笔(兼容既有读取方与 seedStaleIdempotentData 的必带字段判据)。
+func (x *seedActCtx) txData(extra map[string]any) map[string]any {
+	out := extra
+	if out == nil {
+		out = map[string]any{}
+	}
+	if len(x.txs) > 0 {
+		out["txHashes"] = append([]map[string]any(nil), x.txs...)
+		out["txHash"] = x.txs[len(x.txs)-1]["txHash"]
+	}
+	return out
 }
 func (x *seedActCtx) skip(reason string) seedStepOutcome {
 	return seedStepOutcome{Status: seedStepSkipped, Detail: reason}

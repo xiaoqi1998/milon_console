@@ -130,13 +130,13 @@ func actStkLifecycle(x *seedActCtx) seedStepOutcome {
 			// 已关闭池再 Pause 会报状态类错误:整块按顺序做,失败即止(前面成功的已落报告)
 			return seedStepOutcome{Err: fmt.Errorf("%s %s(%s): %w", op.method, s.Key, op.label, err)}
 		}
-		_ = x.txOk(txHash, op.label, map[string]any{"op": op.method})
+		x.pushTx(txHash, op.label) // 中间哈希带回报告(审查 C5/D2)
 	}
 	// 非关闭池记录「保持可用」,关闭池记录收尾完成
 	if last {
-		return x.ok("生命周期收尾:Pause→Resume→Close→Sweep", nil)
+		return x.ok("生命周期收尾:Pause→Resume→Close→Sweep", x.txData(nil))
 	}
-	return x.ok("生命周期演示:Pause→Resume(池保持可用)", nil)
+	return x.ok("生命周期演示:Pause→Resume(池保持可用)", x.txData(nil))
 }
 
 // actStkStake 目标 "<poolKey>|<stakerName>":先质押一笔即取消(覆盖
@@ -178,7 +178,7 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 			// 由重跑的取消实测兜底,只记警告不中断本目标
 			r.logf("    ⚠ 试单取消失败(%s by %s): %v——继续正式质押", key, who, cerr)
 		} else {
-			_ = x.txOk(cHash, "待生效质押已取消", map[string]any{"cycle": cycle})
+			x.pushTx(cHash, "待生效质押已取消") // 中间哈希带回报告(审查 C5/D3)
 		}
 	}
 	txHash, err := seedSendSingle(r.mc, seedStakingApp, "StakeIntoPool", provider.Args{
@@ -187,8 +187,9 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("stake %s by %s: %w", key, who, err)}
 	}
-	return x.txOk(txHash, fmt.Sprintf("质押 %d(最小单位)", s.StakeAmount),
-		map[string]any{"key": key, "staker": who, "amount": s.StakeAmount, "createdAt": seedNowMillis()})
+	x.pushTx(txHash, "正式质押")
+	return x.ok(fmt.Sprintf("质押 %d(最小单位)", s.StakeAmount), x.txData(map[string]any{
+		"key": key, "staker": who, "amount": s.StakeAmount, "createdAt": seedNowMillis()}))
 }
 
 // actStkUnstake 目标 "<poolKey>|<stakerName>":RequestUnstake →(可选)CancelUnstake→
@@ -282,7 +283,7 @@ func actStkRewards(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("accrue %s: %w", s.Key, err)}
 	}
-	_ = x.txOk(txHash, fmt.Sprintf("注资 %d", s.RewardAmount), map[string]any{"amount": s.RewardAmount})
+	x.pushTx(txHash, fmt.Sprintf("注资 %d", s.RewardAmount))
 	// 每个 staker 领一次奖励
 	for _, who := range s.Stakers {
 		staker := r.acct(who)
@@ -298,7 +299,7 @@ func actStkRewards(x *seedActCtx) seedStepOutcome {
 			}
 			return seedStepOutcome{Err: fmt.Errorf("claim rewards %s by %s: %w", s.Key, who, cerr)}
 		}
-		_ = x.txOk(cHash, fmt.Sprintf("%s 领奖", who), map[string]any{"staker": who})
+		x.pushTx(cHash, who+" 领奖")
 	}
 	if x.params.Bool("claimAsset", true) && len(s.Stakers) > 0 {
 		staker := r.acct(s.Stakers[0])
@@ -311,11 +312,11 @@ func actStkRewards(x *seedActCtx) seedStepOutcome {
 				return seedStepOutcome{Err: fmt.Errorf("claim asset rewards %s: %w", s.Key, aErr)}
 			}
 			if aErr == nil {
-				_ = x.txOk(aHash, "按资产领奖", map[string]any{"asset": s.RewardSymbol})
+				x.pushTx(aHash, "按资产领奖")
 			}
 		}
 	}
-	return x.ok("注资+领奖完成", nil)
+	return x.ok("注资+领奖完成", x.txData(nil))
 }
 
 func actStkCommission(x *seedActCtx) seedStepOutcome {
@@ -338,7 +339,7 @@ func actStkCommission(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("claim pool commission %s: %w", s.Key, err)}
 	}
 	if err == nil {
-		_ = x.txOk(txHash, "池佣金已认领", nil)
+		x.pushTx(txHash, "池佣金已认领")
 	}
 	newBps := x.params.Uint("newCommissionBps", 400)
 	rHash, rErr := seedSendSingle(r.mc, seedStakingApp, "RequestPoolRewardConfig", provider.Args{
@@ -351,7 +352,7 @@ func actStkCommission(x *seedActCtx) seedStepOutcome {
 	if rErr != nil {
 		return seedStepOutcome{Err: fmt.Errorf("request pool reward config %s: %w", s.Key, rErr)}
 	}
-	_ = x.txOk(rHash, fmt.Sprintf("佣金率→%d(延迟生效)", newBps), map[string]any{"newBps": newBps})
+	x.pushTx(rHash, fmt.Sprintf("佣金率→%d(延迟生效)", newBps))
 	// recipient 级认领(ClaimCommission)
 	if reward != nil {
 		cHash, cErr := seedSendSingle(r.mc, seedStakingApp, "ClaimCommission", provider.Args{
@@ -361,10 +362,10 @@ func actStkCommission(x *seedActCtx) seedStepOutcome {
 			return seedStepOutcome{Err: fmt.Errorf("claim commission %s: %w", s.Key, cErr)}
 		}
 		if cErr == nil {
-			_ = x.txOk(cHash, "recipient 佣金已认领", nil)
+			x.pushTx(cHash, "recipient 佣金已认领")
 		}
 	}
-	return x.ok("佣金实测完成", nil)
+	return x.ok("佣金实测完成", x.txData(nil))
 }
 
 func actStkReadback(x *seedActCtx) seedStepOutcome {
