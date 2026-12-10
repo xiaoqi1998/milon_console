@@ -2,6 +2,7 @@ package handler
 
 import (
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 )
@@ -173,5 +174,42 @@ func TestTolerableWiredIntoRuntime(t *testing.T) {
 	out513 := seedStepOutcome{Err: errors.New("chain error: 513 insufficient balance")}
 	if got, _ := seedStepErrClassTolerant(bspec, out513); got != seedErrDeferred {
 		t.Fatalf("513 应保持全局 deferred, got %v", got)
+	}
+}
+
+// ---------- K1:幂等宽词收进「动作×文案」二维表 ----------
+
+// TestK1_ActionScopedIdempotentPhrases 全局宽词("frozen"/"already exists" 等)
+// 曾把目标名、包装文案误判成幂等命中并落键(2026-12-08 full 19 个冻结槽位、
+// 2026-12-10 创世首轮 88 人假跳过)。宽词只归所列动作认领,其余动作只认码。
+func TestK1_ActionScopedIdempotentPhrases(t *testing.T) {
+	cases := []struct {
+		actionID, msg string
+		want          seedErrClass
+	}{
+		// 宽词只在白名单动作内生效
+		{"acct.did", "chain error: alias occupied by someone", seedErrIdempotent},
+		{"acct.did", "did already exists: 22KH...", seedErrIdempotent},
+		{"tok.create", "seed error: token already exists (token: 0x1)", seedErrIdempotent},
+		{"vc.issue", "Organization already registered: SeedKyc2", seedErrIdempotent},
+		{"ms.create", "multisig already exists", seedErrIdempotent},
+		// 同样的宽词换了动作不认(12-08 事故:场景 key "frozen" 被全局宽词吃掉)
+		{"tok.mint", "burn slot for scene frozen failed: 513", seedErrDeferred},
+		{"tok.create", "alias occupied somewhere", seedErrBusiness},
+		{"sft.split", "already registered somewhere", seedErrBusiness},
+		{"tok.mint", "duplicate entry", seedErrBusiness},
+		// 结构化判定器(域专属文案+码)保持全局
+		{"tok.mint", "chain error: 516", seedErrIdempotent},
+		{"ms.create", "chain error: 285", seedErrIdempotent},
+	}
+	for _, tc := range cases {
+		if got := seedClassifyErrForAction(tc.actionID, tc.msg); got != tc.want {
+			t.Errorf("ForAction(%q, %q)=%v, want %v", tc.actionID, tc.msg, got, tc.want)
+		}
+	}
+	// 包装复核也走动作级:vc.issue 的包装错误,原始错误命中白名单
+	wrapped := fmt.Errorf("vc SeedKyc2→u01: %w", errors.New("Organization already registered"))
+	if got := seedClassifyErrForAction("vc.issue", wrapped.Error()); got != seedErrIdempotent {
+		t.Errorf("vc.issue 包装文案应兜底, got %v", got)
 	}
 }

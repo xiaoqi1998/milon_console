@@ -29,6 +29,7 @@ const simErr = "submit_tx returned error status 6: {Message:simulate tx error: "
 func TestSeedStepErrClass_WrappedContextNotChainSemantic(t *testing.T) {
 	cases := []struct {
 		name     string
+		spec     SeedActionSpec
 		err      error
 		want     seedErrClass
 		wantCode int
@@ -61,8 +62,9 @@ func TestSeedStepErrClass_WrappedContextNotChainSemantic(t *testing.T) {
 			want: seedErrBusiness,
 		},
 		{
-			// 对照:链端自己说的才算
+			// 对照:链端自己说的才算(sft.slot 动作白名单认 "already frozen")
 			name: "链端真幂等(文案)",
+			spec: SeedActionSpec{ID: "sft.slot"},
 			err:  fmt.Errorf("slot %s: %w", "set02|frozen", errors.New(simErr+"token already frozen}")),
 			want: seedErrIdempotent,
 		},
@@ -83,8 +85,9 @@ func TestSeedStepErrClass_WrappedContextNotChainSemantic(t *testing.T) {
 			want: seedErrDeferred,
 		},
 		{
-			// 未包装的链端原始错误:没有内层可复核,沿用整条判定
+			// 未包装的链端原始错误:没有内层可复核,沿用整条判定(acct.did 白名单)
 			name: "未包装的链端幂等保持原判",
+			spec: SeedActionSpec{ID: "acct.did"},
 			err:  errors.New("DID name alias occupied by another subject"),
 			want: seedErrIdempotent,
 		},
@@ -101,7 +104,7 @@ func TestSeedStepErrClass_WrappedContextNotChainSemantic(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		class, codeSrc := seedStepErrClass(seedStepOutcome{Err: c.err})
+		class, codeSrc := seedStepErrClassForAction(c.spec, seedStepOutcome{Err: c.err})
 		if class != c.want {
 			t.Errorf("%s: 分级 = %q, 期望 %q", c.name, class, c.want)
 		}
@@ -118,12 +121,12 @@ func TestSeedStepErrClass_ExplicitClassWins(t *testing.T) {
 	if got.Class != seedErrBusiness {
 		t.Fatalf("failf 须声明 business, got %q", got.Class)
 	}
-	if class, _ := seedStepErrClass(got); class != seedErrBusiness {
+	if class, _ := seedStepErrClassForAction(SeedActionSpec{}, got); class != seedErrBusiness {
 		t.Fatalf("业务断言被判成 %q(目标名里的 frozen 命中幂等关键词)", class)
 	}
 	// 显式分级优先于文案:即使文案看着像链端幂等
 	forced := seedStepOutcome{Err: errors.New(simErr + "token already frozen}"), Class: seedErrBusiness}
-	if class, _ := seedStepErrClass(forced); class != seedErrBusiness {
+	if class, _ := seedStepErrClassForAction(SeedActionSpec{}, forced); class != seedErrBusiness {
 		t.Fatalf("显式 Class 应优先, got %q", class)
 	}
 }

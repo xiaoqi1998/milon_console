@@ -101,15 +101,44 @@ var seedDeferredNeedles = []string{
 // 1282/1283 SFT token 已烧/不存在;1290 已冻结;520 要求已存在。
 var seedIdempotentCodes = []int{1059, 1064, 1073, 1074, 1033, 1282, 1283, 1290, 520}
 
-// seedIdempotentNeedles 无码可读时的文案兜底(新版 SDK 的 simulate 错误只回 Message)。
-var seedIdempotentNeedles = []string{
-	"alias occupied",
-	"alreadyexist",
-	"already exists",
-	"already registered",
-	"duplicate",
-	"frozen",
-	"revoked",
+// seedIdempotentPhrases 动作级幂等文案白名单(审查 K1):无码可读时的文案
+// 兜底,但按「动作×文案」二维收口——全局宽词表(seedIdempotentNeedles,
+// 已删)曾把目标名、包装文案误判成幂等命中并落键:2026-12-08 full 实跑
+// 19 个「场景 key = frozen」的槽位余额不足被记成链端幂等、2026-12-10 创世
+// 首轮「Organization already registered」吃掉 88 人 vc.issue。白名单外
+// 的动作只认数值码与结构化判定器(seedTokenAlreadyExists 等域专属文案)。
+var seedIdempotentPhrases = map[string][]string{
+	"acct.did":   {"alias occupied", "did already exists"},
+	"tok.create": {"already exists", "alreadyexist"},
+	"sft.create": {"already exists", "alreadyexist"},
+	"sft.slot":   {"already frozen"},
+	"vc.issue":   {"organization already registered", "attestation already exists"},
+	"ms.create":  {"multisig already exists"},
+}
+
+// seedActionIdempotentPhrase 动作白名单命中判定(大小写不敏感)。
+func seedActionIdempotentPhrase(actionID, msg string) bool {
+	low := strings.ToLower(msg)
+	for _, p := range seedIdempotentPhrases[actionID] {
+		if strings.Contains(low, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// seedClassifyErrForAction 动作感知版分级:全局口径(seedClassifyErr:码表 +
+// 域专属结构化判定器)之外,再按动作白名单兜底宽词。business 兜底前才查
+// 白名单——fatal/deferred 等更强语义优先。
+func seedClassifyErrForAction(actionID, msg string) seedErrClass {
+	class := seedClassifyErr(msg)
+	if class != seedErrBusiness {
+		return class
+	}
+	if seedActionIdempotentPhrase(actionID, msg) {
+		return seedErrIdempotent
+	}
+	return seedErrBusiness
 }
 
 // seedClassifyErr 错误文案 → 分级。判定顺序即优先级:fatal 最先(不可达时其余判定无意义),
@@ -154,12 +183,25 @@ func seedClassifyErr(msg string) seedErrClass {
 //     「链端幂等命中」并落键,之后每次重跑都跳过)。原始错误不认,就按原始错误重判;
 //   - 其余类别不复核:它们不落幂等键,且 fatal 的语义有时靠外层前缀承载
 //     (如 "derive accounts: %w")。
-func seedStepErrClass(o seedStepOutcome) (seedErrClass, string) {
+// seedStepErrClassForAction 动作 handler 返回的错误 → 分级(动作感知,审查 K1),
+// 并给出提取链端错误码应使用的文案。
+//
+// 与 seedClassifyErrForAction(整条文案)的差别:
+//   - Class 非空时直接采用:handler 自己的业务断言(x.failf)与 panic 不是链端语义,
+//     文案里的目标名、期望错误码不参与分级;
+//   - 整条判为 deferred / idempotent 时复核被包装的链端原始错误(errors.Unwrap 一层):
+//     这两类是「看码看词」判出来的,而 handler 普通用 fmt.Errorf("slot %s: %w", target, err)
+//     把目标名、计数包进文案 —— 场景 key "frozen"、落在 5xx/10xx/12xx 的 token id / slot id
+//     都曾单独构成判定依据(2026-12-08 full 实跑:19 个冻结槽位的余额不足被记成
+//     「链端幂等命中」并落键,之后每次重跑都跳过)。原始错误不认,就按原始错误重判;
+//   - 其余类别不复核:它们不落幂等键,且 fatal 的语义有时靠外层前缀承载
+//     (如 "derive accounts: %w")。
+func seedStepErrClassForAction(spec SeedActionSpec, o seedStepOutcome) (seedErrClass, string) {
 	msg := o.Err.Error()
 	if o.Class != "" {
 		return o.Class, msg
 	}
-	class := seedClassifyErr(msg)
+	class := seedClassifyErrForAction(spec.ID, msg)
 	if class != seedErrDeferred && class != seedErrIdempotent {
 		return class, msg
 	}
@@ -169,7 +211,7 @@ func seedStepErrClass(o seedStepOutcome) (seedErrClass, string) {
 	}
 	innerMsg := inner.Error()
 	// 包装里的 token id / slot id 不是链端码:两边都认时也以原始错误为准取码
-	return seedClassifyErr(innerMsg), innerMsg
+	return seedClassifyErrForAction(spec.ID, innerMsg), innerMsg
 }
 
 func seedMatchAny(msg string, needles []string) bool {
@@ -200,16 +242,14 @@ func seedIsAmbiguousErr(msg string) bool {
 }
 
 // seedIsIdempotentErr 是否链端幂等(目标状态已达成,视为 skipped)。
-// 复用既有判定器,保证与旧路径同一套口径。
+// 复用既有判定器,保证与旧路径同一套口径。宽词兜底已收进动作白名单
+// (seedIdempotentPhrases,审查 K1),这里只认码与域专属结构化文案。
 func seedIsIdempotentErr(msg string) bool {
 	if seedTokenAlreadyExists(msg) || seedSftAlreadyExists(msg) ||
 		seedVestingAlreadyExists(msg) || seedMultisigSigForbidden(msg) {
 		return true
 	}
-	if seedHasCode(msg, seedIdempotentCodes...) {
-		return true
-	}
-	return seedMatchAny(strings.ToLower(msg), seedIdempotentNeedles)
+	return seedHasCode(msg, seedIdempotentCodes...)
 }
 
 // ==================== 重试策略 ====================

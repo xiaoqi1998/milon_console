@@ -21,8 +21,12 @@ func TestSeedClassifyErr_FaucetCooldownIsDeferred(t *testing.T) {
 // TestSeedClassifyErr_OtherCooldownStillIdempotent 其它场景的冷却仍按原语义
 // (如 SFT 冻结后的冷却),这里只锁定水龙头这一种。
 func TestSeedClassifyErr_AliasOccupiedStillIdempotent(t *testing.T) {
-	got := seedClassifyErr("DID name alias occupied by another subject")
+	// K1 后宽词归动作白名单:acct.did 认 "alias occupied",别的动作不认
+	got := seedClassifyErrForAction("acct.did", "DID name alias occupied by another subject")
 	if got != seedErrIdempotent {
 		t.Fatalf("别名被占仍应判 idempotent, got %v", got)
+	}
+	if other := seedClassifyErrForAction("tok.mint", "DID name alias occupied"); other != seedErrBusiness {
+		t.Fatalf("白名单外动作不应认领宽词, got %v", other)
 	}
 }

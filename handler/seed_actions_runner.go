@@ -737,7 +737,7 @@ func containsFaucetRejected(detail string) bool {
 //     永久跳过、掩盖 gas 缺口——12-08 full「归集被幂等键锁死」同类教训);
 //   - 其余按 codeSrc(链端原始错误文案)匹配,命中判 idempotent(状态已达成)。
 func seedStepErrClassTolerant(spec SeedActionSpec, o seedStepOutcome) (seedErrClass, string) {
-	class, codeSrc := seedStepErrClass(o)
+	class, codeSrc := seedStepErrClassForAction(spec, o)
 	if o.Class != "" || spec.Assertion || len(spec.Tolerable) == 0 {
 		return class, codeSrc
 	}
