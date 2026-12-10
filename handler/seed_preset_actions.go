@@ -146,6 +146,11 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "stk.readback", Enabled: true},
 		// lifecycle 收尾放最后:closeLast 会 Close+Sweep 名单最后一个池,先关后质押必炸
 		{ID: "stk.lifecycle", Enabled: true},
+		// token 补全(2026-12-10 批2):approve/burn/metadata/owner_transfer
+		{ID: "tok.approve", Enabled: true},
+		{ID: "tok.burn", Enabled: true},
+		{ID: "tok.metadata", Enabled: true},
+		{ID: "tok.owner_transfer", Enabled: true},
 	}
 
 	return []SeedActionPreset{

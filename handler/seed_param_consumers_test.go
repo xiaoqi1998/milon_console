@@ -117,6 +117,17 @@ var seedParamConsumers = map[string]string{
 	// ---------- staking(2026-12-10 批1;stk.readback 无参数) ----------
 	"stk.create_pool.pools":           "plan:spec.Staking.Pools",
 	"stk.create_pool.poolId":                 "run:actStkCreatePool",
+
+	"tok.approve.from":              "run:actTokApprove",
+	"tok.approve.spender":           "run:actTokApprove",
+	"tok.approve.amount":            "run:actTokApprove",
+	"tok.burn.holder":               "run:actTokBurn",
+	"tok.burn.amount":               "run:actTokBurn",
+	"tok.metadata.icon":             "run:actTokMetadata",
+	"tok.metadata.uri":              "run:actTokMetadata",
+	"tok.owner_transfer.victim":     "run:actTokOwnerTransfer",
+	"tok.owner_transfer.newOwner":   "run:actTokOwnerTransfer",
+	"tok.owner_transfer.abandon":    "run:actTokOwnerTransfer",
 	"stk.create_pool.stakeToken":      "plan:spec.Staking.StakeSymbol",
 	"stk.create_pool.rewardToken":     "plan:spec.Staking.RewardSymbol",
 	"stk.create_pool.stakers":         "plan:spec.Staking.Stakers",

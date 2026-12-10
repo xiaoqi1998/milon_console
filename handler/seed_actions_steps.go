@@ -64,6 +64,12 @@ var seedActionHandlers = map[string]seedActionFn{
 	"stk.rewards":             actStkRewards,
 	"stk.commission":          actStkCommission,
 	"stk.readback":            actStkReadback,
+
+	// 批2 token 补全
+	"tok.approve":        actTokApprove,
+	"tok.burn":           actTokBurn,
+	"tok.metadata":       actTokMetadata,
+	"tok.owner_transfer": actTokOwnerTransfer,
 }
 
 // ---------- 计划查询辅助 ----------

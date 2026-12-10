@@ -438,6 +438,30 @@ func seedActionCatalog() []SeedActionSpec {
 			pBool("closeLast", "关闭最后一个池", true).
 				desc("true = 名单最后一个池 Pause→Resume→Close→Sweep;其余池只 Pause→Resume 保持可用"),
 		).perTarget(),
+
+		// ---------- token 补全(批2):approve/burn/metadata/owner ----------
+		act(140, "tok.approve", "tokens", "授权动用实测", []string{"tok.mint"}, []string{seedTargetTokens},
+			pStr("from", "授权人", "").desc("留空 = 名单第一个用户"),
+			pStr("spender", "被授权人", "").desc("留空 = 名单第二个用户"),
+			pUint("amount", "授权额度", 0).unit("最小单位").desc("0 = 按授权人余额自适应(扣 gas 底线)"),
+		).perTarget().tolerable(514),
+
+		act(141, "tok.burn", "tokens", "销毁实测", []string{"tok.mint"}, []string{seedTargetTokens},
+			pStr("holder", "销毁人", "").desc("留空 = 名单第一个用户"),
+			pUint("amount", "数量", 1).unit("最小单位").desc("冻结部分不可销毁,自动避开"),
+		).perTarget().tolerable(513),
+
+		act(142, "tok.metadata", "tokens", "元数据更新", []string{"tok.create"}, []string{seedTargetTokens},
+			pStr("icon", "图标 URL", "https://picsum.photos/seed/milon-token/64"),
+			pStr("uri", "元数据 URI", "https://meta.milon.dev/token/milon.json"),
+		).perTarget(),
+
+		act(143, "tok.owner_transfer", "tokens", "owner/freezer 移交实测", []string{"tok.create"}, []string{seedTargetTokens},
+			pStr("victim", "牺牲代币", "").desc("留空 = 代币清单最后一个;Transfer/Abandon Owner 与 Freezer 均不可逆,只对牺牲代币执行"),
+			pStr("newOwner", "接盘人", "").desc("留空 = 名单最后一个用户"),
+			pBool("abandon", "实测永久放弃", true).desc("移交后 AbandonOwner/AbandonFreezer(不可逆,该代币管理权作废)"),
+		).perTarget(),
+
 	}
 }
 
