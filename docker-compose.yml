@@ -25,8 +25,15 @@ services:
       # - MILON_DEV_NODES=http://dev-node1.milonlabs.com:6280/v1/rpc,http://dev-node2.milonlabs.com:6280/v1/rpc
     volumes:
       - /etc/localtime:/etc/localtime:ro
+      # 服务端状态(自动生成开关 seed_auto.json、链重置观测 seed_chain_seen.json、
+      # 播种状态/登记表/执行记录)全写在 /app/data;不挂卷的话每次重建容器全部丢失,
+      # 「新创世时自动生成」开关就会回到默认关闭(2026-12-10 实锤的丢开关根因)
+      - milon-data:/app/data
     networks:
       - milon-network
+
+volumes:
+  milon-data:
 
 networks:
   milon-network:
