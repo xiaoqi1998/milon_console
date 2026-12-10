@@ -60,7 +60,11 @@ func actTokApprove(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", x.target, err)}
 	}
 	// 代币动作不留 MIL gas 底线(gas 用 MIL 付,授权的标的币全额可用;
-	// 批2 冒烟实证:0dp 代币 2000 单位被 6002 的 floor 吃成 deferred)
+	// 批2 冒烟实证:0dp 代币 2000 单位被 6002 的 floor 吃成 deferred)。
+	// want=0(缺省)表示自适应:取余额一半(授权实测无需全额,留一半给转账类动作)。
+	if want == 0 {
+		want = have / 2
+	}
 	amount, how := seedAdaptSoftAmount(want, have, 1)
 	if amount == 0 {
 		return seedStepOutcome{Err: fmt.Errorf("授权 %s: %s 余额付不起最小额度", x.target, owner.Name), Class: seedErrDeferred}
@@ -149,9 +153,16 @@ func actTokMetadata(x *seedActCtx) seedStepOutcome {
 		"token": tok.Address, "icon_url": icon,
 	}, owner)
 	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("set_icon %s: %w", x.target, err)}
+		// WaitForTransaction timeout+回执反序列化失败=SDK 对该资源类型的
+		// Access 记录解码 bug,交易大概率已上链——容忍继续(批2 二轮冒烟)
+		if strings.Contains(strings.ToLower(err.Error()), "waitfortransaction timeout") {
+			r.logf("    ⚠ set_icon %s 回执超时(交易可能已上链,容忍继续): %v", x.target, err)
+		} else {
+			return seedStepOutcome{Err: fmt.Errorf("set_icon %s: %w", x.target, err)}
+		}
+	} else {
+		x.pushTx(txHash, "SetIcon")
 	}
-	x.pushTx(txHash, "SetIcon")
 	txHash2, err := seedSendSingle(r.mc, seedTokenApp, "SetUri", provider.Args{
 		"token": tok.Address, "uri": uri,
 	}, owner)
@@ -212,7 +223,7 @@ func actTokOwnerTransfer(x *seedActCtx) seedStepOutcome {
 	}
 	// Freezer:Transfer→Abandon
 	txHash, err = seedSendSingle(r.mc, seedTokenApp, "TransferFreezer", provider.Args{
-		"token": tok.Address, "new_freezer": newOwner.Address,
+		"token": tok.Address, "to": newOwner.Address,
 	}, owner)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("transfer_freezer %s: %w", victimSym, err)}

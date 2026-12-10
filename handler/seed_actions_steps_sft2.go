@@ -59,17 +59,22 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	if spender == nil || spender.Address == c.holder.Address {
 		return x.skip("接收人不可用(须非持有人本人)")
 	}
-	// Split 要求 amount < 源余额(1288 FullBalanceSplit):先给持有人补铸一份
-	// 同 token(mint authority=admin),保证源余额 ≥2(批2 冒烟实证:每 token
-	// 各 1 份时拆分必撞 1288)
+	// Split 要求 amount < 源余额(1288 FullBalanceSplit)。批2 二轮冒烟实证:
+	// slot 的每个 token 各持 1 份时拆分必撞 1288(Mint 铸的是新 token_id,
+	// 加不了同 token 余额)。前置改 Merge:把 ids[0] 并进 ids[1](同槽位),
+	// ids[1] 变 2 份后拆 1(需 slot tokensPerSlot ≥2)。
 	admin := r.acct("admin")
-	if admin != nil {
-		if txM, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Mint", provider.Args{
-			"sft": c.sftAddr, "token_id": c.tokenID, "to": c.holder.Address, "amount": uint64(1),
-		}, admin); merr == nil {
-			x.pushTx(txM, "Mint(拆分前置)")
+	ids := r.sftTokenIds(x.target)
+	_ = admin
+	if len(ids) >= 2 {
+		if txM, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Merge", provider.Args{
+			"owner": c.holder.Address, "sft": c.sftAddr,
+			"from_token_id": ids[0], "to_token_id": ids[1],
+		}, c.holder); merr == nil {
+			x.pushTx(txM, "Merge(拆分前置)")
+			c.tokenID = ids[1] // 合并后的目标 token
 		} else {
-			r.logf("    ⚠ 拆分前置 Mint 失败(容忍,源余额可能已 ≥2): %v", merr)
+			r.logf("    ⚠ 拆分前置 Merge 失败(容忍,源余额可能已 ≥2): %v", merr)
 		}
 	}
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Split", provider.Args{

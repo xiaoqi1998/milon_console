@@ -27,7 +27,9 @@ func (r *seedRunner) seedNextFreeSocialID(view string, max int) uint64 {
 		key = "source_app_id"
 	}
 	for id := uint64(1); id <= uint64(max); id++ {
-		if _, err := flowCallView(r.mc, socialSeedApp, view, provider.Args{key: id}); err != nil {
+		// err=nil 也可能是链端 Err 载荷({Message,Code} map)——必须 flowViewOK
+		// 判定(批2 二轮冒烟:Community 的解码半截数据被当成功,探测恒返回 0)
+		if v, err := flowCallView(r.mc, socialSeedApp, view, provider.Args{key: id}); err != nil || !flowViewOK(v) {
 			return id // 第一个查不到的 = 空位
 		}
 	}
