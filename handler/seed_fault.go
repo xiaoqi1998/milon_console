@@ -2,6 +2,7 @@
 package handler
 
 import (
+	"regexp"
 	"errors"
 	"strings"
 	"time"
@@ -241,12 +242,25 @@ func seedIsAmbiguousErr(msg string) bool {
 	return seedMatchAny(lower, seedAmbiguousNeedles)
 }
 
+// seedDomainAlreadyExistsRe 域实体已存在(批1 实跑校准 2026-12-10):链端对
+// 已注册实体的 simulate 回执无数字码,只有 "pool already exists" 这类文本
+// (IDL 错误名 XxxAlreadyExists 的小写化),曾判 business failed 级联下游。
+// 域名词前置的组合不误伤——通用宽词 "already exists" 仍只归动作白名单
+// (seedIdempotentPhrases,K1)。
+var seedDomainAlreadyExistsRe = regexp.MustCompile(
+	`(?i)\b(pool|market|amm pool|community|hongbao|order|provider|publisher|scheme|org|organization|signer|membership|audience|name)\b[^:.]{0,40}already (exists|registered)`)
+
+func seedDomainAlreadyExists(msg string) bool {
+	return seedDomainAlreadyExistsRe.MatchString(msg)
+}
+
 // seedIsIdempotentErr 是否链端幂等(目标状态已达成,视为 skipped)。
 // 复用既有判定器,保证与旧路径同一套口径。宽词兜底已收进动作白名单
 // (seedIdempotentPhrases,审查 K1),这里只认码与域专属结构化文案。
 func seedIsIdempotentErr(msg string) bool {
 	if seedTokenAlreadyExists(msg) || seedSftAlreadyExists(msg) ||
-		seedVestingAlreadyExists(msg) || seedMultisigSigForbidden(msg) {
+		seedVestingAlreadyExists(msg) || seedMultisigSigForbidden(msg) ||
+		seedDomainAlreadyExists(msg) {
 		return true
 	}
 	return seedHasCode(msg, seedIdempotentCodes...)

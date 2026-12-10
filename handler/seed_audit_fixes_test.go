@@ -385,3 +385,37 @@ func TestSeedSkipKeyPolicy(t *testing.T) {
 		t.Fatal("ok 应落键")
 	}
 }
+
+// TestK1_DomainAlreadyExists 批1 实跑(2026-12-10 第三轮):链端对已注册实体
+// 的回执无数字码,只有 "pool already exists" 这类文本(IDL 错误名
+// XxxAlreadyExists 小写化),曾判 business failed。域名词前置的组合不误伤
+// (通用宽词 "already exists" 仍只归动作白名单)。
+func TestK1_DomainAlreadyExists(t *testing.T) {
+	yes := []string{
+		"simulate tx error: Invalid parameters: pool already exists Code:0xc403",
+		"market already exists for pair",
+		"community already exists: foo",
+		"create hongbao: hongbao already exists",
+		"order already exists",
+		"provider already registered", // AlreadyRegistered 族
+	}
+	for _, m := range yes {
+		if !seedDomainAlreadyExists(m) {
+			t.Errorf("应判已存在: %q", m)
+		}
+	}
+	no := []string{
+		"already exists somewhere without domain", // 无域名词前置(动作白名单管)
+		"token already exists",                    // seedTokenAlreadyExists 已管,不冲突
+		"insufficient balance 513",
+		"pool not found",
+	}
+	for _, m := range no {
+		if seedDomainAlreadyExists(m) {
+			t.Errorf("不应判已存在: %q", m)
+		}
+	}
+	if got := seedClassifyErr("create pool sp01: submit_tx returned error status 6: {Message:simulate tx error: Invalid parameters: pool already exists}"); got != seedErrIdempotent {
+		t.Fatalf("pool already exists 应全局判 idempotent, got %v", got)
+	}
+}
