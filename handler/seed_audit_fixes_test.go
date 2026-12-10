@@ -299,3 +299,29 @@ func TestSeedEventEffectiveCycle(t *testing.T) {
 		t.Fatalf("cycle=%d, want 1", got)
 	}
 }
+
+// ---------- P0-3:软约束金额自适应(需求书 3.2/3.3) ----------
+
+// TestSeedAdaptSoftAmount 目录默认值是建议起点:实际值 = min(计划值, 可用额度);
+// 可用额度付不起最小值时返回 0(deferred)。
+func TestSeedAdaptSoftAmount(t *testing.T) {
+	// 计划值付得起 → 原值
+	if v, how := seedAdaptSoftAmount(100, 200, 1); v != 100 || how != "planned" {
+		t.Fatalf("v=%d how=%s, want 100/planned", v, how)
+	}
+	// 计划值超可用 → 降到可用
+	if v, how := seedAdaptSoftAmount(100, 80, 1); v != 80 || how != "adapted" {
+		t.Fatalf("v=%d how=%s, want 80/adapted", v, how)
+	}
+	// 可用为 0 或低于最小值 → 0(deferred)
+	if v, _ := seedAdaptSoftAmount(100, 0, 1); v != 0 {
+		t.Fatalf("v=%d, want 0", v)
+	}
+	if v, how := seedAdaptSoftAmount(100, 5, 10); v != 0 || how != "deferred" {
+		t.Fatalf("v=%d how=%s, want 0/deferred(低于最小值)", v, how)
+	}
+	// 可用刚好等于最小值:给最小值(能成总比不做好)
+	if v, how := seedAdaptSoftAmount(100, 10, 10); v != 10 || how != "adapted" {
+		t.Fatalf("v=%d how=%s, want 10/adapted", v, how)
+	}
+}

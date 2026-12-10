@@ -160,9 +160,30 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 	if err := seedEnsureTokenBalance(r, s.StakeSymbol, staker, s.StakeAmount); err != nil {
 		r.logf("    ⚠ 质押资产自备失败(%s for %s): %v", s.StakeSymbol, who, err)
 	}
+	// 软约束自适应(需求书 3.4):计划值只是建议起点,实持余额不足就按实持收缩
+	// (留 1 单位 gas 余量);付不起最小值时延后,重跑自愈。
+	stakeAmt := s.StakeAmount
+	if tok := r.acct(s.StakeSymbol); tok != nil {
+		if have, berr := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
+			"token": tok.Address, "account": staker.Address}); berr == nil {
+			if usable := seedBatchUsableAfterGasFloor(have, 1); usable > 0 {
+				stakeAmt, _ = seedAdaptSoftAmount(s.StakeAmount, usable, 1)
+			}
+		}
+	}
+	if stakeAmt == 0 {
+		// 显式 deferred:当下付不起,重跑自愈(自备补铸后余额可能就位)
+		return seedStepOutcome{
+			Err:   fmt.Errorf("质押 %s by %s: 余额付不起最小质押量", key, who),
+			Class: seedErrDeferred,
+		}
+	}
+	if stakeAmt != s.StakeAmount {
+		r.logf("    ↘ %s 质押量自适应 %d → %d(按实持余额)", who, s.StakeAmount, stakeAmt)
+	}
 	if x.params.Bool("cancelPending", true) {
 		txHash, err := seedSendSingle(r.mc, seedStakingApp, "StakeIntoPool", provider.Args{
-			"owner": staker.Address, "pool_id": poolID, "amount": s.StakeAmount,
+			"owner": staker.Address, "pool_id": poolID, "amount": stakeAmt,
 		}, staker)
 		if err != nil {
 			return seedStepOutcome{Err: fmt.Errorf("stake(试单) %s by %s: %w", key, who, err)}
@@ -179,14 +200,14 @@ func actStkStake(x *seedActCtx) seedStepOutcome {
 		}
 	}
 	txHash, err := seedSendSingle(r.mc, seedStakingApp, "StakeIntoPool", provider.Args{
-		"owner": staker.Address, "pool_id": poolID, "amount": s.StakeAmount,
+		"owner": staker.Address, "pool_id": poolID, "amount": stakeAmt,
 	}, staker)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("stake %s by %s: %w", key, who, err)}
 	}
 	x.pushTx(txHash, "正式质押")
-	return x.ok(fmt.Sprintf("质押 %d(最小单位)", s.StakeAmount), x.txData(map[string]any{
-		"key": key, "staker": who, "amount": s.StakeAmount, "createdAt": seedNowMillis()}))
+	return x.ok(fmt.Sprintf("质押 %d(最小单位)", stakeAmt), x.txData(map[string]any{
+		"key": key, "staker": who, "amount": stakeAmt, "createdAt": seedNowMillis()}))
 }
 
 // actStkUnstake 目标 "<poolKey>|<stakerName>":RequestUnstake →(可选)CancelUnstake→
@@ -209,9 +230,16 @@ func actStkUnstake(x *seedActCtx) seedStepOutcome {
 			stakedAt = n
 		}
 	}
+	// 解押量优先读 stake 步的「实际质押量」(自适应后可能小于计划值)
+	unstakeAmt := s.StakeAmount
+	if m := r.stepData("stk.stake", x.target); m != nil {
+		if n, ok := seedCoerceInt(m["amount"]); ok && n > 0 {
+			unstakeAmt = uint64(n)
+		}
+	}
 	request := func() (string, error) {
 		return seedSendSingle(r.mc, seedStakingApp, "RequestUnstake", provider.Args{
-			"owner": staker.Address, "pool_id": poolID, "amount": s.StakeAmount,
+			"owner": staker.Address, "pool_id": poolID, "amount": unstakeAmt,
 		}, staker)
 	}
 	txHash, err := request()
@@ -388,4 +416,18 @@ func actStkReadback(x *seedActCtx) seedStepOutcome {
 		}
 	}
 	return x.probeViews(seedStakingApp, probes)
+}
+
+// seedAdaptSoftAmount 软约束金额自适应(需求书 3.2/3.3):目录默认值只是
+// 建议起点,实际值 = min(计划值, 可用额度)。「生成成功优先」——付得起就缩着
+// 也要造出来;可用额度连最小值都付不起时返回 0,调用方记 deferred。
+// how: planned(原值) / adapted(已收缩,调用方把收缩写进明细) / deferred。
+func seedAdaptSoftAmount(want, usable, minMeaningful uint64) (uint64, string) {
+	if usable < minMeaningful || usable == 0 {
+		return 0, "deferred"
+	}
+	if want <= usable {
+		return want, "planned"
+	}
+	return usable, "adapted"
 }
