@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/binary"
+	"time"
 	"errors"
 	"fmt"
 
@@ -361,21 +362,26 @@ func TestSeedCycleBasisValue(t *testing.T) {
 // 第二轮 create_pool 成功后全线被旧 skip 键挡死,待补永远补不上)。
 func TestSeedSkipKeyPolicy(t *testing.T) {
 	r := newExecStepRunner(t)
-	spec := seedActionCatalogEntry(t, "acct.faucet")
+	// tok.mint 非 skipIdem(acct.faucet 是 skipIdem 动作,永不落键)
+	spec := seedActionCatalogEntry(t, "tok.mint")
+	if spec.SkipIdempotentKey {
+		t.Fatal("tok.mint 不该是 skipIdem")
+	}
 	ra := seedResolvedAction{Spec: spec}
+	stage := func(name string) string { return spec.ID + ":" + name }
 	// handler 内 x.skip(通用尾部路径):不落键
-	r.recordSuccess(ra, "admin", seedStepSkipped, "", "无收款人", nil, false, seedNowMs())
-	if r.state.IsDone(seedActionsModule, "acct.faucet:admin") {
+	r.recordSuccess(ra, "admin", seedStepSkipped, "", "poolId 未知", nil, false, time.Now())
+	if r.state.IsDone(seedActionsModule, stage("admin")) {
 		t.Fatal("handler 前置 skip 不应落键")
 	}
 	// 链端幂等命中(execStep 分级路径):落键
-	r.recordSuccess(ra, "admin", seedStepSkipped, "tx1", "链端幂等命中", nil, true, seedNowMs())
-	if !r.state.IsDone(seedActionsModule, "acct.faucet:admin") {
+	r.recordSuccess(ra, "admin", seedStepSkipped, "tx1", "链端幂等命中", nil, true, time.Now())
+	if !r.state.IsDone(seedActionsModule, stage("admin")) {
 		t.Fatal("幂等命中 skip 应落键")
 	}
 	// ok/expected 走通用尾部照旧落键
-	r.recordSuccess(ra, "u1", seedStepOK, "tx2", "done", nil, true, seedNowMs())
-	if !r.state.IsDone(seedActionsModule, "acct.faucet:u1") {
+	r.recordSuccess(ra, "u1", seedStepOK, "tx2", "done", nil, true, time.Now())
+	if !r.state.IsDone(seedActionsModule, stage("u1")) {
 		t.Fatal("ok 应落键")
 	}
 }
