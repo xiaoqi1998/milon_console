@@ -410,16 +410,12 @@ func seedHasValidVc(mc *milon.Client, subject, issuer, schema string) (bool, err
 	return b, nil
 }
 
-// seedEnsureGas 确保账户有足够 MIL 付 gas(批3 full 实跑校准 2026-12-11:
-// full 规模下用户 2 MIL 被 SFT 后置动作耗尽,800 条失败中 500+ 是
-// insufficient balance(MIL))。做法:余额低于阈值时由 admin 转一笔补足;
-// 转账失败只记警告——后续交易若真因 gas 失败会被分级 deferred。
+// seedEnsureGas 确保账户有足够 MIL 付 gas(批3 full 实跑校准 2026-12-11)。
+// full 规模下用户 2 MIL 被 SFT 后置动作耗尽,单笔 4-5k 也要付不起时整链失败;
+// 而 admin 本身也会枯竭——所以按「从任一有余额的账户借」的策略补足:
+// 候选顺序 admin → 其余用户(余额充足者),单次转账 ≤ 需要的 3 倍。
 func seedEnsureGas(r *seedRunner, who *SeedPlanAccount, need uint64) {
 	if r == nil || who == nil || need == 0 {
-		return
-	}
-	admin := r.acct("admin")
-	if admin == nil || admin.Address == who.Address {
 		return
 	}
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
@@ -428,18 +424,36 @@ func seedEnsureGas(r *seedRunner, who *SeedPlanAccount, need uint64) {
 		return
 	}
 	gap := need - have
-	// admin 自己也要留 gas
-	adminHave, aerr := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
-		"token": api.MILToken.ToBase58(), "account": admin.Address})
-	if aerr != nil || adminHave <= gap+seedMil {
+	// 候选出资方:admin 优先,其次余额最多的用户
+	var funder *SeedPlanAccount
+	best := uint64(0)
+	check := func(a *SeedPlanAccount) {
+		if a == nil || a.Address == who.Address {
+			return
+		}
+		bal, berr := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
+			"token": api.MILToken.ToBase58(), "account": a.Address})
+		if berr != nil || bal <= gap+seedMil {
+			return
+		}
+		if funder == nil || bal > best {
+			funder, best = a, bal
+		}
+	}
+	check(r.acct("admin"))
+	for _, u := range r.plan.Users {
+		check(r.acct(u.Name))
+	}
+	if funder == nil {
+		r.logf("    ⚠ gas 自备无可用出资方(%s 需 %d,现有 %d)", who.Name, need, have)
 		return
 	}
 	if tx, terr := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
-		"from": admin.Address, "token": api.MILToken.ToBase58(),
+		"from": funder.Address, "token": api.MILToken.ToBase58(),
 		"to": who.Address, "amount": gap,
-	}, admin); terr != nil {
-		r.logf("    ⚠ gas 自备失败(%s 需 %d): %v", who.Name, need, terr)
+	}, funder); terr != nil {
+		r.logf("    ⚠ gas 自备失败(%s ← %s 需 %d): %v", who.Name, funder.Name, need, terr)
 	} else {
-		r.logf("    + gas 自备 %s × %d tx=%s", who.Name, gap, shortHash(tx))
+		r.logf("    + gas 自备 %s ← %s × %d tx=%s", who.Name, funder.Name, gap, shortHash(tx))
 	}
 }

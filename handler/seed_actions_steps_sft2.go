@@ -59,8 +59,8 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	if spender == nil || spender.Address == c.holder.Address {
 		return x.skip("接收人不可用(须非持有人本人)")
 	}
-	seedEnsureGas(r, c.holder, 2*seedMil)
-	seedEnsureGas(r, spender, 2*seedMil)
+	seedEnsureGas(r, c.holder, 10000)
+	seedEnsureGas(r, spender, 10000)
 	// Split 要求 amount < 源余额(1288 FullBalanceSplit)。批2 二轮冒烟实证:
 	// slot 的每个 token 各持 1 份时拆分必撞 1288(Mint 铸的是新 token_id,
 	// 加不了同 token 余额)。前置改 Merge:把 ids[0] 并进 ids[1](同槽位),
@@ -103,7 +103,7 @@ func actSftApprove(x *seedActCtx) seedStepOutcome {
 	if spender == nil || spender.Address == c.holder.Address {
 		return x.skip("被授权人不可用(须非持有人本人)")
 	}
-	seedEnsureGas(r, c.holder, 2*seedMil)
+	seedEnsureGas(r, c.holder, 10000)
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Approve", provider.Args{
 		"owner": c.holder.Address, "sft": c.sftAddr,
 		"token_id": c.tokenID, "spender": spender.Address, "amount": uint64(1),

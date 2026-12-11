@@ -67,7 +67,7 @@ func actSocFollow(x *seedActCtx) seedStepOutcome {
 	if x.target != follower.Name {
 		return x.skip("非关注人目标,跳过(只对 " + follower.Name + " 执行)")
 	}
-	seedEnsureGas(r, follower, 2*seedMil)
+	seedEnsureGas(r, follower, 10000)
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "Follow", provider.Args{
 		"follower": follower.Address, "target": target.Address,
 	}, follower)
@@ -172,7 +172,7 @@ func actSocProfile(x *seedActCtx) seedStepOutcome {
 	if x.target != who.Name {
 		return x.skip("非目标用户,跳过(只对 " + who.Name + " 执行)")
 	}
-	seedEnsureGas(r, who, 2*seedMil)
+	seedEnsureGas(r, who, 10000)
 	uri := x.params.Str("uri", "https://social.milon.dev/u/"+who.Name+".json")
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "UpsertSocialProfile", provider.Args{
 		"subject": who.Address, "uri": uri,

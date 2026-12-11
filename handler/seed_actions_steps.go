@@ -1069,7 +1069,7 @@ func actSftPostReject(x *seedActCtx) seedStepOutcome {
 	if to == nil {
 		return x.failf("接收人 %q 不在计划中", toName)
 	}
-	seedEnsureGas(r, by, 2*seedMil)
+	seedEnsureGas(r, by, 10000)
 	sftAddr := r.acct(sftKey).Address
 	_, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Transfer", provider.Args{
 		"owner": by.Address, "sft": sftAddr, "token_id": ids[0],

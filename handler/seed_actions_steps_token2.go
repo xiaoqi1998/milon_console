@@ -53,8 +53,8 @@ func actTokApprove(x *seedActCtx) seedStepOutcome {
 	if owner.Address == spender.Address {
 		return x.skip("授权人与被授权人相同,跳过")
 	}
-	seedEnsureGas(r, owner, 2*seedMil)
-	seedEnsureGas(r, spender, 2*seedMil)
+	seedEnsureGas(r, owner, 10000)
+	seedEnsureGas(r, spender, 10000)
 	want := x.params.Uint("amount", 0)
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
 		"token": tok.Address, "account": owner.Address})
@@ -114,7 +114,7 @@ func actTokBurn(x *seedActCtx) seedStepOutcome {
 	if tok == nil || holder == nil {
 		return x.skip("代币/销毁人不在计划中")
 	}
-	seedEnsureGas(r, holder, 2*seedMil)
+	seedEnsureGas(r, holder, 10000)
 	want := x.params.Uint("amount", 1)
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
 		"token": tok.Address, "account": holder.Address})
