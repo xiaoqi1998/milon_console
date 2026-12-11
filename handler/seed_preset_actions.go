@@ -181,6 +181,15 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "idn.org_admin", Enabled: true},
 		{ID: "idn.vc_admin", Enabled: true},
 		{ID: "idn.readback_rest", Enabled: true},
+		// account/validator/system 补全(2026-12-11 批3)
+		{ID: "acct.ms_admin", Enabled: true},
+		{ID: "acct.vote_init", Enabled: true},
+		{ID: "acct.readback_rest", Enabled: true},
+		{ID: "val.register", Enabled: true},
+		{ID: "val.lifecycle", Enabled: true},
+		{ID: "val.readback", Enabled: true},
+		{ID: "sys.readback", Enabled: true},
+		{ID: "sys.noop", Enabled: true},
 	}
 
 	return []SeedActionPreset{

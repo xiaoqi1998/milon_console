@@ -103,6 +103,16 @@ var seedActionHandlers = map[string]seedActionFn{
 	"idn.org_admin":     actIdnOrgAdmin,
 	"idn.vc_admin":      actIdnVcAdmin,
 	"idn.readback_rest": actIdnReadbackRest,
+
+	// 批3 account/validator/system 补全
+	"acct.ms_admin":     actAcctMsAdmin,
+	"acct.vote_init":    actAcctVoteInit,
+	"acct.readback_rest": actAcctReadbackRest,
+	"val.register":      actValRegister,
+	"val.lifecycle":     actValLifecycle,
+	"val.readback":      actValReadback,
+	"sys.readback":      actSysReadback,
+	"sys.noop":          actSysNoop,
 }
 
 // ---------- 计划查询辅助 ----------

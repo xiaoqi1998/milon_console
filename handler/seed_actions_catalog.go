@@ -578,6 +578,44 @@ func seedActionCatalog() []SeedActionSpec {
 			pStr("user", "目标用户", "").desc("留空 = 名单第一个"),
 		).perTarget(),
 
+		// ---------- account 补全(批3):管理类只对牺牲多签组 ----------
+		act(180, "acct.ms_admin", "accounts", "多签管理实测", []string{"ms.create"}, []string{seedTargetMultisig},
+			pStr("ms", "牺牲多签", "").desc("留空 = 清单最后一个;AddSigner→SetWeight→RemoveSigner→SetThreshold 恢复原状"),
+		).perTarget().tolerable(258, 263),
+
+		act(181, "acct.vote_init", "accounts", "MIP-25 投票意图实测", []string{"ms.create"}, []string{seedTargetMultisig},
+			pStr("ms", "牺牲多签", "").desc("留空 = 清单最后一个;VoteInit(Noop 提案)→Vote→GetVote→Sweep"),
+		).perTarget().tolerable(265, 268, 279, 282),
+
+		act(182, "acct.readback_rest", "accounts", "account 域视图回读", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("user", "目标用户", "").desc("留空 = 名单第一个"),
+			pStr("ms", "回读多签", "").desc("留空 = 清单最后一个"),
+		).perTarget(),
+
+		// ---------- validator 补全(批3) ----------
+		act(185, "val.register", "validator", "验证人注册实测", []string{"acct.faucet"}, []string{seedTargetUsers},
+			pStr("consensus", "共识账户", "").desc("留空 = 名单第一个;须与 owner 不同(双签)"),
+			pUint("selfStake", "自押", 1000).unit("最小单位").desc("按 admin MIL 余额自适应"),
+		).perTarget().tolerable(1792, 1794, 1795),
+
+		act(186, "val.lifecycle", "validator", "验证人生命周期实测", []string{"val.register"}, []string{seedTargetUsers},
+			pUint("topUp", "追加自押", 100).unit("最小单位"),
+			pBool("exit", "收尾退出", true),
+		).perTarget().tolerable(1792, 1794),
+
+		act(187, "val.readback", "validator", "validator 域视图回读", []string{"val.register"}, []string{seedTargetUsers},
+			pStr("user", "目标用户", "").desc("留空 = 名单第一个;仅首个目标真正执行"),
+		).perTarget(),
+
+		// ---------- system 补全(批3):Bootstrap*/Propose*/Vote/Cancel/CloseVote/CommitBlockSeed 需引导或验证人角色,不建动作(见报告 Blocker) ----------
+		act(190, "sys.readback", "system", "system/keyless 视图回读", nil, []string{seedTargetUsers},
+			pStr("user", "目标用户", "").desc("留空 = 名单第一个;仅首个目标真正执行"),
+		).perTarget(),
+
+		act(191, "sys.noop", "system", "system.Noop 写验证", []string{"acct.faucet"}, []string{seedTargetUsers},
+			pStr("user", "签名账户", "").desc("留空 = admin;仅首个目标真正执行"),
+		).perTarget().tolerable(513),
+
 	}
 }
 
