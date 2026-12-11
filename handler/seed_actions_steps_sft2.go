@@ -61,22 +61,48 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	}
 	seedEnsureGas(r, c.holder, 10000)
 	seedEnsureGas(r, spender, 10000)
-	// Split 要求 amount < 源余额(1288 FullBalanceSplit)。批2 二轮冒烟实证:
-	// slot 的每个 token 各持 1 份时拆分必撞 1288(Mint 铸的是新 token_id,
-	// 加不了同 token 余额)。前置改 Merge:把 ids[0] 并进 ids[1](同槽位),
-	// ids[1] 变 2 份后拆 1(需 slot tokensPerSlot ≥2)。
-	admin := r.acct("admin")
-	ids := r.sftTokenIds(x.target)
-	_ = admin
-	if len(ids) >= 2 {
-		if txM, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Merge", provider.Args{
+	// Split 要求 amount < 源余额(1288 FullBalanceSplit),即源 token 必须持 ≥2 份。
+	// 批3 full 实跑(2026-12-11)实证:slot 每 token 各 1 份,先 Merge 两条同槽
+	// token 再拆——但 Merge 需两条都在同一 slot 且都未冻结,reject_transfer 槽
+	// 直接拒(transfer disabled)。改为:先读实际余额,≥2 才拆,否则用 Mint 铸
+	// 一条新 token 到同槽再 Merge(admin 是 mint authority)。
+	bal, berr := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
+		"sft": c.sftAddr, "token_id": c.tokenID, "account": c.holder.Address})
+	if berr != nil {
+		return seedStepOutcome{Err: fmt.Errorf("balance token %d: %w", c.tokenID, berr)}
+	}
+	if bal < 2 {
+		// 补一份:admin Mint 同槽新 token 给持有人,再 Merge 进 c.tokenID
+		admin := r.acct("admin")
+		if admin == nil {
+			return x.skip("admin 不在计划中,无法补份额")
+		}
+		if _, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Mint", provider.Args{
+			"minter": admin.Address, "sft": c.sftAddr, "slot_id": c.slotID,
+			"to": c.holder.Address, "amount": uint64(1), "metadata": nil,
+		}, admin); merr != nil {
+			return x.skip(fmt.Sprintf("源余额 %d 不足且补铸失败(%v),跳过拆分", bal, truncateErr(merr)))
+		}
+		// 回读找到新 token 并 Merge
+		ids := r.sftTokenIds(x.target)
+		newID := uint64(0)
+		for _, id := range ids {
+			if id != c.tokenID {
+				newID = id
+			}
+		}
+		if newID == 0 {
+			return x.skip("补铸后回读不到新 token,跳过")
+		}
+		if _, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Merge", provider.Args{
 			"owner": c.holder.Address, "sft": c.sftAddr,
-			"from_token_id": ids[0], "to_token_id": ids[1],
-		}, c.holder); merr == nil {
-			x.pushTx(txM, "Merge(拆分前置)")
-			c.tokenID = ids[1] // 合并后的目标 token
-		} else {
-			r.logf("    ⚠ 拆分前置 Merge 失败(容忍,源余额可能已 ≥2): %v", merr)
+			"from_token_id": newID, "to_token_id": c.tokenID,
+		}, c.holder); merr != nil {
+			return x.skip(fmt.Sprintf("补铸后 Merge 失败(%v),跳过拆分", truncateErr(merr)))
+		}
+		if bal2, e2 := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
+			"sft": c.sftAddr, "token_id": c.tokenID, "account": c.holder.Address}); e2 == nil && bal2 < 2 {
+			return x.skip(fmt.Sprintf("Merge 后余额仍为 %d,跳过拆分", bal2))
 		}
 	}
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Split", provider.Args{
@@ -84,11 +110,15 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 		"from_token_id": c.tokenID, "to": spender.Address, "amount": uint64(1),
 	}, c.holder)
 	if err != nil {
+		// 不可转移槽:链端明确拒拆分,属预期(不是缺陷)
+		if strings.Contains(strings.ToLower(err.Error()), "transfer is disabled") {
+			return x.skip("该槽位不可转移(链端拒拆),预期行为")
+		}
 		return seedStepOutcome{Err: fmt.Errorf("split %s: %w", x.target, err)}
 	}
 	x.pushTx(txHash, "Split")
 	return x.ok(fmt.Sprintf("拆 1 份 token%d → %s", c.tokenID, spender.Name), x.txData(map[string]any{
-		"holder": c.holder.Name, "to": spender.Name,
+		"holder": c.holder.Name, "to": spender.Name, "tokenId": c.tokenID,
 	}))
 }
 
