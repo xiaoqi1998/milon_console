@@ -409,3 +409,37 @@ func seedHasValidVc(mc *milon.Client, subject, issuer, schema string) (bool, err
 	b, _ := v.(bool)
 	return b, nil
 }
+
+// seedEnsureGas 确保账户有足够 MIL 付 gas(批3 full 实跑校准 2026-12-11:
+// full 规模下用户 2 MIL 被 SFT 后置动作耗尽,800 条失败中 500+ 是
+// insufficient balance(MIL))。做法:余额低于阈值时由 admin 转一笔补足;
+// 转账失败只记警告——后续交易若真因 gas 失败会被分级 deferred。
+func seedEnsureGas(r *seedRunner, who *SeedPlanAccount, need uint64) {
+	if r == nil || who == nil || need == 0 {
+		return
+	}
+	admin := r.acct("admin")
+	if admin == nil || admin.Address == who.Address {
+		return
+	}
+	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
+		"token": api.MILToken.ToBase58(), "account": who.Address})
+	if err != nil || have >= need {
+		return
+	}
+	gap := need - have
+	// admin 自己也要留 gas
+	adminHave, aerr := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
+		"token": api.MILToken.ToBase58(), "account": admin.Address})
+	if aerr != nil || adminHave <= gap+seedMil {
+		return
+	}
+	if tx, terr := seedSendSingle(r.mc, seedTokenApp, "Transfer", provider.Args{
+		"from": admin.Address, "token": api.MILToken.ToBase58(),
+		"to": who.Address, "amount": gap,
+	}, admin); terr != nil {
+		r.logf("    ⚠ gas 自备失败(%s 需 %d): %v", who.Name, need, terr)
+	} else {
+		r.logf("    + gas 自备 %s × %d tx=%s", who.Name, gap, shortHash(tx))
+	}
+}

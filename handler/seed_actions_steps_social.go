@@ -63,6 +63,11 @@ func actSocFollow(x *seedActCtx) seedStepOutcome {
 	if follower.Address == target.Address {
 		return x.skip("不可自关注,跳过")
 	}
+	// perTarget 遍历全部用户,只有 follower 目标真正执行(否则同一关注重复 100 次)
+	if x.target != follower.Name {
+		return x.skip("非关注人目标,跳过(只对 " + follower.Name + " 执行)")
+	}
+	seedEnsureGas(r, follower, 2*seedMil)
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "Follow", provider.Args{
 		"follower": follower.Address, "target": target.Address,
 	}, follower)
@@ -98,6 +103,9 @@ func actSocSponsor(x *seedActCtx) seedStepOutcome {
 	follower := r.seedPickUser(x.params.Str("follower", ""), 1)
 	if admin == nil || follower == nil {
 		return x.skip("admin/关注人不在计划中")
+	}
+	if x.target != follower.Name {
+		return x.skip("非关注人目标,跳过(只对 " + follower.Name + " 执行)")
 	}
 	want := x.params.Uint("amount", 100)
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
@@ -161,6 +169,10 @@ func actSocProfile(x *seedActCtx) seedStepOutcome {
 	if who == nil {
 		return x.skip("用户不在计划中")
 	}
+	if x.target != who.Name {
+		return x.skip("非目标用户,跳过(只对 " + who.Name + " 执行)")
+	}
+	seedEnsureGas(r, who, 2*seedMil)
 	uri := x.params.Str("uri", "https://social.milon.dev/u/"+who.Name+".json")
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "UpsertSocialProfile", provider.Args{
 		"subject": who.Address, "uri": uri,
@@ -194,6 +206,9 @@ func actSocSourceApp(x *seedActCtx) seedStepOutcome {
 	publisher := r.seedPickUser(x.params.Str("publisher", ""), 0)
 	if admin == nil || publisher == nil {
 		return x.skip("组织账号/发布者不在计划中")
+	}
+	if x.target != publisher.Name {
+		return x.skip("非发布者目标,跳过(只对 " + publisher.Name + " 执行)")
 	}
 	// 前置:owner 须持 active 组织级 DID(批2 冒烟:个人/无 DID 均被拒)。
 	// admin/kycorg 都可能没有 DID——用 vcFlowEnsureDID 补建(Organization)。
@@ -256,6 +271,9 @@ func actSocCommunity(x *seedActCtx) seedStepOutcome {
 	if admin == nil || joiner == nil {
 		return x.skip("admin/加入人不在计划中")
 	}
+	if x.target != joiner.Name {
+		return x.skip("非加入人目标,跳过(只对 " + joiner.Name + " 执行)")
+	}
 	commID := r.seedNextFreeSocialID("Community", 64)
 	if commID == 0 {
 		return x.skip("未探测到可用 community_id(1..64 全占用)")
@@ -313,6 +331,9 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 	if admin == nil || victim == nil {
 		return x.skip("admin/候选管理员不在计划中")
 	}
+	if x.target != victim.Name {
+		return x.skip("非候选管理员目标,跳过(只对 " + victim.Name + " 执行)")
+	}
 	commID := x.params.Uint("communityId", 0)
 	if commID == 0 {
 		commID = r.seedLatestCommunityID()
@@ -367,6 +388,9 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	claimant := r.seedPickUser(x.params.Str("claimant", ""), 0)
 	if admin == nil || claimant == nil {
 		return x.skip("admin/领取人不在计划中")
+	}
+	if x.target != claimant.Name {
+		return x.skip("非领取人目标,跳过(只对 " + claimant.Name + " 执行)")
 	}
 	commID := x.params.Uint("communityId", 0)
 	if commID == 0 {
@@ -449,6 +473,9 @@ func actSocRequestJoin(x *seedActCtx) seedStepOutcome {
 	applicant := r.seedPickUser(x.params.Str("applicant", ""), 2)
 	if admin == nil || applicant == nil {
 		return x.skip("admin/申请人不在计划中")
+	}
+	if x.target != applicant.Name {
+		return x.skip("非申请人目标,跳过(只对 " + applicant.Name + " 执行)")
 	}
 	commID := x.params.Uint("communityId", 0)
 	if commID == 0 {
