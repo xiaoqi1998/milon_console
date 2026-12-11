@@ -127,9 +127,9 @@ func (a SeedActionSpec) requires(key string) SeedActionSpec {
 	a.RequiredArtifact = key
 	return a
 }
-func (a SeedActionSpec) perTarget() SeedActionSpec    { a.PerTarget = true; return a }
-func (a SeedActionSpec) assertion() SeedActionSpec    { a.Assertion = true; return a }
-func (a SeedActionSpec) critical() SeedActionSpec     { a.Critical = true; return a }
+func (a SeedActionSpec) perTarget() SeedActionSpec { a.PerTarget = true; return a }
+func (a SeedActionSpec) assertion() SeedActionSpec { a.Assertion = true; return a }
+func (a SeedActionSpec) critical() SeedActionSpec  { a.Critical = true; return a }
 func (a SeedActionSpec) tolerable(codes ...int) SeedActionSpec {
 	a.Tolerable = codes
 	return a
@@ -475,12 +475,10 @@ func seedActionCatalog() []SeedActionSpec {
 			pStr("claimant", "领取人", "").desc("留空 = 名单第一个用户"),
 		).perTarget(),
 
-		act(147, "tok.readback_rest", "tokens", "token 域剩余视图回读", []string{"tok.create"}, []string{seedTargetTokens},
-		).perTarget(),
+		act(147, "tok.readback_rest", "tokens", "token 域剩余视图回读", []string{"tok.create"}, []string{seedTargetTokens}).perTarget(),
 
 		// ---------- sftoken 补全(批2) ----------
-		act(150, "sft.split", "sft", "拆份额实测", []string{"sft.slot"}, []string{seedTargetSfts},
-		).perTarget().tolerable(1282, 1287, 1288),
+		act(150, "sft.split", "sft", "拆份额实测", []string{"sft.slot"}, []string{seedTargetSfts}).perTarget().tolerable(1282, 1287, 1288),
 
 		act(151, "sft.approve", "sft", "份额授权实测", []string{"sft.slot"}, []string{seedTargetSfts},
 			pStr("spender", "被授权人", "").desc("留空 = 名单第二个用户"),
@@ -490,22 +488,18 @@ func seedActionCatalog() []SeedActionSpec {
 			pStr("attribute", "属性串", "batch2=true&updated=seed").desc("键=值,& 连接(SFT attribute 书写约定)"),
 		).perTarget(),
 
-		act(153, "sft.meta", "sft", "集合元数据更新", []string{"sft.create"}, []string{seedTargetSfts},
-		).perTarget(),
+		act(153, "sft.meta", "sft", "集合元数据更新", []string{"sft.create"}, []string{seedTargetSfts}).perTarget(),
 
 		act(154, "sft.authority_transfer", "sft", "权限移交实测", []string{"sft.create"}, []string{seedTargetSfts},
 			pStr("victim", "牺牲 SFT", "").desc("留空 = SFT 清单最后一个;五项权限移交不可逆,只对牺牲 SFT 执行"),
 			pStr("newOwner", "接盘人", "").desc("留空 = 名单最后一个用户"),
 		).perTarget(),
 
-		act(155, "sft.backfill", "sft", "记账索引回填", []string{"sft.slot"}, []string{seedTargetSfts},
-		).perTarget(),
+		act(155, "sft.backfill", "sft", "记账索引回填", []string{"sft.slot"}, []string{seedTargetSfts}).perTarget(),
 
-		act(156, "sft.readback_slot", "sft", "槽位维度视图回读", []string{"sft.slot"}, []string{seedTargetSfts},
-		).perTarget(),
+		act(156, "sft.readback_slot", "sft", "槽位维度视图回读", []string{"sft.slot"}, []string{seedTargetSfts}).perTarget(),
 
-		act(157, "sft.readback_rest", "sft", "集合/总量维度视图回读", []string{"sft.create"}, []string{seedTargetSfts},
-		).perTarget(),
+		act(157, "sft.readback_rest", "sft", "集合/总量维度视图回读", []string{"sft.create"}, []string{seedTargetSfts}).perTarget(),
 
 		// ---------- social 补全(批2):全局实体(社区/源应用)自增 ID 用 view 空位探测 ----------
 		act(160, "soc.follow", "social", "关注取关实测", []string{"acct.did"}, []string{seedTargetUsers},
@@ -533,23 +527,23 @@ func seedActionCatalog() []SeedActionSpec {
 
 		act(165, "soc.community_admin", "social", "社区管理实测", []string{"soc.community"}, []string{seedTargetUsers},
 			pStr("adminUser", "候选管理员", "").desc("留空 = 名单第三个用户;Grant→Revoke"),
-			pUint("communityId", "社区 ID", 0).desc("0 = 自动取最新探测位前一个"),
+			pStr("communityDid", "社区 DID", "").desc("留空 = 用 soc.community 落盘的最新社区(2026-12-11 协议:社区 ID 已 DID 化)"),
 		).perTarget(),
 
 		act(166, "soc.hongbao", "social", "社区红包实测", []string{"soc.community"}, []string{seedTargetUsers},
 			pStr("claimant", "领取人", "").desc("留空 = 名单第一个用户"),
 			pStr("token", "红包代币", "").desc("留空 = 第一个普通代币"),
 			pUint("expiresInSec", "过期秒数", 60).bounds(1, 86400),
-			pUint("communityId", "社区 ID", 0).desc("0 = 自动取最新探测位前一个"),
+			pStr("communityDid", "社区 DID", "").desc("留空 = 用 soc.community 落盘的最新社区(2026-12-11 协议:社区 ID 已 DID 化)"),
 		).perTarget(),
 
 		act(167, "soc.request_join", "social", "审批制加入实测", []string{"soc.community"}, []string{seedTargetUsers},
 			pStr("applicant", "申请人", "").desc("留空 = 名单第三个用户"),
-			pUint("communityId", "社区 ID", 0).desc("0 = 自动取最新探测位前一个"),
+			pStr("communityDid", "社区 DID", "").desc("留空 = 用 soc.community 落盘的最新社区(2026-12-11 协议:社区 ID 已 DID 化)"),
 		).perTarget(),
 
 		act(168, "soc.readback", "social", "social 域视图回读", []string{"acct.did"}, []string{seedTargetUsers},
-			pUint("communityId", "社区 ID", 1).desc("回读用;0/1 = 取探测或首个"),
+			pStr("communityDid", "社区 DID", "").desc("留空 = 用 soc.community 落盘的最新社区"),
 		).perTarget(),
 
 		// ---------- identity 补全(批3):不可逆操作全部牺牲实体语义 ----------
@@ -615,7 +609,6 @@ func seedActionCatalog() []SeedActionSpec {
 		act(191, "sys.noop", "system", "system.Noop 写验证", []string{"acct.faucet"}, []string{seedTargetUsers},
 			pStr("user", "签名账户", "").desc("留空 = admin;仅首个目标真正执行"),
 		).perTarget().tolerable(513),
-
 	}
 }
 

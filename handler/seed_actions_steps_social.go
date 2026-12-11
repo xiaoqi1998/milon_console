@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/milon-labs/milon-go-sdk/api"
+	"github.com/milon-labs/milon-go-sdk/crypto"
 	"github.com/milon-labs/milon-go-sdk/provider"
 )
 
@@ -15,25 +16,50 @@ import (
 // socialSeedApp social 域 app 名。
 const socialSeedApp = "social"
 
-// seedNextFreeSocialID 自增 ID 探测:从 1 起逐个调 view(name, id),第一个
-// 「不存在」错误处返回该 ID(下一个可用位)。social 实体(社区/源应用)是
-// 全链共享资源、无创建事件、返回值不进回执——与 staking poolId 同困境,
-// 探测空位是唯一无人工干预的获取路径。上限 64 防御死循环。
-func (r *seedRunner) seedNextFreeSocialID(view string, max int) uint64 {
-	// 参数按 view 名精确给(批2 冒烟实证:两个键一起塞会被编码层拒,
-	// 全部"报错"被误判成空位)
-	key := "community_id"
-	if view == "SourceApp" {
-		key = "source_app_id"
-	}
+// seedNextFreeSourceAppID 源应用自增 ID 探测:从 1 起逐个调 SourceApp view,
+// 第一个「不存在」处返回该 ID(下一个可用位)。仅源应用仍是 u32 自增
+// (2026-12-11 协议:社区已 DID 化,不再适用探测)。
+func (r *seedRunner) seedNextFreeSourceAppID(max int) uint64 {
 	for id := uint64(1); id <= uint64(max); id++ {
-		// err=nil 也可能是链端 Err 载荷({Message,Code} map)——必须 flowViewOK
-		// 判定(批2 二轮冒烟:Community 的解码半截数据被当成功,探测恒返回 0)
-		if v, err := flowCallView(r.mc, socialSeedApp, view, provider.Args{key: id}); err != nil || !flowViewOK(v) {
+		// err=nil 也可能是链端 Err 载荷({Message,Code} map)——必须 flowViewOK 判定
+		if v, err := flowCallView(r.mc, socialSeedApp, "SourceApp", provider.Args{"source_app_id": id}); err != nil || !flowViewOK(v) {
 			return id // 第一个查不到的 = 空位
 		}
 	}
 	return 0
+}
+
+// seedCommunityDidFromEvents 从 CreateCommunity 交易事件提取社区 DID
+// (20B 地址;2026-12-11 协议:community_id(u32) 改为 community_did(Address),
+// did 由链端派生、进创建事件)。排除 GasCharged(typeTag 15206978723640898879)。
+func seedCommunityDidFromEvents(events []api.EventEntry) string {
+	for _, ev := range events {
+		if ev.Data.TypeTag == 15206978723640898879 { // GasCharged
+			continue
+		}
+		if len(ev.Data.Value) >= 20 {
+			if addr, err := crypto.NewAddressFromBytes(ev.Data.Value[:20]); err == nil {
+				return addr.ToBase58()
+			}
+		}
+	}
+	return ""
+}
+
+// seedLatestCommunityDid 从 soc.community 的 stepData 拿最新创建的社区 DID
+// (Community view 现在按 community_did 查,新建实体的解码曾失败导致探测误判,
+// stepData 是创建步的权威落盘)。
+func (r *seedRunner) seedLatestCommunityDid() string {
+	for _, u := range r.plan.Users {
+		m := r.stepData("soc.community", u.Name)
+		if m == nil {
+			continue
+		}
+		if s, ok := m["communityDid"].(string); ok && s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 // seedLatestCommunityID 从 soc.community 的 stepData 拿最新创建的社区 ID
@@ -218,7 +244,7 @@ func actSocSourceApp(x *seedActCtx) seedStepOutcome {
 	} else {
 		r.logf("    + owner(%s) 组织 DID 就绪", admin.Name)
 	}
-	appID := r.seedNextFreeSocialID("SourceApp", 64)
+	appID := r.seedNextFreeSourceAppID(64)
 	if appID == 0 {
 		return x.skip("未探测到可用 source_app_id(1..64 全占用)")
 	}
@@ -274,13 +300,9 @@ func actSocCommunity(x *seedActCtx) seedStepOutcome {
 	if x.target != joiner.Name {
 		return x.skip("非加入人目标,跳过(只对 " + joiner.Name + " 执行)")
 	}
-	commID := r.seedNextFreeSocialID("Community", 64)
-	if commID == 0 {
-		return x.skip("未探测到可用 community_id(1..64 全占用)")
-	}
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "CreateCommunity", provider.Args{
 		"creator": admin.Address, "join_mode": "Open",
-		"uri": "https://community.milon.dev/seed-" + fmt.Sprint(commID) + ".json",
+		"uri": "https://community.milon.dev/seed/" + admin.Name + "-" + x.target + ".json",
 	}, admin)
 	if err != nil {
 		// WaitForTransaction timeout=回执反序列化 bug(SDK 对新资源类型),
@@ -293,6 +315,16 @@ func actSocCommunity(x *seedActCtx) seedStepOutcome {
 		}
 	}
 	x.pushTx(txHash, "CreateCommunity")
+	// 提取社区 DID(链端派生,进创建事件)
+	commDid := ""
+	if res, evErr := r.mc.EventsByTxHash(txHash, nil); evErr == nil && res != nil && res.BodyEventsByTxHash != nil {
+		commDid = seedCommunityDidFromEvents(res.BodyEventsByTxHash.Events)
+	}
+	if commDid == "" {
+		return x.ok("社区已创建但 DID 未从事件提取到(Blocker:提取规则待校准)", map[string]any{
+			"txHash": txHash, "blocker": true,
+		})
+	}
 	// 加入
 	joined := []string{}
 	for i := 0; i < 2; i++ {
@@ -301,7 +333,7 @@ func actSocCommunity(x *seedActCtx) seedStepOutcome {
 			continue
 		}
 		if txJ, err := seedSendSingle(r.mc, socialSeedApp, "JoinCommunity", provider.Args{
-			"member": u.Address, "community_id": commID,
+			"member": u.Address, "community_did": commDid,
 		}, u); err == nil {
 			x.pushTx(txJ, "Join:"+u.Name)
 			joined = append(joined, u.Name)
@@ -312,13 +344,13 @@ func actSocCommunity(x *seedActCtx) seedStepOutcome {
 	// 回读
 	isMember := false
 	if v, verr := flowCallView(r.mc, socialSeedApp, "CommunityMembership", provider.Args{
-		"community_id": commID, "member": joiner.Address}); verr == nil {
+		"community_did": commDid, "member": joiner.Address}); verr == nil {
 		if b, ok := v.(bool); ok {
 			isMember = b
 		}
 	}
-	return x.ok(fmt.Sprintf("社区 id=%d 创建(Open)→加入 %v→回读(%v)", commID, joined, isMember), x.txData(map[string]any{
-		"communityId": commID, "joined": joined, "readback": isMember,
+	return x.ok(fmt.Sprintf("社区 %s 创建(Open)→加入 %v→回读(%v)", shortAddr(commDid), joined, isMember), x.txData(map[string]any{
+		"communityDid": commDid, "joined": joined, "readback": isMember,
 	}))
 }
 
@@ -334,19 +366,19 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 	if x.target != victim.Name {
 		return x.skip("非候选管理员目标,跳过(只对 " + victim.Name + " 执行)")
 	}
-	commID := x.params.Uint("communityId", 0)
-	if commID == 0 {
-		commID = r.seedLatestCommunityID()
+	commDid := x.params.Str("communityDid", "")
+	if commDid == "" {
+		commDid = r.seedLatestCommunityDid()
 	}
-	if commID == 0 {
-		return x.skip("无可用社区(先跑 soc.community)")
+	if commDid == "" {
+		return x.skip("无可用社区 DID(先跑 soc.community)")
 	}
-	detail := []string{fmt.Sprintf("社区 %d", commID)}
+	detail := []string{fmt.Sprintf("社区 %s", shortAddr(commDid))}
 	// UpdateUri(容忍 end-of-buffer:SDK 对 community 资源的回执解码 bug,
 	// 交易大概率已上链——批2 五轮冒烟)
 	if tx, err := seedSendSingle(r.mc, socialSeedApp, "UpdateCommunityUri", provider.Args{
-		"owner": admin.Address, "community_id": commID,
-		"uri": "https://community.milon.dev/seed-" + fmt.Sprint(commID) + "-v2.json",
+		"owner": admin.Address, "community_did": commDid,
+		"uri": "https://community.milon.dev/seed/" + shortAddr(commDid) + "-v2.json",
 	}, admin); err == nil {
 		x.pushTx(tx, "UpdateUri")
 		detail = append(detail, "URI")
@@ -358,7 +390,7 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 	}
 	// Grant→Revoke admin(对候选管理员)
 	if tx, err := seedSendSingle(r.mc, socialSeedApp, "GrantCommunityAdmin", provider.Args{
-		"owner": admin.Address, "community_id": commID, "admin": victim.Address,
+		"owner": admin.Address, "community_did": commDid, "admin": victim.Address,
 	}, admin); err == nil {
 		x.pushTx(tx, "GrantAdmin")
 		detail = append(detail, "grant:"+victim.Name)
@@ -368,7 +400,7 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("grant_admin: %w", err)}
 	}
 	if tx, err := seedSendSingle(r.mc, socialSeedApp, "RevokeCommunityAdmin", provider.Args{
-		"owner": admin.Address, "community_id": commID, "admin": victim.Address,
+		"owner": admin.Address, "community_did": commDid, "admin": victim.Address,
 	}, admin); err == nil {
 		x.pushTx(tx, "RevokeAdmin")
 		detail = append(detail, "revoke")
@@ -376,7 +408,7 @@ func actSocCommunityAdmin(x *seedActCtx) seedStepOutcome {
 		r.logf("    ⚠ revoke_admin(容忍): %v", err)
 	}
 	return x.ok(strings.Join(detail, " → "), x.txData(map[string]any{
-		"communityId": commID, "adminUser": victim.Name,
+		"communityDid": commDid, "adminUser": victim.Name,
 	}))
 }
 
@@ -392,12 +424,12 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	if x.target != claimant.Name {
 		return x.skip("非领取人目标,跳过(只对 " + claimant.Name + " 执行)")
 	}
-	commID := x.params.Uint("communityId", 0)
-	if commID == 0 {
-		commID = r.seedLatestCommunityID()
+	commDid := x.params.Str("communityDid", "")
+	if commDid == "" {
+		commDid = r.seedLatestCommunityDid()
 	}
-	if commID == 0 {
-		return x.skip("无可用社区(先跑 soc.community)")
+	if commDid == "" {
+		return x.skip("无可用社区 DID(先跑 soc.community)")
 	}
 	tok := r.acct(x.params.Str("token", ""))
 	if tok == nil && len(r.plan.Tokens) > 0 {
@@ -428,7 +460,8 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	}
 	expires := uint64(time.Now().UnixMilli()) + x.params.Uint("expiresInSec", 60)*1000
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "CreateHongbao", provider.Args{
-		"creator": admin.Address, "community_id": commID, "token": tok.Address,
+		"creator": admin.Address, "community_did": commDid,
+		"prize":   map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
 		"total_amount": total, "claim_count": uint64(2),
 		"allocation": "Equal", "expires_at_ms": expires, "message": "seed-social-hongbao",
 	}, admin)
@@ -461,8 +494,8 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	} else {
 		claimDetail = "Blocker:红包 ID 未从事件提取到"
 	}
-	return x.ok(fmt.Sprintf("社区 %d 红包 %d(%s)", commID, total, claimDetail), x.txData(map[string]any{
-		"communityId": commID, "total": total, "hongbaoId": hbID,
+	return x.ok(fmt.Sprintf("社区 %s 红包 %d(%s)", shortAddr(commDid), total, claimDetail), x.txData(map[string]any{
+		"communityDid": commDid, "total": total, "hongbaoId": hbID,
 	}))
 }
 
@@ -477,21 +510,21 @@ func actSocRequestJoin(x *seedActCtx) seedStepOutcome {
 	if x.target != applicant.Name {
 		return x.skip("非申请人目标,跳过(只对 " + applicant.Name + " 执行)")
 	}
-	commID := x.params.Uint("communityId", 0)
-	if commID == 0 {
-		commID = r.seedLatestCommunityID()
+	commDid := x.params.Str("communityDid", "")
+	if commDid == "" {
+		commDid = r.seedLatestCommunityDid()
 	}
-	if commID == 0 {
-		return x.skip("无可用社区(先跑 soc.community)")
+	if commDid == "" {
+		return x.skip("无可用社区 DID(先跑 soc.community)")
 	}
 	// 切 Approval 模式
 	if _, err := seedSendSingle(r.mc, socialSeedApp, "SetCommunityJoinMode", provider.Args{
-		"owner": admin.Address, "community_id": commID, "join_mode": "Approval",
+		"owner": admin.Address, "community_did": commDid, "join_mode": "Approval",
 	}, admin); err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("set_join_mode: %w", err)}
 	}
 	txHash, err := seedSendSingle(r.mc, socialSeedApp, "RequestJoinCommunity", provider.Args{
-		"member": applicant.Address, "community_id": commID,
+		"member": applicant.Address, "community_did": commDid,
 	}, applicant)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("request_join: %w", err)}
@@ -499,7 +532,7 @@ func actSocRequestJoin(x *seedActCtx) seedStepOutcome {
 	x.pushTx(txHash, "RequestJoin")
 	// 审批
 	txHash2, err := seedSendSingle(r.mc, socialSeedApp, "ApproveJoinRequest", provider.Args{
-		"admin": admin.Address, "community_id": commID, "member": applicant.Address,
+		"admin": admin.Address, "community_did": commDid, "member": applicant.Address,
 	}, admin)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("approve_join: %w", err)}
@@ -507,15 +540,15 @@ func actSocRequestJoin(x *seedActCtx) seedStepOutcome {
 	x.pushTx(txHash2, "ApproveJoin")
 	// 退出(成员主动;owner 不可退出)
 	txHash3, err := seedSendSingle(r.mc, socialSeedApp, "LeaveCommunity", provider.Args{
-		"member": applicant.Address, "community_id": commID,
+		"member": applicant.Address, "community_did": commDid,
 	}, applicant)
 	if err != nil {
 		r.logf("    ⚠ leave(容忍): %v", err)
 	} else {
 		x.pushTx(txHash3, "Leave")
 	}
-	return x.ok(fmt.Sprintf("社区 %d 审批制: 申请→批准(%s)→退出", commID, applicant.Name), x.txData(map[string]any{
-		"communityId": commID, "applicant": applicant.Name,
+	return x.ok(fmt.Sprintf("社区 %s 审批制: 申请→批准(%s)→退出", shortAddr(commDid), applicant.Name), x.txData(map[string]any{
+		"communityDid": commDid, "applicant": applicant.Name,
 	}))
 }
 
@@ -527,7 +560,10 @@ func actSocReadback(x *seedActCtx) seedStepOutcome {
 	if admin == nil || u1 == nil {
 		return x.skip("admin/用户不在计划中")
 	}
-	commID := x.params.Uint("communityId", 1)
+	commDid := x.params.Str("communityDid", "")
+	if commDid == "" {
+		commDid = r.seedLatestCommunityDid()
+	}
 	views := []struct {
 		name string
 		args provider.Args
@@ -535,12 +571,12 @@ func actSocReadback(x *seedActCtx) seedStepOutcome {
 		{"IsFollowing", provider.Args{"follower": u1.Address, "target": admin.Address}},
 		{"SocialProfile", provider.Args{"owner": u1.Address}},
 		{"FollowSponsorAddress", provider.Args{"target": admin.Address}},
-		{"Community", provider.Args{"community_id": commID}},
-		{"IsCommunityDissolved", provider.Args{"community_id": commID}},
-		{"IsCommunityAdmin", provider.Args{"community_id": commID, "addr": admin.Address}},
-		{"CommunityMembership", provider.Args{"community_id": commID, "member": u1.Address}},
-		{"JoinRequest", provider.Args{"community_id": commID, "member": u1.Address}},
-		{"CanClaimCommunityHongbao", provider.Args{"community_id": commID, "claimant": u1.Address}},
+		{"Community", provider.Args{"community_did": commDid}},
+		{"IsCommunityDissolved", provider.Args{"community_did": commDid}},
+		{"IsCommunityAdmin", provider.Args{"community_did": commDid, "admin": admin.Address}},
+		{"CommunityMembership", provider.Args{"community_did": commDid, "member": u1.Address}},
+		{"JoinRequest", provider.Args{"community_did": commDid, "member": u1.Address}},
+		{"CanClaimCommunityHongbao", provider.Args{"community_did": commDid, "claimant": u1.Address}},
 		{"SourceApp", provider.Args{"source_app_id": 1}},
 		{"IsSourceAppPublisher", provider.Args{"source_app_id": 1, "publisher": u1.Address}},
 		{"GetReference", provider.Args{"source_app_id": 1, "object_type": "post", "object_id": "seed"}},
