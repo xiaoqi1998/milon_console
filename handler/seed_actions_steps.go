@@ -1755,6 +1755,7 @@ func actTxMilTransfer(x *seedActCtx) seedStepOutcome {
 	if src == nil || dst == nil {
 		return x.failf("转账双方不在计划中")
 	}
+	seedEnsureGas(r, src, 10000)
 	bal, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf",
 		provider.Args{"token": api.MILToken.ToBase58(), "account": src.Address})
 	if err != nil {
