@@ -303,8 +303,10 @@ func actIdnVcAdmin(x *seedActCtx) seedStepOutcome {
 				if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RemoveVcDisclosure", provider.Args{
 					"subject": user.Address, "issuer": issuer.Address, "credential_schema": schema,
 				}, user); err != nil {
-					if seedHasCode(err.Error(), 1032) || seedDomainAlreadyExists(err.Error()) {
-						detail = append(detail, "撤披露容忍(无披露记录)")
+					// 1032 无披露记录 / issuer 不匹配(该用户凭证来自另一 issuer 或被 vc.revoke 过)
+					if seedHasCode(err.Error(), 1032) || seedDomainAlreadyExists(err.Error()) ||
+						strings.Contains(strings.ToLower(err.Error()), "issuer is not") {
+						detail = append(detail, "撤披露容忍(无记录/issuer 不符)")
 					} else {
 						return seedStepOutcome{Err: fmt.Errorf("remove_disclosure: %w", err)}
 					}
