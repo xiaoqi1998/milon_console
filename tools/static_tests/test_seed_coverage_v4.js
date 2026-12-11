@@ -36,13 +36,14 @@ check('汇总条:数值转义', seedCoverageSummaryHtml({ covered: '<b>', total:
 check('汇总条:空数据', seedCoverageSummaryHtml({ covered: 0, total: 0 }).indexOf('width:0%') >= 0 &&
   seedCoverageSummaryHtml({ covered: 0, total: 0 }).indexOf('已覆盖 0%') >= 0);
 
-const row = seedCoverageRowHtml({ app: 'sftoken', covered: 7, total: 46, methods: [] });
+const row = seedCoverageRowHtml({ app: 'sftoken', covered: 7, total: 46, blocked: 0, methods: [] });
 check('app 行:名字 + 进度条 + 覆盖数 + 徽标', row.indexOf('sftoken') >= 0 && row.indexOf('width:15%') >= 0 &&
-  row.indexOf('7 / 46') >= 0 && row.indexOf('39 待建设') >= 0, row);
-check('app 行:未全覆盖用待建设徽标', row.indexOf('seed-badge seed-badge-todo') >= 0);
+  row.indexOf('7 / 46') >= 0 && row.indexOf('39 待归因') >= 0, row);
+check('app 行:有 pending 用待归因徽标', row.indexOf('seed-badge seed-badge-todo') >= 0);
 check('app 行:全覆盖徽标', seedCoverageRowHtml({ app: 'x', covered: 3, total: 3 }).indexOf('全覆盖') >= 0 &&
   seedCoverageRowHtml({ app: 'x', covered: 3, total: 3 }).indexOf('seed-badge-ok') >= 0);
-check('app 行:待建设数 = 总数 - 已覆盖', seedCoverageRowHtml({ app: 'x', covered: 0, total: 15 }).indexOf('15 待建设') >= 0);
+check('app 行:待归因数 = 总数 - 已覆盖 - 已归因', seedCoverageRowHtml({ app: 'x', covered: 0, total: 15, blocked: 0 }).indexOf('15 待归因') >= 0);
+check('app 行:只有已归因时显示不可达徽标', seedCoverageRowHtml({ app: 'x', covered: 2, total: 15, blocked: 13 }).indexOf('13 已归因不可达') >= 0);
 check('app 行:app 名转义', seedCoverageRowHtml({ app: '<b>', covered: 0, total: 1 }).indexOf('<b>') < 0);
 check('app 行:缺字段不出现 NaN / undefined', (() => {
   const h = seedCoverageRowHtml({});
@@ -69,7 +70,7 @@ global.showToast = (m, t) => toasts.push([m, t]);
 global.seedSwitchTab = () => {};
 
 seedCoverageData = { total: 357, covered: 35, apps: [
-  { app: 'system', covered: 0, total: 15, methods: [{ name: 'GetBlock', kind: 'view', covered: false, actions: [] }] },
+  { app: 'system', covered: 0, total: 15, methods: [{ name: 'GetBlock', kind: 'view', covered: false, blocker: 'chain_bootstrap_only', actions: [] }] },
   { app: 'sftoken', covered: 7, total: 46, methods: [
     { name: 'CreateSft', kind: 'tx', covered: true, actions: ['sft.create'] },
     { name: 'Mint', kind: 'tx', covered: false, actions: [] },
@@ -85,7 +86,7 @@ check('渲染:app 行用进度条', box.innerHTML.indexOf('seed-cov-name') >= 0 
 check('渲染:未覆盖的 app 默认展开,全覆盖的收起', /<details class="seed-cov-app" open>[\s\S]{0,220}system/.test(box.innerHTML) &&
   !/<details class="seed-cov-app" open>[\s\S]{0,220}allcovered/.test(box.innerHTML), box.innerHTML.slice(0, 300));
 check('渲染:方法表保留(方法 / 类型 / 状态 / 动作)', box.innerHTML.indexOf('<th>方法</th>') >= 0 && box.innerHTML.indexOf('CreateSft') >= 0 &&
-  box.innerHTML.indexOf('待建设') >= 0);
+  box.innerHTML.indexOf('不可达·') >= 0);
 check('渲染:已覆盖动作仍可跳生成页', box.innerHTML.indexOf('class="btn btn-secondary btn-sm seed-cov-goto" data-entity="sft"') >= 0);
 check('渲染:未知动作只显示代码', box.innerHTML.indexOf('<code>unknown.action</code>') >= 0);
 check('渲染:动作名转义(按钮与代码两种)', (() => {

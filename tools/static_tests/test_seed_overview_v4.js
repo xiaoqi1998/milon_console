@@ -97,7 +97,8 @@ const row = (n) => m.accounts.filter((x) => x.name === n)[0];
 check('账号行取快照地址/私钥', row('admin').address === 'A1' && row('admin').privateKey === KEY_ADMIN && row('admin').curve === 'fndsa512');
 check('账号行角色标签', row('admin').roleLabel === '管理员' && row('kycorg').roleLabel === '签发方' && row('test2').roleLabel === '用户');
 check('快照缺失时地址取派生表', row('kycorg').address === ADDR27);
-check('快照缺失时私钥前端派生兜底', row('kycorg').privateKey === 'derived:issuer:kycorg', row('kycorg').privateKey);
+check('快照缺失时非 legacy 不派生(59415d7:sha256 是种子非私钥)', row('kycorg').privateKey === '' && row('kycorg').keyMissing === true,
+  JSON.stringify([row('kycorg').privateKey, row('kycorg').keyMissing]));
 check('别名来自派生表', row('kycorg').alias === 'seed-kycorg' && row('admin').alias === 'seed-admin' && row('test2').alias === '');
 check('DID 状态带到行上', row('kycorg').did === 'skipped' && row('admin').did === 'ok');
 check('凭证计数落在行上', row('test2').certs === 2 && row('test10').certs === 1 && row('admin').certs === 0);
@@ -184,9 +185,9 @@ const htmlLong = seedOverviewHtml(seedOverviewModel(ds, [{ name: 'admin', addres
 check('HTML 长私钥同样遮蔽', KEY_LONG.length === 2562 && htmlLong.indexOf(KEY_LONG) < 0 && htmlLong.indexOf(KEY_LONG.slice(0, 10) + '…') >= 0 &&
   htmlLong.indexOf(KEY_LONG.slice(0, 11)) < 0, 'privateKey leaked');
 check('HTML 无携带私钥的属性', !/data-priv|data-private/i.test(html));
-check('HTML 复制私钥的按钮只带账户名、每个有私钥的账号一个',
+check('HTML 复制私钥的按钮只带账户名、每个有私钥的账号一个(59415d7 后无私钥账号无按钮)',
   (html.match(/data-kind="key" data-name="/g) || []).length === m.accounts.filter((a) => a.privateKey).length &&
-  m.accounts.every((a) => html.indexOf('data-kind="key" data-name="' + seedEsc(a.name) + '"') >= 0));
+  m.accounts.filter((a) => a.privateKey).every((a) => html.indexOf('data-kind="key" data-name="' + seedEsc(a.name) + '"') >= 0));
 check('HTML 余额列占位', html.indexOf('class="num seed-bal" data-addr="A1"') >= 0 && html.indexOf('data-addr="A1">—<') >= 0);
 check('HTML 有筛选框', html.indexOf('id="seedAcctFilter"') >= 0);
 check('不超过阈值时没有展开按钮', html.indexOf('data-act="fold"') < 0);
@@ -470,7 +471,7 @@ check('入口函数存在', typeof seedRenderDatasetEntities === 'function' && t
     const ea = (n) => merged.accounts.filter((a) => a.name === n)[0];
     check('导出:快照行保留服务端字段,并补上角色 / DID', ea('admin').keyType === 'fndsa512' && ea('admin').privateKey === KEY_ADMIN &&
       ea('admin').role === 'admin' && ea('admin').did === 'ok');
-    check('导出:补进来的账号带地址与私钥', ea('kycorg').address === ADDR27 && ea('kycorg').privateKey === 'derived:issuer:kycorg' && ea('kycorg').role === 'issuer');
+    check('导出:补进来的账号带地址不造私钥(59415d7)', ea('kycorg').address === ADDR27 && !ea('kycorg').privateKey && ea('kycorg').role === 'issuer');
     check('导出文件名', seedExportFileName('milon-devnet-seed-v1', '7737') === 'seed-milon-devnet-seed-v1-7737.json');
     check('导出文件名替换非法字符', seedExportFileName('a/b:c*d e.f', 'x1') === 'seed-a_b_c_d_e_f-x1.json');
     check('导出文件名 tolerate 空值', seedExportFileName('', 'x1') === 'seed-seed-x1.json' && seedExportFileName('ph', '') === 'seed-ph-dataset.json');
