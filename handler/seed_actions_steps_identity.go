@@ -3,6 +3,7 @@ package handler
 
 import (
 	"encoding/hex"
+	"strings"
 	"fmt"
 
 	"github.com/milon-labs/milon-go-sdk/provider"
@@ -277,8 +278,9 @@ func actIdnVcAdmin(x *seedActCtx) seedStepOutcome {
 		if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "UnfreezeVcAttestation", provider.Args{
 			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID,
 		}, issuer); err != nil {
-			if seedHasCode(err.Error(), 1032, 1074) || seedDomainAlreadyExists(err.Error()) {
-				detail = append(detail, "unfreeze 容忍(状态不符)")
+			if seedHasCode(err.Error(), 1032, 1074) || seedDomainAlreadyExists(err.Error()) ||
+				strings.Contains(strings.ToLower(err.Error()), "not frozen") {
+				detail = append(detail, "unfreeze 容忍(状态不符:未被冻结)")
 			} else {
 				return seedStepOutcome{Err: fmt.Errorf("unfreeze vc: %w", err)}
 			}
