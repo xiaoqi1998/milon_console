@@ -114,7 +114,7 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 		return x.skip("红包代币/admin 不在计划中")
 	}
 	// admin 通常不在 mint 矩阵里:先自备补铸(staking 同款),失败容忍(余额检查兜底)
-	if err := seedEnsureTokenBalance(r, victim, admin, 4000); err != nil {
+	if err := seedEnsureTokenBalance(r, victim, admin, 40000); err != nil {
 		r.logf("    ⚠ 红包资产自备失败(%s): %v", victim, err)
 	}
 	have, err := seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
@@ -123,14 +123,22 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", victim, err)}
 	}
 	// 两个红包:可用额度的一半给均分,一半给拼手气(代币动作不留 MIL floor)
-	total, _ := seedAdaptSoftAmount(2000, have/2, 2)
+	total, _ := seedAdaptSoftAmount(20000, have/2, 2)
 	if total == 0 {
 		return seedStepOutcome{Err: fmt.Errorf("红包 %s: admin 余额付不起最小红包", victim), Class: seedErrDeferred}
 	}
 	expires := uint64(time.Now().UnixMilli()) + x.params.Uint("expiresInSec", 2)*1000
-	// HongbaoRules 结构体三字段都要显式给(批2 二轮冒烟:缺 credential_id
-	// 被拒 missing struct field;option 字段传 nil 表示 None)
+	// HongbaoRules 三字段显式给(option 传 nil);资格模式(credential_id/
+	// recipients)必须恰好填一个(2026-12-11 实跑:全空报 "exactly one
+	// eligibility mode required")——用 recipients 名单资格(前两个用户)
 	rules := map[string]any{"credential_id": nil, "recipients": []any{}, "expires_at_ms": expires}
+	if u1 := r.seedPickUser("", 0); u1 != nil {
+		recips := []any{u1.Address}
+		if u2 := r.seedPickUser("", 1); u2 != nil {
+			recips = append(recips, u2.Address)
+		}
+		rules["recipients"] = recips
+	}
 	msg := "seed-hongbao"
 	ids := map[string]string{}
 	for _, kind := range []string{"Equal", "Lucky"} {
@@ -205,7 +213,7 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 	}
 	x.pushTx(txHash, "ClaimHongbao")
 	// 等过期(expires 2s,最多等 15s)
-	deadline := time.Now().Add(15 * time.Second)
+	deadline := time.Now().Add(40 * time.Second)
 	for time.Now().Before(deadline) {
 		info, verr := flowCallView(r.mc, seedHongbaoApp, "HongbaoInfo", provider.Args{"hongbao_id": hb})
 		if verr == nil {

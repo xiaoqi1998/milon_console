@@ -468,7 +468,7 @@ func seedActionCatalog() []SeedActionSpec {
 
 		act(145, "tok.hongbao_create", "tokens", "红包创建实测", []string{"tok.mint"}, []string{seedTargetTokens},
 			pStr("token", "红包代币", "").desc("留空 = 第一个普通代币;其余代币路过 skip"),
-			pUint("expiresInSec", "过期秒数", 2).bounds(1, 3600).desc("给 hongbao_life 的 claim→过期→清算链路留时间"),
+			pUint("expiresInSec", "过期秒数", 30).bounds(1, 3600).desc("给 hongbao_life 的 claim→过期→清算链路留时间(链端对过近的过期会拒)"),
 		).perTarget(),
 
 		act(146, "tok.hongbao_life", "tokens", "红包领取清算实测", []string{"tok.hongbao_create"}, []string{seedTargetUsers},
