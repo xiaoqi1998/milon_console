@@ -174,6 +174,13 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "soc.hongbao", Enabled: true},
 		{ID: "soc.request_join", Enabled: true},
 		{ID: "soc.readback", Enabled: true},
+		// identity 补全(2026-12-11 批3)
+		{ID: "idn.keys", Enabled: true},
+		{ID: "idn.services", Enabled: true},
+		{ID: "idn.deactivate", Enabled: true},
+		{ID: "idn.org_admin", Enabled: true},
+		{ID: "idn.vc_admin", Enabled: true},
+		{ID: "idn.readback_rest", Enabled: true},
 	}
 
 	return []SeedActionPreset{

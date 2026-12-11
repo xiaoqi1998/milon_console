@@ -552,6 +552,32 @@ func seedActionCatalog() []SeedActionSpec {
 			pUint("communityId", "社区 ID", 1).desc("回读用;0/1 = 取探测或首个"),
 		).perTarget(),
 
+		// ---------- identity 补全(批3):不可逆操作全部牺牲实体语义 ----------
+		act(170, "idn.keys", "identity", "DID 密钥增删改", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("user", "目标用户", "").desc("留空 = 名单第一个;仅首个目标真正执行"),
+		).perTarget().tolerable(1040),
+
+		act(171, "idn.services", "identity", "DID 服务端点增改删", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("user", "目标用户", "").desc("留空 = 名单第一个"),
+		).perTarget().tolerable(1045),
+
+		act(172, "idn.deactivate", "identity", "DID 停用实测", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("user", "牺牲用户", "").desc("留空 = 名单最后一个;不可逆,该用户后续 identity 写操作全拒"),
+		).perTarget(),
+
+		act(173, "idn.org_admin", "identity", "组织管理实测", []string{"vc.issue"}, []string{seedTargetIssuers},
+			pStr("org", "牺牲组织", "").desc("留空 = 第二个 issuer;DeactivateOrganization 不可逆"),
+			pBool("deactivate", "实测永久停用", true),
+		).perTarget(),
+
+		act(174, "idn.vc_admin", "identity", "凭证管理实测", []string{"vc.freeze"}, []string{seedTargetCreds},
+			pStr("user", "撤披露用户", "").desc("留空 = 名单第一个持证用户"),
+		).perTarget().tolerable(1032, 1074),
+
+		act(175, "idn.readback_rest", "identity", "identity 域视图回读", []string{"acct.did"}, []string{seedTargetUsers},
+			pStr("user", "目标用户", "").desc("留空 = 名单第一个"),
+		).perTarget(),
+
 	}
 }
 

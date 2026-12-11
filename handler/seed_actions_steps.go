@@ -95,6 +95,14 @@ var seedActionHandlers = map[string]seedActionFn{
 	"soc.hongbao":         actSocHongbao,
 	"soc.request_join":    actSocRequestJoin,
 	"soc.readback":        actSocReadback,
+
+	// 批3 identity 补全
+	"idn.keys":          actIdnKeys,
+	"idn.services":      actIdnServices,
+	"idn.deactivate":    actIdnDeactivate,
+	"idn.org_admin":     actIdnOrgAdmin,
+	"idn.vc_admin":      actIdnVcAdmin,
+	"idn.readback_rest": actIdnReadbackRest,
 }
 
 // ---------- 计划查询辅助 ----------
