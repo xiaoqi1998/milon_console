@@ -88,7 +88,9 @@ func seedActionPresets() []SeedActionPreset {
 	full := []SeedActionConfig{
 		{ID: "acct.faucet", Enabled: true, Params: map[string]any{"count": 100}},
 		{ID: "acct.did", Enabled: true},
-		{ID: "acct.consolidate", Enabled: true},
+		{ID: "acct.consolidate", Enabled: true, Params: map[string]any{
+			"keepPerAccount": 30000, "maxAccounts": 100, "safetyPercent": 130,
+		}},
 		{ID: "ms.create", Enabled: true, Params: map[string]any{
 			"count": 5, "signers": 5, "threshold": 3,
 		}},
