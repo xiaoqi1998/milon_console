@@ -27,6 +27,8 @@ func TestSeedSftTransferBlockedErr(t *testing.T) {
 		{"slot frozen: code 1290", true},
 		{"SFT slot is not transferable", true}, // 新版 SDK 只回文案无数字码
 		{"token is frozen", true},
+		// 2026-12-11 full 实跑实测文案
+		{"invalid SFT parameters: amount transfer is disabled for this slot", true},
 		{"verify queue full, please retry, status 4", false}, // 瞬态
 		{"context deadline exceeded", false},                 // 模糊/超时
 		{"insufficient balance: 513", false},                 // 余额类

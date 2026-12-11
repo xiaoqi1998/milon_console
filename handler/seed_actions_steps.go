@@ -1101,7 +1101,9 @@ func seedSftTransferBlockedErr(msg string, expectCodes []int64) bool {
 		return true
 	}
 	low := strings.ToLower(msg)
-	for _, needle := range []string{"not transferable", "non-transferable", "frozen"} {
+	// 链端实测文案(2026-12-11 full):"amount transfer is disabled for this slot"
+	for _, needle := range []string{"not transferable", "non-transferable", "frozen",
+		"transfer is disabled", "transfer disabled"} {
 		if strings.Contains(low, needle) {
 			return true
 		}
