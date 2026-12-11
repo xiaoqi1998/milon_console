@@ -1524,6 +1524,14 @@ func actCmpCreateToken(x *seedActCtx) seedStepOutcome {
 		"metadata": metadata, "credential_id": credID,
 	}, tok, owner)
 	if err != nil {
+		// 链端把「token(Signer) 地址」当接收方做 VC 校验(错误里 recipient 恒
+		// 等于 token 地址),而代币资源账户不可能持证——该指令在 devNet 上
+		// 对播种器不可达。登记 Blocker,后续合规链动作(create_token 之后的
+		// set_mode/add_requirement/mint_to_minter/accept_transfer)自然级联 skip。
+		if strings.Contains(err.Error(), "required for token recipient") {
+			return x.skip("Blocker:CreateWithCompliance 把 token(Signer) 地址当接收方做 VC 校验," +
+				"代币资源账户不可能持证——该指令 devNet 不可达;后续合规链动作级联跳过")
+		}
 		return seedStepOutcome{Err: fmt.Errorf("create %s: %w", c.Symbol, err)}
 	}
 	return x.txOk(txHash, "合规代币已创建(挂证 "+shortAddr(credID)+")", map[string]any{
