@@ -187,6 +187,10 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 	if claimant == nil {
 		return x.skip("领取人不在计划中")
 	}
+	// 红包只有一份,恒由首个目标领取;其余目标路过(重复领取必 531)
+	if x.target != claimant.Name {
+		return x.skip("非领取人目标,跳过(只对 " + claimant.Name + " 执行)")
+	}
 	// 从 hongbao_create 的 stepData 拿两个红包 ID
 	ids := map[string]string{}
 	for i := range r.plan.Tokens {
@@ -228,7 +232,10 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 	}
 	detail := []string{"claimed"}
 	// 清算推进(StillActive 528 容忍:还没过期就跳过)
-	if txHash, err = seedSendSingle(r.mc, seedHongbaoApp, "RunHongbaoCleanup", provider.Args{
+	// RunHongbaoCleanup 是 sponsor 指令(gas 由链上赞助池代付,IDL 实证
+	// 无 Signer 槽)——用 payer-only 发送;拒绝签名者的报错是 sixth 类
+	// 「expected 0 authorizing accounts」
+	if txHash, err = seedSendPayerOnly(r.mc, seedHongbaoApp, "RunHongbaoCleanup", provider.Args{
 		"hongbao_id": hb,
 	}, claimant); err == nil {
 		x.pushTx(txHash, "RunHongbaoCleanup")
@@ -237,7 +244,7 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("cleanup: %w", err)}
 	}
 	// 退款:直接 Refund 或 Schedule+Run(已在 claim 内过期,通常 Refund 可直接成)
-	if txHash, err = seedSendSingle(r.mc, seedHongbaoApp, "RefundHongbao", provider.Args{
+	if txHash, err = seedSendPayerOnly(r.mc, seedHongbaoApp, "RefundHongbao", provider.Args{
 		"hongbao_id": hb,
 	}, claimant); err == nil {
 		x.pushTx(txHash, "RefundHongbao")
