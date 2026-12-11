@@ -233,17 +233,13 @@
           "type": "AnySigner"
         },
         {
-          "name": "intent_hash",
-          "role": "input",
-          "type": "B256"
-        },
-        {
           "name": "proposal",
           "role": "input",
           "type": "VoteProposal"
         }
       ],
       "discriminator": 52917,
+      "explicit_payment": true,
       "handler": "vote_init",
       "kind": "entry",
       "name": "VoteInit"
@@ -263,12 +259,13 @@
           "type": "AnySigner"
         },
         {
-          "name": "intent_hash",
+          "name": "proposal_hash",
           "role": "input",
           "type": "B256"
         }
       ],
       "discriminator": 24406,
+      "explicit_payment": true,
       "handler": "vote",
       "kind": "entry",
       "name": "Vote"
@@ -302,7 +299,7 @@
       "kind": "view",
       "name": "ListSigners",
       "returns": {
-        "type": "tuple<Account,vec<tuple<PublicKey,u8,u8>>>"
+        "type": "tuple<Account,vec<tuple<SignerIdentity,u8,u8>>>"
       }
     },
     {
@@ -328,7 +325,7 @@
       "kind": "view",
       "name": "ResolveSigners",
       "returns": {
-        "type": "vec<PublicKey>"
+        "type": "vec<SignerIdentity>"
       }
     },
     {
@@ -339,7 +336,7 @@
           "type": "Address"
         },
         {
-          "name": "intent_hash",
+          "name": "proposal_hash",
           "role": "input",
           "type": "B256"
         }
@@ -396,8 +393,8 @@
     {
       "fields": [
         {
-          "name": "pubkey",
-          "type": "PublicKey"
+          "name": "identity",
+          "type": "SignerIdentity"
         },
         {
           "name": "weight",
@@ -420,6 +417,53 @@
       "typeTag": 15157821980119277780
     },
     {
+      "kind": "enum",
+      "name": "SignerIdentity",
+      "typeTag": 616191258765625645,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "array<u8;33>"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Secp256k1"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "B256"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Ed25519"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "array<u8;48>"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Bls12381"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "array<u8;897>"
+            }
+          ],
+          "kind": "tuple",
+          "name": "FnDsa512"
+        }
+      ]
+    },
+    {
       "fields": [
         {
           "name": "instructions",
@@ -437,7 +481,7 @@
     {
       "fields": [
         {
-          "name": "intent_hash",
+          "name": "proposal_hash",
           "type": "B256"
         },
         {
@@ -445,7 +489,7 @@
           "type": "u64"
         },
         {
-          "name": "source_tx_hash",
+          "name": "proposal_tx_hash",
           "type": "B256"
         }
       ],
@@ -603,6 +647,29 @@
       "value": 1024
     }
   ],
+  "events": [
+    {
+      "fields": [
+        {
+          "indexed": false,
+          "name": "proposal_hash",
+          "type": "B256"
+        },
+        {
+          "indexed": true,
+          "name": "proposal_tx_hash",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "owner",
+          "type": "Address"
+        }
+      ],
+      "name": "VoteExecuted",
+      "typeTag": 11399923413773417331
+    }
+  ],
   "errors": [
     {
       "code": 256,
@@ -685,11 +752,6 @@
       "name": "SignatureInvalid"
     },
     {
-      "code": 272,
-      "message": "Keyless session signature verification failed for account: {0:?}",
-      "name": "KeylessSessionVerifyFailed"
-    },
-    {
       "code": 273,
       "message": "Invalid public key",
       "name": "InvalidPublicKey"
@@ -700,13 +762,8 @@
       "name": "AccountNotMultisig"
     },
     {
-      "code": 275,
-      "message": "expires_at_ms must be greater than tx stamp",
-      "name": "ExpiresAtInvalid"
-    },
-    {
       "code": 276,
-      "message": "Vote intent expired",
+      "message": "Vote proposal expired",
       "name": "VoteExpired"
     },
     {
@@ -715,24 +772,9 @@
       "name": "VoteNotReady"
     },
     {
-      "code": 278,
-      "message": "Vote expires_at_ms does not match registered intent",
-      "name": "VoteExpiresMismatch"
-    },
-    {
       "code": 279,
-      "message": "Vote active intent index full (max 8)",
+      "message": "Vote proposal slot already occupied",
       "name": "VoteIndexFull"
-    },
-    {
-      "code": 280,
-      "message": "Vote TTL exceeds 24 hours",
-      "name": "VoteTtlExceeded"
-    },
-    {
-      "code": 281,
-      "message": "Vote proposal does not match intent_hash",
-      "name": "VoteProposalMismatch"
     },
     {
       "code": 282,
@@ -741,7 +783,7 @@
     },
     {
       "code": 283,
-      "message": "Vote proposal wire is invalid",
+      "message": "Invalid vote proposal instructions or authorization bitmap",
       "name": "VoteProposalInvalid"
     },
     {

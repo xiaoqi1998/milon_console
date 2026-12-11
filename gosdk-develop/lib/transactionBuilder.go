@@ -8,6 +8,19 @@ import (
 )
 
 // SigningSlot declares a signature authorization for one account (without secret keys).
+//
+// Gas payment rules (see ValidateWireWith and README 付费模式):
+//   - UnifiedPayerGasOnly: the tx.Payer slot MUST use InstructionIndices=nil
+//     and IncludePayer=true so it only signs bit63; every business signer
+//     signs its own ix bits without IncludePayer.
+//   - UnifiedPayerSignAll: the tx.Payer slot sets both InstructionIndices
+//     (all ix it signs) and IncludePayer=true.
+//   - UnifiedPayerSeparateIx / SplitPayerSelfPay: business signers set
+//     IncludePayer=true on their own slots; tx.Payer is either nil
+//     (SplitPayer) or signs bit63 alone (UnifiedPayerSeparateIx).
+//
+// Regardless of mode, no two TxSigs may authorize both bit63 and the same
+// ix bit — Build/ValidateWireWith rejects this as a conflict.
 type SigningSlot struct {
 	Address            crypto.Address
 	InstructionIndices []uint8
@@ -96,6 +109,18 @@ func (b *TransactionBuilder) AddSignature(account crypto.Address, accountSig Acc
 }
 
 // ApplySlots registers signing slots, declaring each address's authorization scope (without secret keys).
+//
+// Slot shape constraints enforced by ValidateWireWith after Build:
+//   - When b.tx.Payer != nil and a slot's Address equals *b.tx.Payer, using
+//     len(InstructionIndices)>0 with IncludePayer=true is valid
+//     (UnifiedPayerSignAll). Using len(InstructionIndices)==0 with
+//     IncludePayer=true is UnifiedPayerGasOnly / UnifiedPayerSeparateIx.
+//   - When b.tx.Payer == nil, at least one slot per ix MUST set
+//     IncludePayer=true together with that ix index
+//     (SplitPayerSelfPay); a slot with IncludePayer=true and no ix index is
+//     a gas payment mode conflict.
+//   - Two slots MUST NOT set IncludePayer=true while both include the same
+//     ix index — the on-chain builder rejects such transactions.
 func (b *TransactionBuilder) ApplySlots(slots []SigningSlot) *TransactionBuilder {
 	if len(b.errs) > 0 {
 		return b

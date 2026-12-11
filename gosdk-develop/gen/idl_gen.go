@@ -1096,11 +1096,6 @@ provider.IDL{
 						Type: "AnySigner",
 					},
 					provider.Arg{
-						Name: "intent_hash",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
 						Name: "proposal",
 						Role: "input",
 						Type: "VoteProposal",
@@ -1126,7 +1121,7 @@ provider.IDL{
 						Type: "AnySigner",
 					},
 					provider.Arg{
-						Name: "intent_hash",
+						Name: "proposal_hash",
 						Role: "input",
 						Type: "B256",
 					},
@@ -1165,7 +1160,7 @@ provider.IDL{
 				Kind: "view",
 				Name: "ListSigners",
 				Returns: provider.ReturnValue{
-					Type: "tuple<Account,vec<tuple<PublicKey,u8,u8>>>",
+					Type: "tuple<Account,vec<tuple<SignerIdentity,u8,u8>>>",
 				},
 			},
 			provider.Instruction{
@@ -1191,7 +1186,7 @@ provider.IDL{
 				Kind: "view",
 				Name: "ResolveSigners",
 				Returns: provider.ReturnValue{
-					Type: "vec<PublicKey>",
+					Type: "vec<SignerIdentity>",
 				},
 			},
 			provider.Instruction{
@@ -1202,7 +1197,7 @@ provider.IDL{
 						Type: "Address",
 					},
 					provider.Arg{
-						Name: "intent_hash",
+						Name: "proposal_hash",
 						Role: "input",
 						Type: "B256",
 					},
@@ -1259,8 +1254,8 @@ provider.IDL{
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
-						Name: "pubkey",
-						Type: "PublicKey",
+						Name: "identity",
+						Type: "SignerIdentity",
 					},
 					provider.StructField{
 						Name: "weight",
@@ -1283,6 +1278,53 @@ provider.IDL{
 				TypeTag: 15157821980119277780,
 			},
 			provider.IDLType{
+				Variants: []provider.EnumVariant{
+					provider.EnumVariant{
+						Name: "Secp256k1",
+						Kind: "tuple",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "0",
+								Type: "array<u8;33>",
+							},
+						},
+					},
+					provider.EnumVariant{
+						Name: "Ed25519",
+						Kind: "tuple",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "0",
+								Type: "B256",
+							},
+						},
+					},
+					provider.EnumVariant{
+						Name: "Bls12381",
+						Kind: "tuple",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "0",
+								Type: "array<u8;48>",
+							},
+						},
+					},
+					provider.EnumVariant{
+						Name: "FnDsa512",
+						Kind: "tuple",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "0",
+								Type: "array<u8;897>",
+							},
+						},
+					},
+				},
+				Kind: "enum",
+				Name: "SignerIdentity",
+				TypeTag: 616191258765625645,
+			},
+			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
 						Name: "instructions",
@@ -1300,7 +1342,7 @@ provider.IDL{
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
-						Name: "intent_hash",
+						Name: "proposal_hash",
 						Type: "B256",
 					},
 					provider.StructField{
@@ -1308,7 +1350,7 @@ provider.IDL{
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "source_tx_hash",
+						Name: "proposal_tx_hash",
 						Type: "B256",
 					},
 				},
@@ -1429,6 +1471,27 @@ provider.IDL{
 				TypeTag: 10405529814227927951,
 			},
 		},
+		Events: []provider.Event{
+			provider.Event{
+				Name: "VoteExecuted",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "proposal_hash",
+						Type: "B256",
+					},
+					provider.EventField{
+						Name: "proposal_tx_hash",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "owner",
+						Type: "Address",
+					},
+				},
+				TypeTag: 11399923413773417331,
+			},
+		},
 		Errors: []provider.ErrorDef{
 			provider.ErrorDef{
 				Code: 256,
@@ -1511,11 +1574,6 @@ provider.IDL{
 				Name: "SignatureInvalid",
 			},
 			provider.ErrorDef{
-				Code: 272,
-				Message: "Keyless session signature verification failed for account: {0:?}",
-				Name: "KeylessSessionVerifyFailed",
-			},
-			provider.ErrorDef{
 				Code: 273,
 				Message: "Invalid public key",
 				Name: "InvalidPublicKey",
@@ -1526,13 +1584,8 @@ provider.IDL{
 				Name: "AccountNotMultisig",
 			},
 			provider.ErrorDef{
-				Code: 275,
-				Message: "expires_at_ms must be greater than tx stamp",
-				Name: "ExpiresAtInvalid",
-			},
-			provider.ErrorDef{
 				Code: 276,
-				Message: "Vote intent expired",
+				Message: "Vote proposal expired",
 				Name: "VoteExpired",
 			},
 			provider.ErrorDef{
@@ -1541,24 +1594,9 @@ provider.IDL{
 				Name: "VoteNotReady",
 			},
 			provider.ErrorDef{
-				Code: 278,
-				Message: "Vote expires_at_ms does not match registered intent",
-				Name: "VoteExpiresMismatch",
-			},
-			provider.ErrorDef{
 				Code: 279,
-				Message: "Vote active intent index full (max 8)",
+				Message: "Vote proposal slot already occupied",
 				Name: "VoteIndexFull",
-			},
-			provider.ErrorDef{
-				Code: 280,
-				Message: "Vote TTL exceeds 24 hours",
-				Name: "VoteTtlExceeded",
-			},
-			provider.ErrorDef{
-				Code: 281,
-				Message: "Vote proposal does not match intent_hash",
-				Name: "VoteProposalMismatch",
 			},
 			provider.ErrorDef{
 				Code: 282,
@@ -1567,7 +1605,7 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 283,
-				Message: "Vote proposal wire is invalid",
+				Message: "Invalid vote proposal instructions or authorization bitmap",
 				Name: "VoteProposalInvalid",
 			},
 			provider.ErrorDef{
@@ -2412,256 +2450,6 @@ provider.IDL{
 						Type: "Address",
 					},
 					provider.Arg{
-						Name: "total_amount",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "claim_count",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "rules",
-						Role: "input",
-						Type: "HongbaoRules",
-					},
-					provider.Arg{
-						Name: "message",
-						Role: "input",
-						Type: "option<String>",
-					},
-				},
-				Discriminator: 56849,
-				Handler: "create_equal_hongbao",
-				Kind: "entry",
-				Name: "CreateEqualHongbao",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "creator",
-						Role: "signer",
-						Type: "Signer",
-					},
-					provider.Arg{
-						Name: "token",
-						Role: "input",
-						Type: "Address",
-					},
-					provider.Arg{
-						Name: "total_amount",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "claim_count",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "rules",
-						Role: "input",
-						Type: "HongbaoRules",
-					},
-					provider.Arg{
-						Name: "message",
-						Role: "input",
-						Type: "option<String>",
-					},
-				},
-				Discriminator: 32577,
-				Handler: "create_lucky_hongbao",
-				Kind: "entry",
-				Name: "CreateLuckyHongbao",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "creator",
-						Role: "signer",
-						Type: "Signer",
-					},
-					provider.Arg{
-						Name: "token",
-						Role: "input",
-						Type: "Address",
-					},
-					provider.Arg{
-						Name: "total_amount",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "claim_count",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "allocation",
-						Role: "input",
-						Type: "HongbaoAllocation",
-					},
-					provider.Arg{
-						Name: "credential_ids",
-						Role: "input",
-						Type: "vec<String>",
-					},
-					provider.Arg{
-						Name: "expires_at_ms",
-						Role: "input",
-						Type: "option<u64>",
-					},
-					provider.Arg{
-						Name: "message",
-						Role: "input",
-						Type: "option<String>",
-					},
-				},
-				Discriminator: 38296,
-				Handler: "create_credential_hongbao",
-				Kind: "entry",
-				Name: "CreateCredentialHongbao",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "creator",
-						Role: "signer",
-						Type: "Signer",
-					},
-					provider.Arg{
-						Name: "token",
-						Role: "input",
-						Type: "Address",
-					},
-					provider.Arg{
-						Name: "total_amount",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "claim_count",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "allocation",
-						Role: "input",
-						Type: "HongbaoAllocation",
-					},
-					provider.Arg{
-						Name: "sft",
-						Role: "input",
-						Type: "Address",
-					},
-					provider.Arg{
-						Name: "min_amount",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "expires_at_ms",
-						Role: "input",
-						Type: "option<u64>",
-					},
-					provider.Arg{
-						Name: "message",
-						Role: "input",
-						Type: "option<String>",
-					},
-				},
-				Discriminator: 18018,
-				Handler: "create_sft_hongbao",
-				Kind: "entry",
-				Name: "CreateSftHongbao",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "claimant",
-						Role: "signer",
-						Type: "Signer",
-					},
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 46748,
-				Handler: "claim_hongbao",
-				Kind: "entry",
-				Name: "ClaimHongbao",
-				Sponsor: true,
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 51292,
-				Handler: "refund_hongbao",
-				Kind: "entry",
-				Name: "RefundHongbao",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 55222,
-				Handler: "schedule_hongbao_refund",
-				Kind: "entry",
-				Name: "ScheduleHongbaoRefund",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 44896,
-				Handler: "run_hongbao_refund",
-				Kind: "entry",
-				Name: "RunHongbaoRefund",
-				Sponsor: true,
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 43410,
-				Handler: "run_hongbao_cleanup",
-				Kind: "entry",
-				Name: "RunHongbaoCleanup",
-				Sponsor: true,
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "creator",
-						Role: "signer",
-						Type: "Signer",
-					},
-					provider.Arg{
-						Name: "token",
-						Role: "input",
-						Type: "Address",
-					},
-					provider.Arg{
 						Name: "start_at_ms",
 						Role: "input",
 						Type: "u64",
@@ -2731,75 +2519,6 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 30775,
-				Handler: "hongbao_message",
-				Kind: "view",
-				Name: "HongbaoMessage",
-				Returns: provider.ReturnValue{
-					Type: "String",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 4156,
-				Handler: "hongbao_info",
-				Kind: "view",
-				Name: "HongbaoInfo",
-				Returns: provider.ReturnValue{
-					Type: "HongbaoState",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 56611,
-				Handler: "hongbao_settlement",
-				Kind: "view",
-				Name: "HongbaoSettlement",
-				Returns: provider.ReturnValue{
-					Type: "HongbaoSettlement",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "hongbao_id",
-						Role: "input",
-						Type: "Address",
-					},
-					provider.Arg{
-						Name: "claimant",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 5289,
-				Handler: "can_claim_hongbao",
-				Kind: "view",
-				Name: "CanClaimHongbao",
-				Returns: provider.ReturnValue{
-					Type: "bool",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
 						Name: "vesting_id",
 						Role: "input",
 						Type: "Address",
@@ -2864,6 +2583,21 @@ provider.IDL{
 				TypeTag: 12540935430733747277,
 			},
 			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "icon",
+						Type: "option<String>",
+					},
+					provider.StructField{
+						Name: "uri",
+						Type: "option<String>",
+					},
+				},
+				Kind: "struct",
+				Name: "TokenMetadataUpdates",
+				TypeTag: 7148194360195132254,
+			},
+			provider.IDLType{
 				Variants: []provider.EnumVariant{
 					provider.EnumVariant{
 						Name: "All",
@@ -2894,197 +2628,6 @@ provider.IDL{
 				Kind: "struct",
 				Name: "Compliance",
 				TypeTag: 11316838900449406443,
-			},
-			provider.IDLType{
-				Variants: []provider.EnumVariant{
-					provider.EnumVariant{
-						Name: "Equal",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "Lucky",
-						Kind: "unit",
-						Fields: nil,
-					},
-				},
-				Kind: "enum",
-				Name: "HongbaoAllocation",
-				TypeTag: 12559390919027217581,
-			},
-			provider.IDLType{
-				Variants: []provider.EnumVariant{
-					provider.EnumVariant{
-						Name: "Credential",
-						Kind: "struct",
-						Fields: []provider.StructField{
-							provider.StructField{
-								Name: "credential_id",
-								Type: "String",
-							},
-						},
-					},
-					provider.EnumVariant{
-						Name: "Recipients",
-						Kind: "struct",
-						Fields: []provider.StructField{
-							provider.StructField{
-								Name: "addresses",
-								Type: "vec<Address>",
-							},
-						},
-					},
-					provider.EnumVariant{
-						Name: "SftHolding",
-						Kind: "struct",
-						Fields: []provider.StructField{
-							provider.StructField{
-								Name: "sft",
-								Type: "Address",
-							},
-							provider.StructField{
-								Name: "min_amount",
-								Type: "u64",
-							},
-						},
-					},
-					provider.EnumVariant{
-						Name: "Credentials",
-						Kind: "struct",
-						Fields: []provider.StructField{
-							provider.StructField{
-								Name: "credential_ids",
-								Type: "vec<String>",
-							},
-						},
-					},
-				},
-				Kind: "enum",
-				Name: "HongbaoEligibility",
-				TypeTag: 7147486567772066656,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "credential_id",
-						Type: "option<String>",
-					},
-					provider.StructField{
-						Name: "recipients",
-						Type: "vec<Address>",
-					},
-					provider.StructField{
-						Name: "expires_at_ms",
-						Type: "option<u64>",
-					},
-				},
-				Kind: "struct",
-				Name: "HongbaoRules",
-				TypeTag: 15766145922554532178,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "creator",
-						Type: "Address",
-					},
-					provider.StructField{
-						Name: "hongbao_id",
-						Type: "Address",
-					},
-					provider.StructField{
-						Name: "token",
-						Type: "Address",
-					},
-					provider.StructField{
-						Name: "total_amount",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "remaining_amount",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "claim_count",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "claimed_count",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "expires_at_ms",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "allocation",
-						Type: "HongbaoAllocation",
-					},
-					provider.StructField{
-						Name: "eligibility",
-						Type: "HongbaoEligibility",
-					},
-					provider.StructField{
-						Name: "claimed_recipients",
-						Type: "u32",
-					},
-				},
-				Kind: "struct",
-				Name: "HongbaoState",
-				TypeTag: 8047344484983905260,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "creator",
-						Type: "Address",
-					},
-					provider.StructField{
-						Name: "status",
-						Type: "u8",
-					},
-					provider.StructField{
-						Name: "claim_records",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "cleanup_cursor",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "HongbaoSettlement",
-				TypeTag: 373282345846871664,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "head",
-						Type: "Address",
-					},
-					provider.StructField{
-						Name: "tail",
-						Type: "Address",
-					},
-				},
-				Kind: "struct",
-				Name: "HongbaoCleanupQueueState",
-				TypeTag: 5496675755488506181,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "due",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "hongbao_id",
-						Type: "Address",
-					},
-				},
-				Kind: "struct",
-				Name: "HongbaoRefundTask",
-				TypeTag: 2796899193011756712,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
@@ -3199,11 +2742,6 @@ provider.IDL{
 			},
 			provider.IDLType{
 				Kind: "builtin",
-				Name: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.IDLType{
-				Kind: "builtin",
 				Name: "u64",
 				TypeTag: 5563585020063213298,
 			},
@@ -3228,6 +2766,11 @@ provider.IDL{
 				Name: "_Metadata",
 				Type: "Metadata",
 				TypeTag: 12540935430733747277,
+			},
+			provider.Resource{
+				Name: "_TokenMetadataUpdates",
+				Type: "TokenMetadataUpdates",
+				TypeTag: 7148194360195132254,
 			},
 			provider.Resource{
 				Name: "_TotalSupply",
@@ -3265,71 +2808,6 @@ provider.IDL{
 				TypeTag: 5563585020063213298,
 			},
 			provider.Resource{
-				Name: "_HongbaoMessage",
-				Type: "String",
-				TypeTag: 8566531010829758022,
-			},
-			provider.Resource{
-				Name: "_Hongbao",
-				Type: "HongbaoState",
-				TypeTag: 8047344484983905260,
-			},
-			provider.Resource{
-				Name: "_HongbaoUsed",
-				Type: "B256",
-				TypeTag: 12016729314829497160,
-			},
-			provider.Resource{
-				Name: "_HongbaoClaimed",
-				Type: "bool",
-				TypeTag: 14785269867199075517,
-			},
-			provider.Resource{
-				Name: "_HongbaoClaimIndex",
-				Type: "Address",
-				TypeTag: 17438174819379414968,
-			},
-			provider.Resource{
-				Name: "_HongbaoSettlement",
-				Type: "HongbaoSettlement",
-				TypeTag: 373282345846871664,
-			},
-			provider.Resource{
-				Name: "_HongbaoCleanupQueue",
-				Type: "HongbaoCleanupQueueState",
-				TypeTag: 5496675755488506181,
-			},
-			provider.Resource{
-				Name: "_HongbaoCleanupNext",
-				Type: "Address",
-				TypeTag: 17438174819379414968,
-			},
-			provider.Resource{
-				Name: "_HongbaoClaimApp",
-				Type: "u8",
-				TypeTag: 631772817358541784,
-			},
-			provider.Resource{
-				Name: "_HongbaoRefundHeapSize",
-				Type: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.Resource{
-				Name: "_HongbaoRefundTask",
-				Type: "HongbaoRefundTask",
-				TypeTag: 2796899193011756712,
-			},
-			provider.Resource{
-				Name: "_HongbaoRefundSlot",
-				Type: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.Resource{
-				Name: "_HongbaoCleanupDue",
-				Type: "u64",
-				TypeTag: 5563585020063213298,
-			},
-			provider.Resource{
 				Name: "_Vesting",
 				Type: "VestingState",
 				TypeTag: 5151897875976358800,
@@ -3341,51 +2819,6 @@ provider.IDL{
 			},
 		},
 		Events: []provider.Event{
-			provider.Event{
-				Name: "HongbaoCreated",
-				Fields: []provider.EventField{
-					provider.EventField{
-						Name: "hongbao_id",
-						Type: "Address",
-						Indexed: true,
-					},
-					provider.EventField{
-						Name: "creator",
-						Type: "Address",
-						Indexed: true,
-					},
-					provider.EventField{
-						Name: "token",
-						Type: "Address",
-						Indexed: true,
-					},
-				},
-				TypeTag: 5552105765182429402,
-			},
-			provider.Event{
-				Name: "HongbaoRefunded",
-				Fields: []provider.EventField{
-					provider.EventField{
-						Name: "hongbao_id",
-						Type: "Address",
-						Indexed: true,
-					},
-					provider.EventField{
-						Name: "creator",
-						Type: "Address",
-						Indexed: true,
-					},
-					provider.EventField{
-						Name: "token",
-						Type: "Address",
-					},
-					provider.EventField{
-						Name: "amount",
-						Type: "u64",
-					},
-				},
-				TypeTag: 1205551104664398759,
-			},
 			provider.Event{
 				Name: "VestingCreated",
 				Fields: []provider.EventField{
@@ -3608,108 +3041,48 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 524,
-				Message: "hongbao not found: {0:?}",
-				Name: "HongbaoNotFound",
-			},
-			provider.ErrorDef{
-				Code: 525,
-				Message: "hongbao id already used: {0:?}",
-				Name: "HongbaoAlreadyExists",
-			},
-			provider.ErrorDef{
-				Code: 526,
-				Message: "hongbao expired: {0:?}",
-				Name: "HongbaoExpired",
-			},
-			provider.ErrorDef{
-				Code: 527,
-				Message: "hongbao is not expired: {0:?}",
-				Name: "HongbaoNotExpired",
-			},
-			provider.ErrorDef{
-				Code: 528,
-				Message: "hongbao is still active: {0:?}",
-				Name: "HongbaoStillActive",
-			},
-			provider.ErrorDef{
-				Code: 529,
-				Message: "invalid hongbao definition: {0}",
-				Name: "InvalidHongbaoDefinition",
-			},
-			provider.ErrorDef{
-				Code: 530,
-				Message: "hongbao claimant is not eligible: {0:?}",
-				Name: "HongbaoNotEligible",
-			},
-			provider.ErrorDef{
-				Code: 531,
-				Message: "hongbao already claimed by: {0:?}",
-				Name: "HongbaoAlreadyClaimed",
-			},
-			provider.ErrorDef{
-				Code: 532,
-				Message: "hongbao escrow invariant violated: {0:?}",
-				Name: "HongbaoEscrowInvariantViolation",
-			},
-			provider.ErrorDef{
-				Code: 533,
-				Message: "secure randomness unavailable: {0}",
-				Name: "HongbaoRandomnessUnavailable",
-			},
-			provider.ErrorDef{
-				Code: 534,
-				Message: "hongbao cleanup wake rejected",
-				Name: "HongbaoCleanupWakeRejected",
-			},
-			provider.ErrorDef{
-				Code: 535,
 				Message: "Transparent IdentityError",
 				Name: "IdentityError",
 			},
 			provider.ErrorDef{
-				Code: 536,
+				Code: 525,
 				Message: "delivery rejected for {0:?}: {1}",
 				Name: "DeliveryRejected",
 			},
 			provider.ErrorDef{
-				Code: 537,
+				Code: 526,
 				Message: "invalid vesting definition: {0}",
 				Name: "InvalidVestingDefinition",
 			},
 			provider.ErrorDef{
-				Code: 538,
+				Code: 527,
 				Message: "vesting not found: {0:?}",
 				Name: "VestingNotFound",
 			},
 			provider.ErrorDef{
-				Code: 539,
+				Code: 528,
 				Message: "vesting id already used: {0:?}",
 				Name: "VestingAlreadyExists",
 			},
 			provider.ErrorDef{
-				Code: 540,
+				Code: 529,
 				Message: "vesting recipient not eligible: {0:?}",
 				Name: "VestingNotEligible",
 			},
 			provider.ErrorDef{
-				Code: 541,
+				Code: 530,
 				Message: "vesting has no claimable amount",
 				Name: "VestingNothingClaimable",
 			},
 			provider.ErrorDef{
-				Code: 542,
+				Code: 531,
 				Message: "vesting creator must be token owner",
 				Name: "VestingOwnerRequired",
 			},
 			provider.ErrorDef{
-				Code: 543,
+				Code: 532,
 				Message: "vesting escrow invariant violated: {0:?}",
 				Name: "VestingEscrowInvariantViolation",
-			},
-			provider.ErrorDef{
-				Code: 544,
-				Message: "Transparent SftError",
-				Name: "SftError",
 			},
 		},
 		Constants: []provider.Constant{
@@ -3742,46 +3115,6 @@ provider.IDL{
 				Name: "GAS_SPONSOR_MINT",
 				Type: "u64",
 				Value: "1_000_000 * 1_000_000",
-			},
-			provider.Constant{
-				Name: "MAX_HONGBAO_CLAIMS",
-				Type: "u64",
-				Value: 1024,
-			},
-			provider.Constant{
-				Name: "HONGBAO_FEE_PER_CLAIM",
-				Type: "u64",
-				Value: 100000,
-			},
-			provider.Constant{
-				Name: "MAX_HONGBAO_RECIPIENTS",
-				Type: "usize",
-				Value: 32,
-			},
-			provider.Constant{
-				Name: "MAX_HONGBAO_CREDENTIALS",
-				Type: "usize",
-				Value: 8,
-			},
-			provider.Constant{
-				Name: "DEFAULT_HONGBAO_EXPIRATION_MS",
-				Type: "u64",
-				Value: 8.64e+07,
-			},
-			provider.Constant{
-				Name: "HONGBAO_CLEANUP_BATCH",
-				Type: "u64",
-				Value: 64,
-			},
-			provider.Constant{
-				Name: "MAX_HONGBAO_MESSAGE_BYTES",
-				Type: "usize",
-				Value: 64,
-			},
-			provider.Constant{
-				Name: "HONGBAO_CLEANUP_INTERVAL_MS",
-				Type: "u64",
-				Value: 1000,
 			},
 			provider.Constant{
 				Name: "MAX_VESTING_RECIPIENTS",
@@ -6003,6 +5336,11 @@ provider.IDL{
 						Kind: "unit",
 						Fields: nil,
 					},
+					provider.EnumVariant{
+						Name: "Community",
+						Kind: "unit",
+						Fields: nil,
+					},
 				},
 				Kind: "enum",
 				Name: "DidSubjectType",
@@ -6735,6 +6073,11 @@ provider.IDL{
 				Code: 1075,
 				Message: "Disclosed VC count exceeds the limit",
 				Name: "TooManyDisclosedVcs",
+			},
+			provider.ErrorDef{
+				Code: 1076,
+				Message: "Community DIDs are managed by Social",
+				Name: "SocialCommunityRequired",
 			},
 		},
 		Constants: []provider.Constant{
@@ -9845,6 +9188,11 @@ provider.IDL{
 						Kind: "unit",
 						Fields: nil,
 					},
+					provider.EnumVariant{
+						Name: "Community",
+						Kind: "unit",
+						Fields: nil,
+					},
 				},
 				Kind: "enum",
 				Name: "DidSubjectType",
@@ -10006,6 +9354,11 @@ provider.IDL{
 				Name: "_AmmLpBalance",
 				Type: "u64",
 				TypeTag: 5563585020063213298,
+			},
+			provider.Resource{
+				Name: "_LastTradeTick",
+				Type: "u32",
+				TypeTag: 5560783464435099345,
 			},
 		},
 		Events: []provider.Event{
@@ -10750,6 +10103,16 @@ provider.IDL{
 				Message: "swap output {0} is below minimum {1}",
 				Name: "MinSwapOutputNotMet",
 			},
+			provider.ErrorDef{
+				Code: 1574,
+				Message: "bid tick {0} is below 70% of reference tick {1}",
+				Name: "BidBelowReferenceBand",
+			},
+			provider.ErrorDef{
+				Code: 1575,
+				Message: "ask tick {0} is above 200% of reference tick {1}",
+				Name: "AskAboveReferenceBand",
+			},
 		},
 		Constants: []provider.Constant{
 			provider.Constant{
@@ -11349,7 +10712,7 @@ provider.IDL{
 			provider.Resource{
 				Name: "_RegisteredValidators",
 				Type: "vec<B256>",
-				TypeTag: 7359110152451899916,
+				TypeTag: 4791731291309498411,
 			},
 		},
 		Errors: []provider.ErrorDef{
@@ -11415,450 +10778,325 @@ provider.IDL{
 provider.IDL{
 		Metadata: provider.Metadata{
 			AppID: 8,
-			Name: "keyless",
-			Description: "Milon keyless app IDL",
+			Name: "hongbao",
+			Description: "Milon hongbao app IDL",
 		},
 		Instructions: []provider.Instruction{
 			provider.Instruction{
-				Args: nil,
-				Discriminator: 7470,
-				Handler: "bootstrap_keyless",
-				Kind: "entry",
-				Name: "BootstrapKeyless",
-			},
-			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "circuit_id",
-						Role: "input",
-						Type: "u32",
+						Name: "claimant",
+						Role: "any_signer",
+						Type: "AnySigner",
 					},
 					provider.Arg{
-						Name: "verifying_key",
+						Name: "hongbao_id",
 						Role: "input",
-						Type: "bytes",
-					},
-					provider.Arg{
-						Name: "constraint_hash",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "max_public_inputs",
-						Role: "input",
-						Type: "u16",
-					},
-					provider.Arg{
-						Name: "supported_algs",
-						Role: "input",
-						Type: "vec<String>",
-					},
-					provider.Arg{
-						Name: "authentication_enabled",
-						Role: "input",
-						Type: "bool",
+						Type: "Address",
 					},
 				},
-				Discriminator: 18924,
-				Handler: "install_zk_circuit",
+				Discriminator: 19390,
+				Handler: "claim_hongbao",
 				Kind: "entry",
-				Name: "InstallZkCircuit",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "jwks",
-						Role: "input",
-						Type: "vec<String>",
-					},
-				},
-				Discriminator: 50524,
-				Handler: "update_jwk_report",
-				Kind: "entry",
-				Name: "UpdateJwkReport",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "issuer",
-						Role: "input",
-						Type: "String",
-					},
-					provider.Arg{
-						Name: "report_version",
-						Role: "input",
-						Type: "u64",
-					},
-					provider.Arg{
-						Name: "jwks",
-						Role: "input",
-						Type: "vec<String>",
-					},
-				},
-				Discriminator: 51814,
-				Handler: "update_versioned_jwk_report",
-				Kind: "entry",
-				Name: "UpdateVersionedJwkReport",
-			},
-			provider.Instruction{
-				Args: nil,
-				Discriminator: 17484,
-				Handler: "prune_inactive_jwk_reports",
-				Kind: "entry",
-				Name: "PruneInactiveJwkReports",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "auth",
-						Role: "input",
-						Type: "Groth16Auth",
-					},
-				},
-				Discriminator: 21310,
-				Handler: "authenticate",
-				Kind: "entry",
-				Name: "Authenticate",
+				Name: "ClaimHongbao",
 				Sponsor: true,
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "auth",
-						Role: "input",
-						Type: "Groth16Auth",
-					},
-					provider.Arg{
-						Name: "owner",
+						Name: "creator",
 						Role: "signer",
 						Type: "Signer",
 					},
+					provider.Arg{
+						Name: "prize",
+						Role: "input",
+						Type: "HongbaoPrize",
+					},
+					provider.Arg{
+						Name: "total_amount",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "claim_count",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "rules",
+						Role: "input",
+						Type: "HongbaoRules",
+					},
+					provider.Arg{
+						Name: "message",
+						Role: "input",
+						Type: "option<String>",
+					},
 				},
-				Discriminator: 59392,
-				Handler: "bind",
+				Discriminator: 18087,
+				Handler: "create_equal_hongbao",
 				Kind: "entry",
-				Name: "Bind",
+				Name: "CreateEqualHongbao",
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "keyless_addr",
+						Name: "creator",
+						Role: "signer",
+						Type: "Signer",
+					},
+					provider.Arg{
+						Name: "prize",
+						Role: "input",
+						Type: "HongbaoPrize",
+					},
+					provider.Arg{
+						Name: "total_amount",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "claim_count",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "rules",
+						Role: "input",
+						Type: "HongbaoRules",
+					},
+					provider.Arg{
+						Name: "message",
+						Role: "input",
+						Type: "option<String>",
+					},
+				},
+				Discriminator: 58535,
+				Handler: "create_lucky_hongbao",
+				Kind: "entry",
+				Name: "CreateLuckyHongbao",
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "creator",
+						Role: "signer",
+						Type: "Signer",
+					},
+					provider.Arg{
+						Name: "prize",
+						Role: "input",
+						Type: "HongbaoPrize",
+					},
+					provider.Arg{
+						Name: "total_amount",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "claim_count",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "allocation",
+						Role: "input",
+						Type: "HongbaoAllocation",
+					},
+					provider.Arg{
+						Name: "credential_ids",
+						Role: "input",
+						Type: "vec<String>",
+					},
+					provider.Arg{
+						Name: "expires_at_ms",
+						Role: "input",
+						Type: "option<u64>",
+					},
+					provider.Arg{
+						Name: "message",
+						Role: "input",
+						Type: "option<String>",
+					},
+				},
+				Discriminator: 58422,
+				Handler: "create_credential_hongbao",
+				Kind: "entry",
+				Name: "CreateCredentialHongbao",
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "creator",
+						Role: "signer",
+						Type: "Signer",
+					},
+					provider.Arg{
+						Name: "prize",
+						Role: "input",
+						Type: "HongbaoPrize",
+					},
+					provider.Arg{
+						Name: "total_amount",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "claim_count",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "allocation",
+						Role: "input",
+						Type: "HongbaoAllocation",
+					},
+					provider.Arg{
+						Name: "sft",
 						Role: "input",
 						Type: "Address",
 					},
 					provider.Arg{
-						Name: "owner",
-						Role: "signer",
-						Type: "Signer",
+						Name: "min_amount",
+						Role: "input",
+						Type: "u64",
+					},
+					provider.Arg{
+						Name: "expires_at_ms",
+						Role: "input",
+						Type: "option<u64>",
+					},
+					provider.Arg{
+						Name: "message",
+						Role: "input",
+						Type: "option<String>",
 					},
 				},
-				Discriminator: 57503,
-				Handler: "unbind",
+				Discriminator: 7544,
+				Handler: "create_sft_hongbao",
 				Kind: "entry",
-				Name: "Unbind",
+				Name: "CreateSftHongbao",
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "session_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "owner",
-						Role: "signer",
-						Type: "Signer",
-					},
-				},
-				Discriminator: 15722,
-				Handler: "revoke_session",
-				Kind: "entry",
-				Name: "RevokeSession",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "audience",
-						Role: "input",
-						Type: "String",
-					},
-					provider.Arg{
-						Name: "registrant",
-						Role: "signer",
-						Type: "Signer",
-					},
-				},
-				Discriminator: 44901,
-				Handler: "register_audience",
-				Kind: "entry",
-				Name: "RegisterAudience",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "display_name",
-						Role: "input",
-						Type: "String",
-					},
-					provider.Arg{
-						Name: "issuer",
-						Role: "input",
-						Type: "String",
-					},
-					provider.Arg{
-						Name: "salt",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "keys",
-						Role: "input",
-						Type: "vec<KeylessVerificationKey>",
-					},
-					provider.Arg{
-						Name: "owner",
-						Role: "signer",
-						Type: "Signer",
-					},
-				},
-				Discriminator: 19418,
-				Handler: "create_static_provider",
-				Kind: "entry",
-				Name: "CreateStaticProvider",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "keys",
-						Role: "input",
-						Type: "vec<KeylessVerificationKey>",
-					},
-					provider.Arg{
-						Name: "invalidate_sessions",
-						Role: "input",
-						Type: "bool",
-					},
-					provider.Arg{
-						Name: "owner",
-						Role: "signer",
-						Type: "Signer",
-					},
-				},
-				Discriminator: 19292,
-				Handler: "update_static_provider_keys",
-				Kind: "entry",
-				Name: "UpdateStaticProviderKeys",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "owner",
+						Name: "hongbao_id",
 						Role: "input",
 						Type: "Address",
 					},
 				},
-				Discriminator: 58087,
-				Handler: "get_sessions",
-				Kind: "view",
-				Name: "GetSessions",
-				Returns: provider.ReturnValue{
-					Type: "vec<SessionEntry>",
-				},
+				Discriminator: 7348,
+				Handler: "schedule_hongbao_refund",
+				Kind: "entry",
+				Name: "ScheduleHongbaoRefund",
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "keyless_addr",
+						Name: "hongbao_id",
 						Role: "input",
 						Type: "Address",
 					},
 				},
-				Discriminator: 4855,
-				Handler: "get_binding",
-				Kind: "view",
-				Name: "GetBinding",
-				Returns: provider.ReturnValue{
-					Type: "option<KeylessBinding>",
-				},
-			},
-			provider.Instruction{
-				Args: nil,
-				Discriminator: 12570,
-				Handler: "list_providers",
-				Kind: "view",
-				Name: "ListProviders",
-				Returns: provider.ReturnValue{
-					Type: "vec<KeylessProvider>",
-				},
+				Discriminator: 48002,
+				Handler: "run_hongbao_refund",
+				Kind: "entry",
+				Name: "RunHongbaoRefund",
+				Sponsor: true,
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-				},
-				Discriminator: 20071,
-				Handler: "get_provider",
-				Kind: "view",
-				Name: "GetProvider",
-				Returns: provider.ReturnValue{
-					Type: "option<KeylessProvider>",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-				},
-				Discriminator: 62602,
-				Handler: "get_provider_status",
-				Kind: "view",
-				Name: "GetProviderStatus",
-				Returns: provider.ReturnValue{
-					Type: "option<KeylessProviderStatus>",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "validator",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-				},
-				Discriminator: 44193,
-				Handler: "get_jwk_report",
-				Kind: "view",
-				Name: "GetJwkReport",
-				Returns: provider.ReturnValue{
-					Type: "option<ValidatorJwkReport>",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "validator",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-				},
-				Discriminator: 40699,
-				Handler: "get_versioned_jwk_report",
-				Kind: "view",
-				Name: "GetVersionedJwkReport",
-				Returns: provider.ReturnValue{
-					Type: "option<VersionedValidatorJwkReport>",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "issuer",
-						Role: "input",
-						Type: "String",
-					},
-					provider.Arg{
-						Name: "kid",
-						Role: "input",
-						Type: "String",
-					},
-					provider.Arg{
-						Name: "algorithm",
-						Role: "input",
-						Type: "String",
-					},
-				},
-				Discriminator: 65396,
-				Handler: "get_selected_jwk",
-				Kind: "view",
-				Name: "GetSelectedJwk",
-				Returns: provider.ReturnValue{
-					Type: "option<String>",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "provider_id",
-						Role: "input",
-						Type: "B256",
-					},
-					provider.Arg{
-						Name: "audience",
-						Role: "input",
-						Type: "String",
-					},
-				},
-				Discriminator: 13840,
-				Handler: "get_audience",
-				Kind: "view",
-				Name: "GetAudience",
-				Returns: provider.ReturnValue{
-					Type: "option<KeylessAudience>",
-				},
-			},
-			provider.Instruction{
-				Args: nil,
-				Discriminator: 12312,
-				Handler: "get_params",
-				Kind: "view",
-				Name: "GetParams",
-				Returns: provider.ReturnValue{
-					Type: "KeylessParams",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "owner",
+						Name: "hongbao_id",
 						Role: "input",
 						Type: "Address",
 					},
 				},
-				Discriminator: 33494,
-				Handler: "is_keyless_account",
+				Discriminator: 34188,
+				Handler: "run_hongbao_cleanup",
+				Kind: "entry",
+				Name: "RunHongbaoCleanup",
+				Sponsor: true,
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "hongbao_id",
+						Role: "input",
+						Type: "Address",
+					},
+				},
+				Discriminator: 27610,
+				Handler: "refund_hongbao",
+				Kind: "entry",
+				Name: "RefundHongbao",
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "hongbao_id",
+						Role: "input",
+						Type: "Address",
+					},
+				},
+				Discriminator: 6673,
+				Handler: "hongbao_message",
 				Kind: "view",
-				Name: "IsKeylessAccount",
+				Name: "HongbaoMessage",
+				Returns: provider.ReturnValue{
+					Type: "String",
+				},
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "hongbao_id",
+						Role: "input",
+						Type: "Address",
+					},
+				},
+				Discriminator: 49362,
+				Handler: "hongbao_info",
+				Kind: "view",
+				Name: "HongbaoInfo",
+				Returns: provider.ReturnValue{
+					Type: "HongbaoState",
+				},
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "hongbao_id",
+						Role: "input",
+						Type: "Address",
+					},
+				},
+				Discriminator: 23341,
+				Handler: "hongbao_settlement",
+				Kind: "view",
+				Name: "HongbaoSettlement",
+				Returns: provider.ReturnValue{
+					Type: "HongbaoSettlement",
+				},
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "hongbao_id",
+						Role: "input",
+						Type: "Address",
+					},
+					provider.Arg{
+						Name: "claimant",
+						Role: "input",
+						Type: "Address",
+					},
+				},
+				Discriminator: 39103,
+				Handler: "can_claim_hongbao",
+				Kind: "view",
+				Name: "CanClaimHongbao",
 				Returns: provider.ReturnValue{
 					Type: "bool",
 				},
@@ -11868,582 +11106,215 @@ provider.IDL{
 			provider.IDLType{
 				Variants: []provider.EnumVariant{
 					provider.EnumVariant{
-						Name: "ProofEncoding",
+						Name: "Equal",
 						Kind: "unit",
 						Fields: nil,
 					},
 					provider.EnumVariant{
-						Name: "VerifyingKeyEncoding",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "PublicInputCount",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "UnsupportedEphemeralKey",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "CircuitIdMismatch",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "InvalidEnvelope",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "CircuitNotRegistered",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "CircuitDisabled",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "AlgorithmNotSupported",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "PublicInputSchemaMismatch",
+						Name: "Lucky",
 						Kind: "unit",
 						Fields: nil,
 					},
 				},
 				Kind: "enum",
-				Name: "Groth16Error",
-				TypeTag: 9192889819722184151,
+				Name: "HongbaoAllocation",
+				TypeTag: 15274201522340999007,
 			},
 			provider.IDLType{
 				Variants: []provider.EnumVariant{
 					provider.EnumVariant{
-						Name: "Single",
-						Kind: "tuple",
+						Name: "Credential",
+						Kind: "struct",
 						Fields: []provider.StructField{
 							provider.StructField{
-								Name: "0",
+								Name: "credential_id",
 								Type: "String",
 							},
 						},
 					},
 					provider.EnumVariant{
-						Name: "Array",
-						Kind: "tuple",
+						Name: "Recipients",
+						Kind: "struct",
 						Fields: []provider.StructField{
 							provider.StructField{
-								Name: "0",
+								Name: "addresses",
+								Type: "vec<Address>",
+							},
+						},
+					},
+					provider.EnumVariant{
+						Name: "SftHolding",
+						Kind: "struct",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "sft",
+								Type: "Address",
+							},
+							provider.StructField{
+								Name: "min_amount",
+								Type: "u64",
+							},
+						},
+					},
+					provider.EnumVariant{
+						Name: "Credentials",
+						Kind: "struct",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "credential_ids",
 								Type: "vec<String>",
 							},
 						},
 					},
 				},
 				Kind: "enum",
-				Name: "StringOrArray",
-				TypeTag: 4792935557077212767,
+				Name: "HongbaoEligibility",
+				TypeTag: 4430621075439712518,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
-						Name: "session_id",
-						Type: "B256",
+						Name: "credential_id",
+						Type: "option<String>",
 					},
 					provider.StructField{
-						Name: "provider_id",
-						Type: "B256",
+						Name: "recipients",
+						Type: "vec<Address>",
 					},
 					provider.StructField{
-						Name: "audience_hash",
-						Type: "B256",
+						Name: "expires_at_ms",
+						Type: "option<u64>",
+					},
+				},
+				Kind: "struct",
+				Name: "HongbaoRules",
+				TypeTag: 15233837739232145944,
+			},
+			provider.IDLType{
+				Variants: []provider.EnumVariant{
+					provider.EnumVariant{
+						Name: "Token",
+						Kind: "struct",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "asset",
+								Type: "Address",
+							},
+						},
+					},
+				},
+				Kind: "enum",
+				Name: "HongbaoPrize",
+				TypeTag: 1808264402603946323,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "head",
+						Type: "Address",
 					},
 					provider.StructField{
-						Name: "session_version",
+						Name: "tail",
+						Type: "Address",
+					},
+				},
+				Kind: "struct",
+				Name: "HongbaoCleanupQueueState",
+				TypeTag: 15368332371917600846,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "due",
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "session_pubkey",
-						Type: "PublicKey",
+						Name: "hongbao_id",
+						Type: "Address",
+					},
+				},
+				Kind: "struct",
+				Name: "HongbaoRefundTask",
+				TypeTag: 6446521873242842029,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "creator",
+						Type: "Address",
+					},
+					provider.StructField{
+						Name: "hongbao_id",
+						Type: "Address",
+					},
+					provider.StructField{
+						Name: "prize",
+						Type: "HongbaoPrize",
+					},
+					provider.StructField{
+						Name: "total_amount",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "remaining_amount",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "claim_count",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "claimed_count",
+						Type: "u64",
 					},
 					provider.StructField{
 						Name: "expires_at_ms",
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "created_at_ms",
-						Type: "u64",
+						Name: "allocation",
+						Type: "HongbaoAllocation",
+					},
+					provider.StructField{
+						Name: "eligibility",
+						Type: "HongbaoEligibility",
+					},
+					provider.StructField{
+						Name: "claimed_recipients",
+						Type: "u32",
 					},
 				},
 				Kind: "struct",
-				Name: "SessionEntry",
-				TypeTag: 10717416294893905038,
+				Name: "HongbaoState",
+				TypeTag: 2670100776839009147,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
-						Name: "session_id",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "valid_until_ms",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "RevokedSession",
-				TypeTag: 10735777272269064136,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "sessions",
-						Type: "vec<SessionEntry>",
-					},
-					provider.StructField{
-						Name: "revoked",
-						Type: "vec<RevokedSession>",
-					},
-				},
-				Kind: "struct",
-				Name: "SessionsState",
-				TypeTag: 12588480061968345616,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "max_session_ttl_ms",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "bind_activation_delay_ms",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessParams",
-				TypeTag: 7742804165053814138,
-			},
-			provider.IDLType{
-				Variants: []provider.EnumVariant{
-					provider.EnumVariant{
-						Name: "BuiltinOidc",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "StaticJwk",
-						Kind: "unit",
-						Fields: nil,
-					},
-				},
-				Kind: "enum",
-				Name: "KeylessProviderKind",
-				TypeTag: 2153794636168183303,
-			},
-			provider.IDLType{
-				Variants: []provider.EnumVariant{
-					provider.EnumVariant{
-						Name: "Rsa",
-						Kind: "struct",
-						Fields: []provider.StructField{
-							provider.StructField{
-								Name: "modulus",
-								Type: "bytes",
-							},
-							provider.StructField{
-								Name: "exponent",
-								Type: "bytes",
-							},
-						},
-					},
-					provider.EnumVariant{
-						Name: "P256",
-						Kind: "struct",
-						Fields: []provider.StructField{
-							provider.StructField{
-								Name: "x",
-								Type: "B256",
-							},
-							provider.StructField{
-								Name: "y",
-								Type: "B256",
-							},
-						},
-					},
-				},
-				Kind: "enum",
-				Name: "KeylessKeyMaterial",
-				TypeTag: 15054311933159222178,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "kid",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "algorithm",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "material",
-						Type: "KeylessKeyMaterial",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessVerificationKey",
-				TypeTag: 17417108057505386078,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "provider_id",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "kind",
-						Type: "KeylessProviderKind",
-					},
-					provider.StructField{
-						Name: "display_name",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "issuer",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "allowed_algs",
-						Type: "vec<String>",
-					},
-					provider.StructField{
-						Name: "max_id_token_age_ms",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "max_session_ttl_ms",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "owner",
-						Type: "option<Address>",
-					},
-					provider.StructField{
-						Name: "keys",
-						Type: "vec<KeylessVerificationKey>",
-					},
-					provider.StructField{
-						Name: "key_revision",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessProvider",
-				TypeTag: 6039969699975818265,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "enabled",
-						Type: "bool",
-					},
-					provider.StructField{
-						Name: "session_version",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessProviderStatus",
-				TypeTag: 6015458750524898907,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "provider_id",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "audience",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "registered_at_ms",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessAudience",
-				TypeTag: 16732686633507861426,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "owner",
+						Name: "creator",
 						Type: "Address",
 					},
 					provider.StructField{
-						Name: "slot_index",
+						Name: "status",
 						Type: "u8",
 					},
 					provider.StructField{
-						Name: "bound_at_ms",
+						Name: "claim_records",
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "active_at_ms",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessBinding",
-				TypeTag: 7983738404475004213,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "provider_id",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "audience_hash",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "bound_at_ms",
+						Name: "cleanup_cursor",
 						Type: "u64",
 					},
 				},
 				Kind: "struct",
-				Name: "KeylessMarker",
-				TypeTag: 13733160811629473206,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "entries",
-						Type: "vec<B256>",
-					},
-				},
-				Kind: "struct",
-				Name: "ProviderIndex",
-				TypeTag: 15624622551745873749,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "validator",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "keys",
-						Type: "vec<String>",
-					},
-				},
-				Kind: "struct",
-				Name: "ValidatorJwkReport",
-				TypeTag: 9801215955308508226,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "reports",
-						Type: "vec<ValidatorJwkReport>",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessJwkReports",
-				TypeTag: 5913680928839638407,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "validator",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "issuer",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "report_version",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "keys",
-						Type: "vec<String>",
-					},
-				},
-				Kind: "struct",
-				Name: "VersionedValidatorJwkReport",
-				TypeTag: 4681731807847511843,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "reports",
-						Type: "vec<VersionedValidatorJwkReport>",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessVersionedJwkReports",
-				TypeTag: 16210363338209716802,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "circuit_id",
-						Type: "u32",
-					},
-					provider.StructField{
-						Name: "verifying_key",
-						Type: "bytes",
-					},
-					provider.StructField{
-						Name: "constraint_hash",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "max_public_inputs",
-						Type: "u16",
-					},
-					provider.StructField{
-						Name: "supported_algs",
-						Type: "vec<String>",
-					},
-					provider.StructField{
-						Name: "enabled",
-						Type: "bool",
-					},
-					provider.StructField{
-						Name: "authentication_enabled",
-						Type: "bool",
-					},
-				},
-				Kind: "struct",
-				Name: "KeylessZkCircuit",
-				TypeTag: 2044003146433446322,
-			},
-			provider.IDLType{
-				Variants: []provider.EnumVariant{
-					provider.EnumVariant{
-						Name: "InvalidJwk",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "InvalidEphemeralKey",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "TooLarge",
-						Kind: "unit",
-						Fields: nil,
-					},
-					provider.EnumVariant{
-						Name: "InvalidEnvelope",
-						Kind: "unit",
-						Fields: nil,
-					},
-				},
-				Kind: "enum",
-				Name: "PublicStatementError",
-				TypeTag: 7938151067451673625,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "circuit_id",
-						Type: "u32",
-					},
-					provider.StructField{
-						Name: "claim",
-						Type: "ZkAuthClaim",
-					},
-					provider.StructField{
-						Name: "proof",
-						Type: "bytes",
-					},
-				},
-				Kind: "struct",
-				Name: "Groth16Auth",
-				TypeTag: 16964812385002816684,
-			},
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "chain_id",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "provider_id",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "issuer",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "algorithm",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "kid",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "jwk_thumbprint",
-						Type: "String",
-					},
-					provider.StructField{
-						Name: "audience_hash",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "address_seed",
-						Type: "B256",
-					},
-					provider.StructField{
-						Name: "ephemeral_pk",
-						Type: "PublicKey",
-					},
-					provider.StructField{
-						Name: "iat_s",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "exp_s",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "session_expiry_ms",
-						Type: "u64",
-					},
-				},
-				Kind: "struct",
-				Name: "ZkAuthClaim",
-				TypeTag: 4485551589117502468,
+				Name: "HongbaoSettlement",
+				TypeTag: 5588666060635835217,
 			},
 			provider.IDLType{
 				Kind: "builtin",
 				Name: "Address",
 				TypeTag: 17438174819379414968,
-			},
-			provider.IDLType{
-				Kind: "builtin",
-				Name: "B256",
-				TypeTag: 12016729314829497160,
-			},
-			provider.IDLType{
-				Kind: "builtin",
-				Name: "PublicKey",
-				TypeTag: 12784977254987571496,
 			},
 			provider.IDLType{
 				Kind: "builtin",
@@ -12454,16 +11325,6 @@ provider.IDL{
 				Kind: "builtin",
 				Name: "bool",
 				TypeTag: 14785269867199075517,
-			},
-			provider.IDLType{
-				Kind: "builtin",
-				Name: "bytes",
-				TypeTag: 10405529814227927951,
-			},
-			provider.IDLType{
-				Kind: "builtin",
-				Name: "u16",
-				TypeTag: 5558799945458185151,
 			},
 			provider.IDLType{
 				Kind: "builtin",
@@ -12480,651 +11341,238 @@ provider.IDL{
 				Name: "u8",
 				TypeTag: 631772817358541784,
 			},
+			provider.IDLType{
+				Kind: "builtin",
+				Name: "B256",
+				TypeTag: 12016729314829497160,
+			},
 		},
 		Resources: []provider.Resource{
 			provider.Resource{
-				Name: "_KeylessSessions",
-				Type: "SessionsState",
-				TypeTag: 12588480061968345616,
+				Name: "_HongbaoCleanupQueue",
+				Type: "HongbaoCleanupQueueState",
+				TypeTag: 15368332371917600846,
 			},
 			provider.Resource{
-				Name: "_KeylessParams",
-				Type: "KeylessParams",
-				TypeTag: 7742804165053814138,
+				Name: "_HongbaoCleanupNext",
+				Type: "Address",
+				TypeTag: 17438174819379414968,
 			},
 			provider.Resource{
-				Name: "_KeylessProvider",
-				Type: "KeylessProvider",
-				TypeTag: 6039969699975818265,
+				Name: "_HongbaoRefundHeapSize",
+				Type: "u32",
+				TypeTag: 5560783464435099345,
 			},
 			provider.Resource{
-				Name: "_KeylessProviderStatus",
-				Type: "KeylessProviderStatus",
-				TypeTag: 6015458750524898907,
+				Name: "_HongbaoRefundTask",
+				Type: "HongbaoRefundTask",
+				TypeTag: 6446521873242842029,
 			},
 			provider.Resource{
-				Name: "_KeylessAudience",
-				Type: "KeylessAudience",
-				TypeTag: 16732686633507861426,
+				Name: "_HongbaoRefundSlot",
+				Type: "u32",
+				TypeTag: 5560783464435099345,
 			},
 			provider.Resource{
-				Name: "_KeylessBinding",
-				Type: "KeylessBinding",
-				TypeTag: 7983738404475004213,
+				Name: "_HongbaoCleanupDue",
+				Type: "u64",
+				TypeTag: 5563585020063213298,
 			},
 			provider.Resource{
-				Name: "_KeylessMarker",
-				Type: "KeylessMarker",
-				TypeTag: 13733160811629473206,
+				Name: "_HongbaoMessage",
+				Type: "String",
+				TypeTag: 8566531010829758022,
 			},
 			provider.Resource{
-				Name: "_ProviderIndex",
-				Type: "ProviderIndex",
-				TypeTag: 15624622551745873749,
+				Name: "_Hongbao",
+				Type: "HongbaoState",
+				TypeTag: 2670100776839009147,
 			},
 			provider.Resource{
-				Name: "_KeylessJwkReports",
-				Type: "KeylessJwkReports",
-				TypeTag: 5913680928839638407,
+				Name: "_HongbaoUsed",
+				Type: "B256",
+				TypeTag: 12016729314829497160,
 			},
 			provider.Resource{
-				Name: "_KeylessVersionedJwkReports",
-				Type: "KeylessVersionedJwkReports",
-				TypeTag: 16210363338209716802,
+				Name: "_HongbaoClaimed",
+				Type: "bool",
+				TypeTag: 14785269867199075517,
 			},
 			provider.Resource{
-				Name: "_KeylessZkCircuit",
-				Type: "KeylessZkCircuit",
-				TypeTag: 2044003146433446322,
+				Name: "_HongbaoClaimIndex",
+				Type: "Address",
+				TypeTag: 17438174819379414968,
+			},
+			provider.Resource{
+				Name: "_HongbaoSettlement",
+				Type: "HongbaoSettlement",
+				TypeTag: 5588666060635835217,
+			},
+			provider.Resource{
+				Name: "_HongbaoClaimApp",
+				Type: "u8",
+				TypeTag: 631772817358541784,
+			},
+		},
+		Events: []provider.Event{
+			provider.Event{
+				Name: "HongbaoCreated",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "hongbao_id",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "creator",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "prize",
+						Type: "HongbaoPrize",
+						Indexed: true,
+					},
+				},
+				TypeTag: 4232758973818914431,
+			},
+			provider.Event{
+				Name: "HongbaoRefunded",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "hongbao_id",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "creator",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "prize",
+						Type: "HongbaoPrize",
+					},
+					provider.EventField{
+						Name: "amount",
+						Type: "u64",
+					},
+				},
+				TypeTag: 13317221899170056034,
 			},
 		},
 		Errors: []provider.ErrorDef{
 			provider.ErrorDef{
 				Code: 2048,
-				Message: "JWT is not valid UTF-8",
-				Name: "JwtInvalidUtf8",
+				Message: "hongbao not found: {0:?}",
+				Name: "HongbaoNotFound",
 			},
 			provider.ErrorDef{
 				Code: 2049,
-				Message: "JWT must have 3 dot-separated parts",
-				Name: "JwtInvalidFormat",
+				Message: "hongbao id already used: {0:?}",
+				Name: "HongbaoAlreadyExists",
 			},
 			provider.ErrorDef{
 				Code: 2050,
-				Message: "JWT base64 decode failed",
-				Name: "JwtBase64Decode",
+				Message: "hongbao expired: {0:?}",
+				Name: "HongbaoExpired",
 			},
 			provider.ErrorDef{
 				Code: 2051,
-				Message: "JWT header parse failed",
-				Name: "JwtHeaderParse",
+				Message: "hongbao is not expired: {0:?}",
+				Name: "HongbaoNotExpired",
 			},
 			provider.ErrorDef{
 				Code: 2052,
-				Message: "JWT payload parse failed",
-				Name: "JwtPayloadParse",
+				Message: "hongbao is still active: {0:?}",
+				Name: "HongbaoStillActive",
 			},
 			provider.ErrorDef{
 				Code: 2053,
-				Message: "JWT missing required field: iss",
-				Name: "JwtMissingIss",
+				Message: "invalid hongbao definition: {0}",
+				Name: "InvalidHongbaoDefinition",
 			},
 			provider.ErrorDef{
 				Code: 2054,
-				Message: "JWT missing required field: sub",
-				Name: "JwtMissingSub",
+				Message: "hongbao claimant is not eligible: {0:?}",
+				Name: "HongbaoNotEligible",
 			},
 			provider.ErrorDef{
 				Code: 2055,
-				Message: "JWT subject exceeds the Keyless hash profile limit",
-				Name: "JwtSubjectTooLong",
+				Message: "hongbao already claimed by: {0:?}",
+				Name: "HongbaoAlreadyClaimed",
 			},
 			provider.ErrorDef{
 				Code: 2056,
-				Message: "JWT missing required field: exp",
-				Name: "JwtMissingExp",
+				Message: "hongbao escrow invariant violated: {0:?}",
+				Name: "HongbaoEscrowInvariantViolation",
 			},
 			provider.ErrorDef{
 				Code: 2057,
-				Message: "JWT missing required field: iat",
-				Name: "JwtMissingIat",
+				Message: "secure randomness unavailable: {0}",
+				Name: "HongbaoRandomnessUnavailable",
 			},
 			provider.ErrorDef{
 				Code: 2058,
-				Message: "JWT missing required field: nonce",
-				Name: "JwtMissingNonce",
+				Message: "hongbao cleanup wake rejected",
+				Name: "HongbaoCleanupWakeRejected",
 			},
 			provider.ErrorDef{
 				Code: 2059,
-				Message: "JWT missing required field: kid in header",
-				Name: "JwtMissingKid",
-			},
-			provider.ErrorDef{
-				Code: 2060,
-				Message: "JWT expired: exp={0} ms",
-				Name: "JwtExpired",
-			},
-			provider.ErrorDef{
-				Code: 2061,
-				Message: "JWT issued in the future: iat={0} ms",
-				Name: "JwtIssuedInFuture",
-			},
-			provider.ErrorDef{
-				Code: 2062,
-				Message: "JWT is too old: age={0} ms",
-				Name: "JwtTooOld",
-			},
-			provider.ErrorDef{
-				Code: 2063,
-				Message: "JWT issuer does not match provider: expected={0}, got={1}",
-				Name: "JwtIssuerMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2064,
-				Message: "JWT audience is not allowed by provider",
-				Name: "JwtAudienceNotAllowed",
-			},
-			provider.ErrorDef{
-				Code: 2065,
-				Message: "multi-audience JWT requires a matching azp",
-				Name: "JwtAzpInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2066,
-				Message: "JWT algorithm not supported: {0}",
-				Name: "JwtAlgorithmUnsupported",
-			},
-			provider.ErrorDef{
-				Code: 2067,
-				Message: "JWT signature verification failed",
-				Name: "JwtSignatureInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2068,
-				Message: "nonce must start with 'milon-keyless-v1.'",
-				Name: "NoncePrefixInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2069,
-				Message: "nonce binary envelope is malformed",
-				Name: "NonceFormatInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2070,
-				Message: "nonce commitment must be 64 hex characters (32 bytes)",
-				Name: "NonceCommitmentLength",
-			},
-			provider.ErrorDef{
-				Code: 2071,
-				Message: "nonce commitment hex decode failed",
-				Name: "NonceCommitmentHex",
-			},
-			provider.ErrorDef{
-				Code: 2072,
-				Message: "nonce expiry parse failed",
-				Name: "NonceExpiryParse",
-			},
-			provider.ErrorDef{
-				Code: 2073,
-				Message: "nonce chain ID mismatch: expected={0}, got={1}",
-				Name: "NonceChainIdMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2074,
-				Message: "nonce provider ID mismatch",
-				Name: "NonceProviderMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2075,
-				Message: "nonce commitment mismatch (ephemeral_pk does not match JWT nonce)",
-				Name: "NonceCommitmentMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2076,
-				Message: "nonce expired: expiry={0} ms",
-				Name: "NonceExpired",
-			},
-			provider.ErrorDef{
-				Code: 2077,
-				Message: "JWK not found: issuer={0}, kid={1}",
-				Name: "JwkNotFound",
-			},
-			provider.ErrorDef{
-				Code: 2078,
-				Message: "JWK parse failed",
-				Name: "JwkParse",
-			},
-			provider.ErrorDef{
-				Code: 2079,
-				Message: "JWK key type mismatch: expected {0}, got {1}",
-				Name: "JwkKeyTypeMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2080,
-				Message: "JWK missing required field: {0}",
-				Name: "JwkMissingField",
-			},
-			provider.ErrorDef{
-				Code: 2081,
-				Message: "JWK base64 decode failed",
-				Name: "JwkBase64Decode",
-			},
-			provider.ErrorDef{
-				Code: 2082,
-				Message: "JWK invalid RSA key",
-				Name: "JwkInvalidRsaKey",
-			},
-			provider.ErrorDef{
-				Code: 2083,
-				Message: "JWK invalid EC key",
-				Name: "JwkInvalidEcKey",
-			},
-			provider.ErrorDef{
-				Code: 2084,
-				Message: "JWK curve mismatch: alg={0}, crv={1}",
-				Name: "JwkCurveMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2085,
-				Message: "ephemeral signature invalid",
-				Name: "EphemeralSignatureInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2086,
-				Message: "timestamp skew too large: {0} ms exceeds limit",
-				Name: "TimestampSkewTooLarge",
-			},
-			provider.ErrorDef{
-				Code: 2087,
-				Message: "session expire out of range: {0}",
-				Name: "SessionExpireOutOfRange",
-			},
-			provider.ErrorDef{
-				Code: 2088,
-				Message: "legacy mock verifier rejects non-empty proof bytes",
-				Name: "MockProofNotEmpty",
-			},
-			provider.ErrorDef{
-				Code: 2089,
-				Message: "session pubkey must be a real signature key",
-				Name: "InvalidSessionPubkey",
-			},
-			provider.ErrorDef{
-				Code: 2090,
-				Message: "session is revoked: {0:?}",
-				Name: "SessionRevoked",
-			},
-			provider.ErrorDef{
-				Code: 2091,
-				Message: "public sponsorship already used for session: {0:?}",
-				Name: "SessionSponsorshipAlreadyUsed",
-			},
-			provider.ErrorDef{
-				Code: 2092,
-				Message: "keyless provider not registered: {0:?}",
-				Name: "ProviderNotRegistered",
-			},
-			provider.ErrorDef{
-				Code: 2093,
-				Message: "keyless provider already registered: {0:?}",
-				Name: "ProviderAlreadyRegistered",
-			},
-			provider.ErrorDef{
-				Code: 2094,
-				Message: "keyless provider is disabled or not active: {0:?}",
-				Name: "ProviderDisabled",
-			},
-			provider.ErrorDef{
-				Code: 2095,
-				Message: "issuer URL must start with https://",
-				Name: "IssuerUrlInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2096,
-				Message: "issuer name must be non-empty and at most 64 bytes",
-				Name: "IssuerNameInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2097,
-				Message: "duplicate jwk entries in key set",
-				Name: "DuplicateJwk",
-			},
-			provider.ErrorDef{
-				Code: 2098,
-				Message: "session not found: {0:?}",
-				Name: "SessionNotFound",
-			},
-			provider.ErrorDef{
-				Code: 2099,
-				Message: "keyless identity already bound: {0:?}",
-				Name: "AlreadyBound",
-			},
-			provider.ErrorDef{
-				Code: 2100,
-				Message: "keyless binding not found: {0:?}",
-				Name: "BindingNotFound",
-			},
-			provider.ErrorDef{
-				Code: 2101,
-				Message: "keyless binding owner mismatch: binding={0:?}, signer={1:?}",
-				Name: "BindingOwnerMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2102,
-				Message: "binding signer slot no longer matches keyless identity: {0:?}",
-				Name: "BindingSignerMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2103,
-				Message: "keyless signer slot not found in owner account",
-				Name: "KeylessSlotNotFound",
-			},
-			provider.ErrorDef{
-				Code: 2104,
-				Message: "JWT base64url encoding is not canonical",
-				Name: "JwtBase64NonCanonical",
-			},
-			provider.ErrorDef{
-				Code: 2105,
-				Message: "JWK snapshot unavailable for provider: {0:?}",
-				Name: "JwkSnapshotUnavailable",
-			},
-			provider.ErrorDef{
-				Code: 2106,
-				Message: "Transparent AccountError",
-				Name: "AccountError",
-			},
-			provider.ErrorDef{
-				Code: 2107,
 				Message: "Transparent TokenError",
 				Name: "TokenError",
 			},
 			provider.ErrorDef{
-				Code: 2108,
-				Message: "JWT algorithm is supported but not allowed by provider: {0}",
-				Name: "JwtAlgorithmNotAllowed",
+				Code: 2060,
+				Message: "Transparent IdentityError",
+				Name: "IdentityError",
 			},
 			provider.ErrorDef{
-				Code: 2109,
-				Message: "JWK algorithm mismatch: expected={0}, got={1}",
-				Name: "JwkAlgorithmMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2110,
-				Message: "JWK use must be 'sig', got={0}",
-				Name: "JwkUseInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2111,
-				Message: "JWK key_ops must contain 'verify'",
-				Name: "JwkKeyOpsInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2112,
-				Message: "provider allowed algorithms contain duplicates",
-				Name: "DuplicateAlgorithm",
-			},
-			provider.ErrorDef{
-				Code: 2113,
-				Message: "keyless bootstrap is only valid in genesis block 0",
-				Name: "GenesisOnly",
-			},
-			provider.ErrorDef{
-				Code: 2114,
-				Message: "keyless registry is already bootstrapped",
-				Name: "AlreadyBootstrapped",
-			},
-			provider.ErrorDef{
-				Code: 2115,
-				Message: "keyless provider kind or ID namespace is invalid",
-				Name: "ProviderKindInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2116,
-				Message: "provider session version overflow",
-				Name: "SessionVersionOverflow",
-			},
-			provider.ErrorDef{
-				Code: 2117,
-				Message: "provider key revision overflow",
-				Name: "KeyRevisionOverflow",
-			},
-			provider.ErrorDef{
-				Code: 2118,
-				Message: "audience must contain 1..=256 UTF-8 bytes",
-				Name: "AudienceInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2119,
-				Message: "audience hash collision",
-				Name: "AudienceHashCollision",
-			},
-			provider.ErrorDef{
-				Code: 2120,
-				Message: "JWT audience array is empty or contains duplicates",
-				Name: "JwtAudienceInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2121,
-				Message: "provider owner does not match transaction signer",
-				Name: "ProviderOwnerMismatch",
-			},
-			provider.ErrorDef{
-				Code: 2122,
-				Message: "ZK circuit ID is invalid",
-				Name: "ZkCircuitIdInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2123,
-				Message: "ZK circuit is already registered: {0}",
-				Name: "ZkCircuitAlreadyRegistered",
-			},
-			provider.ErrorDef{
-				Code: 2124,
-				Message: "ZK circuit verifying key is invalid",
-				Name: "ZkCircuitInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2125,
-				Message: "ZK circuit is not enabled for authentication",
-				Name: "ZkAuthenticationDisabled",
-			},
-			provider.ErrorDef{
-				Code: 2126,
-				Message: "ZK proof verification failed",
-				Name: "ZkProofInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2127,
-				Message: "built-in provider metadata is immutable",
-				Name: "BuiltinProviderImmutable",
-			},
-			provider.ErrorDef{
-				Code: 2128,
-				Message: "custom provider ID is in a reserved namespace",
-				Name: "ReservedProviderId",
-			},
-			provider.ErrorDef{
-				Code: 2129,
-				Message: "static provider must contain 1..=8 keys",
-				Name: "StaticKeyCountInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2130,
-				Message: "static provider kid must be unique and contain 1..=128 bytes",
-				Name: "StaticKeyIdInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2131,
-				Message: "current validator set is unavailable",
-				Name: "ValidatorSetUnavailable",
-			},
-			provider.ErrorDef{
-				Code: 2132,
-				Message: "dynamic JWK set is invalid or exceeds protocol limits",
-				Name: "DynamicJwkSetInvalid",
-			},
-			provider.ErrorDef{
-				Code: 2133,
-				Message: "JWK vote has no unique highest candidate",
-				Name: "JwkVoteTie",
-			},
-			provider.ErrorDef{
-				Code: 2134,
-				Message: "JWK base64url member is not canonical",
-				Name: "JwkThumbprintNonCanonical",
-			},
-			provider.ErrorDef{
-				Code: 2137,
-				Message: "JWK candidate did not reach the validator supermajority threshold",
-				Name: "JwkVoteQuorumNotReached",
-			},
-			provider.ErrorDef{
-				Code: 2138,
-				Message: "JWK report version does not match provider configuration: expected {0}, got {1}",
-				Name: "JwkReportVersionMismatch",
+				Code: 2061,
+				Message: "Transparent SftError",
+				Name: "SftError",
 			},
 		},
 		Constants: []provider.Constant{
 			provider.Constant{
-				Name: "MAX_SIGNING_HEADER_BYTES",
-				Type: "usize",
+				Name: "HONGBAO_CLEANUP_INTERVAL_MS",
+				Type: "u64",
+				Value: 1000,
+			},
+			provider.Constant{
+				Name: "MAX_HONGBAO_CLAIMS",
+				Type: "u64",
 				Value: 1024,
 			},
 			provider.Constant{
-				Name: "MAX_SIGNING_PAYLOAD_BYTES",
-				Type: "usize",
-				Value: 4096,
-			},
-			provider.Constant{
-				Name: "KEYLESS_SPONSOR_SEED",
+				Name: "HONGBAO_FEE_PER_CLAIM",
 				Type: "u64",
-				Value: 0,
+				Value: 100000,
 			},
 			provider.Constant{
-				Name: "KEYLESS_SPONSOR_MINT",
-				Type: "u64",
-				Value: "1_000_000 * 1_000_000",
-			},
-			provider.Constant{
-				Name: "BUILTIN_PROVIDER_TAG",
-				Type: "u8",
-				Value: 0,
-			},
-			provider.Constant{
-				Name: "STATIC_PROVIDER_TAG",
-				Type: "u8",
-				Value: 1,
-			},
-			provider.Constant{
-				Name: "GOOGLE_PROVIDER_ID",
-				Type: "B256",
-				Value: "builtin_provider_id (b\"GOOGLE_OIDC_V1\")",
-			},
-			provider.Constant{
-				Name: "APPLE_PROVIDER_ID",
-				Type: "B256",
-				Value: "builtin_provider_id (b\"APPLE_OIDC_V1\")",
-			},
-			provider.Constant{
-				Name: "MAX_ZK_VERIFYING_KEY_BYTES",
+				Name: "MAX_HONGBAO_RECIPIENTS",
 				Type: "usize",
-				Value: "64 * 1024",
+				Value: 32,
 			},
 			provider.Constant{
-				Name: "COMPACT_RS256_DEV_R1CS_HASH",
-				Type: "B256",
-				Value: "[0x08 , 0x21 , 0x6D , 0x61 , 0x7A , 0x2D , 0xB0 , 0x48 , 0x2D , 0xD3 , 0xD7 , 0x12 , 0x9F , 0x6F , 0x9C , 0xEC , 0x11 , 0x6E , 0xE2 , 0x3B , 0x56 , 0xAC , 0x3E , 0x08 , 0xE1 , 0x3E , 0xC4 , 0x26 , 0xA6 , 0x29 , 0x43 , 0x0D ,]",
+				Name: "MAX_HONGBAO_CREDENTIALS",
+				Type: "usize",
+				Value: 8,
 			},
 			provider.Constant{
-				Name: "COMPACT_RS256_DEV_VK_ACTIVATION_SHA256",
-				Type: "B256",
-				Value: "[0x32 , 0xA1 , 0x7D , 0x5C , 0x42 , 0x54 , 0xA0 , 0xCE , 0x53 , 0x46 , 0x09 , 0xE5 , 0xC8 , 0x5D , 0x27 , 0x3A , 0x95 , 0xC8 , 0x8D , 0x26 , 0xAC , 0x89 , 0x2B , 0x98 , 0x15 , 0xA7 , 0x48 , 0x5C , 0x2F , 0x7F , 0x6A , 0x28 ,]",
-			},
-			provider.Constant{
-				Name: "COMPACT_RS256_DEV_VK_BYTES",
-				Type: "bytes",
-				Value: "& [0xE2 , 0xF2 , 0x6D , 0xBE , 0xA2 , 0x99 , 0xF5 , 0x22 , 0x3B , 0x64 , 0x6C , 0xB1 , 0xFB , 0x33 , 0xEA , 0xDB , 0x05 , 0x9D , 0x94 , 0x07 , 0x55 , 0x9D , 0x74 , 0x41 , 0xDF , 0xD9 , 0x02 , 0xE3 , 0xA7 , 0x9A , 0x4D , 0x2D , 0xAB , 0xB7 , 0x3D , 0xC1 , 0x7F , 0xBC , 0x13 , 0x02 , 0x1E , 0x24 , 0x71 , 0xE0 , 0xC0 , 0x8B , 0xD6 , 0x7D , 0x84 , 0x01 , 0xF5 , 0x2B , 0x73 , 0xD6 , 0xD0 , 0x74 , 0x83 , 0x79 , 0x4C , 0xAD , 0x47 , 0x78 , 0x18 , 0x0E , 0x0C , 0x06 , 0xF3 , 0x3B , 0xBC , 0x4C , 0x79 , 0xA9 , 0xCA , 0xDE , 0xF2 , 0x53 , 0xA6 , 0x80 , 0x84 , 0xD3 , 0x82 , 0xF1 , 0x77 , 0x88 , 0xF8 , 0x85 , 0xC9 , 0xAF , 0xD1 , 0x76 , 0xF7 , 0xCB , 0x2F , 0x03 , 0x67 , 0x89 , 0xED , 0xF6 , 0x92 , 0xD9 , 0x5C , 0xBD , 0xDE , 0x46 , 0xDD , 0xDA , 0x5E , 0xF7 , 0xD4 , 0x22 , 0x43 , 0x67 , 0x79 , 0x44 , 0x5C , 0x5E , 0x66 , 0x00 , 0x6A , 0x42 , 0x76 , 0x1E , 0x1F , 0x12 , 0xEF , 0xDE , 0x00 , 0x18 , 0xC2 , 0x12 , 0xF3 , 0xAE , 0xB7 , 0x85 , 0xE4 , 0x97 , 0x12 , 0xE7 , 0xA9 , 0x35 , 0x33 , 0x49 , 0xAA , 0xF1 , 0x25 , 0x5D , 0xFB , 0x31 , 0xB7 , 0xBF , 0x60 , 0x72 , 0x3A , 0x48 , 0x0D , 0x92 , 0x93 , 0x93 , 0x8E , 0x19 , 0x0D , 0x39 , 0xD7 , 0xB0 , 0x4E , 0xAE , 0xA7 , 0x0E , 0xA1 , 0xCB , 0xB7 , 0x31 , 0x0F , 0x4A , 0x4C , 0xAA , 0x0D , 0xA7 , 0x0B , 0xA6 , 0x1B , 0x71 , 0xDB , 0xDF , 0x6D , 0xED , 0x59 , 0x3B , 0x7E , 0xD0 , 0x22 , 0x0A , 0x8A , 0x39 , 0x2A , 0xC7 , 0x22 , 0x07 , 0xAA , 0xE6 , 0xA0 , 0xFB , 0xB7 , 0xF3 , 0x2A , 0x5C , 0x41 , 0x4F , 0x3F , 0x52 , 0xC9 , 0xD9 , 0x6E , 0x43 , 0x92 , 0x0C , 0x0E , 0xD0 , 0xAD , 0xA5 , 0x02 , 0x24 , 0xA8 , 0xA6 , 0x16 , 0x00 , 0x00 , 0x00 , 0x00 , 0x00 , 0x00 , 0x00 , 0x1E , 0x3F , 0xF0 , 0xB7 , 0x50 , 0xE6 , 0x42 , 0xBA , 0x6D , 0xB8 , 0xEE , 0x47 , 0xE6 , 0x34 , 0x5F , 0x39 , 0x77 , 0xC8 , 0xBD , 0x80 , 0x65 , 0x4B , 0x4C , 0x67 , 0xB8 , 0x6A , 0x4B , 0xBA , 0xE6 , 0x0E , 0x70 , 0x8F , 0xDB , 0x23 , 0x67 , 0x26 , 0xCD , 0x80 , 0x1F , 0x36 , 0xC1 , 0xD9 , 0x7E , 0xCC , 0x8B , 0x6D , 0xB6 , 0x4B , 0x5C , 0xF3 , 0x5D , 0x64 , 0x2D , 0x38 , 0xF1 , 0x2D , 0x3F , 0xC6 , 0xAA , 0x3E , 0x2E , 0x44 , 0x7F , 0x0B , 0x36 , 0xAA , 0xD8 , 0xF6 , 0x6D , 0x0A , 0xE4 , 0xC7 , 0xEA , 0x4F , 0x74 , 0x7A , 0xA4 , 0x11 , 0x43 , 0x31 , 0xE3 , 0x30 , 0x24 , 0x6E , 0x02 , 0x6D , 0xB0 , 0x4D , 0xD1 , 0x61 , 0x45 , 0x76 , 0x81 , 0x5E , 0x6A , 0x1B , 0x3E , 0xC3 , 0xAE , 0x02 , 0x0F , 0x0C , 0xB8 , 0xBB , 0xD5 , 0x2E , 0xA6 , 0x7F , 0x3D , 0x92 , 0x3C , 0x91 , 0x07 , 0xDA , 0x5E , 0x71 , 0xF4 , 0x8D , 0xEF , 0x7A , 0xF2 , 0xB7 , 0x6C , 0xC6 , 0xC4 , 0x57 , 0x55 , 0x0F , 0x66 , 0x37 , 0xCE , 0x4E , 0x63 , 0xF0 , 0xE9 , 0x5B , 0xE8 , 0x6D , 0xC5 , 0x53 , 0xCF , 0x92 , 0x4A , 0x68 , 0x62 , 0xC6 , 0x8F , 0x42 , 0x9D , 0x67 , 0x2B , 0x45 , 0xCC , 0x14 , 0xB1 , 0x56 , 0x6A , 0xE8 , 0x0F , 0x04 , 0xD2 , 0x36 , 0x9C , 0xD7 , 0xC0 , 0x24 , 0x31 , 0x0A , 0x06 , 0xDC , 0xEF , 0x2F , 0xD5 , 0x89 , 0x77 , 0x33 , 0xA2 , 0xE9 , 0x25 , 0xD4 , 0x0B , 0x1F , 0xCD , 0xBB , 0x52 , 0x42 , 0xC3 , 0xF2 , 0x0E , 0x05 , 0x89 , 0x96 , 0x96 , 0xCD , 0x80 , 0x15 , 0x81 , 0x43 , 0x72 , 0x94 , 0x95 , 0x1A , 0xF2 , 0x0B , 0x5B , 0xFB , 0x5A , 0x6B , 0x1E , 0xFF , 0x36 , 0x02 , 0x81 , 0x6B , 0xAB , 0xBF , 0xAD , 0xD4 , 0x65 , 0x0B , 0x37 , 0xA0 , 0x65 , 0x0A , 0x1F , 0xB3 , 0x79 , 0x2A , 0x81 , 0x8F , 0x86 , 0x27 , 0x27 , 0xC0 , 0x1C , 0x65 , 0x91 , 0xFF , 0x0A , 0x91 , 0x46 , 0x4E , 0xE9 , 0xD5 , 0x75 , 0x9B , 0x15 , 0x9F , 0xBC , 0xDE , 0x8C , 0x27 , 0x92 , 0xF2 , 0x19 , 0xA5 , 0xAA , 0xD3 , 0xA2 , 0x28 , 0xB5 , 0xBB , 0x41 , 0x10 , 0x2C , 0xC0 , 0x55 , 0xA2 , 0x09 , 0xA0 , 0x75 , 0x5F , 0x04 , 0x2D , 0x12 , 0x61 , 0xB0 , 0x7B , 0x4C , 0x99 , 0x23 , 0x48 , 0x13 , 0xB1 , 0xEF , 0x13 , 0x4C , 0x9B , 0x8F , 0xA0 , 0x98 , 0xC4 , 0xFA , 0xB0 , 0xF5 , 0x0A , 0xBF , 0xDB , 0x73 , 0x7D , 0x8F , 0x48 , 0x8B , 0xA3 , 0x9E , 0xBE , 0x82 , 0x35 , 0x9E , 0xD9 , 0x81 , 0xD9 , 0x61 , 0xAB , 0xB8 , 0xC1 , 0x1F , 0x51 , 0x56 , 0x21 , 0xF3 , 0x9D , 0x1C , 0x54 , 0x0B , 0xF9 , 0x6D , 0x74 , 0x6D , 0x22 , 0xEA , 0x6D , 0xDA , 0xF9 , 0x21 , 0xD2 , 0x9C , 0x4F , 0xBE , 0x31 , 0x66 , 0x36 , 0x1F , 0x62 , 0x2F , 0xE9 , 0x86 , 0x2E , 0xAD , 0x3E , 0x4A , 0x8C , 0x0C , 0xBF , 0x6E , 0x7D , 0x67 , 0x80 , 0x23 , 0xBD , 0xB6 , 0x10 , 0x72 , 0xA1 , 0x47 , 0xEB , 0x6A , 0x75 , 0x55 , 0x89 , 0x0E , 0xEA , 0xF1 , 0x58 , 0xB2 , 0x2B , 0xC5 , 0x64 , 0xF5 , 0x02 , 0x44 , 0x8A , 0x89 , 0x9E , 0x44 , 0x42 , 0xEB , 0x2C , 0x41 , 0xC8 , 0xF3 , 0x6B , 0x9A , 0xFB , 0xC5 , 0x44 , 0xBD , 0x44 , 0x26 , 0xAF , 0xC0 , 0x09 , 0xC7 , 0xA3 , 0xC5 , 0xB6 , 0x36 , 0xCD , 0x42 , 0x41 , 0x08 , 0x0A , 0xE0 , 0x04 , 0x65 , 0xA1 , 0x59 , 0x16 , 0xD4 , 0xF8 , 0x4F , 0x71 , 0xAF , 0x7A , 0x61 , 0x2C , 0x6D , 0x9E , 0x14 , 0xAE , 0xF1 , 0xCB , 0x87 , 0x13 , 0x36 , 0x78 , 0x85 , 0xB2 , 0x86 , 0xC2 , 0x84 , 0x72 , 0x95 , 0x9D , 0x32 , 0xF9 , 0x58 , 0x19 , 0x7A , 0x7A , 0xD8 , 0x3E , 0x2E , 0xCE , 0xA1 , 0xE7 , 0xBE , 0x61 , 0x0E , 0x6D , 0x4A , 0x45 , 0x37 , 0x6C , 0xE4 , 0xA7 , 0x4A , 0x63 , 0x58 , 0x8E , 0xB0 , 0x2A , 0x60 , 0x76 , 0x07 , 0xB0 , 0xB7 , 0xE9 , 0x5E , 0x2E , 0xFD , 0xE2 , 0x0C , 0x35 , 0x7C , 0x1C , 0x39 , 0xDC , 0xDF , 0xC8 , 0x57 , 0x25 , 0x2D , 0x33 , 0xE8 , 0xB2 , 0x3A , 0xA8 , 0x86 , 0x7C , 0xE8 , 0xAE , 0xFD , 0xEC , 0x94 , 0x57 , 0x89 , 0xA8 , 0xA6 , 0xAE , 0x84 , 0x03 , 0x14 , 0x8F , 0x83 , 0xC6 , 0xBE , 0xCC , 0x94 , 0xEF , 0xB3 , 0xB3 , 0x37 , 0xB6 , 0x5C , 0x53 , 0x26 , 0x8F , 0xE4 , 0x04 , 0xA1 , 0x06 , 0xF0 , 0x12 , 0x4A , 0x26 , 0xF0 , 0x43 , 0xCE , 0x29 , 0x55 , 0x59 , 0x08 , 0x25 , 0x06 , 0xF0 , 0xD3 , 0x7C , 0x85 , 0x22 , 0x70 , 0x8B , 0x08 , 0xC5 , 0x49 , 0x6F , 0xB8 , 0xEE , 0xC9 , 0x76 , 0x63 , 0x0C , 0x95 , 0x65 , 0x2E , 0xBC , 0xDD , 0xEE , 0xEF , 0x07 , 0xB2 , 0x23 , 0x28 , 0xD5 , 0xEC , 0x0C , 0x34 , 0xFB , 0xC3 , 0x30 , 0xB4 , 0x6B , 0xEA , 0x70 , 0x1E , 0xD2 , 0x09 , 0x6B , 0x05 , 0x4C , 0x3A , 0xC4 , 0xE3 , 0x7A , 0x32 , 0x8E , 0x12 , 0x29 , 0xC9 , 0x9E , 0xA7 , 0x0A , 0xA2 , 0xEF , 0xAC , 0xEB , 0xAF , 0x86 , 0xD3 , 0xF3 , 0xA0 , 0x59 , 0x29 , 0x96 , 0x41 , 0x71 , 0xE7 , 0x85 , 0xFB , 0x09 , 0x6E , 0x48 , 0x7C , 0xC4 , 0x4E , 0xDB , 0xAA , 0xB3 , 0x0E , 0xCC , 0x9B , 0x2F , 0x7D , 0x1D , 0x2C , 0x8F , 0xCB , 0x30 , 0x72 , 0x00 , 0xC3 , 0xB5 , 0x88 , 0x0B , 0xBB , 0x3F , 0x6E , 0x62 , 0x0C , 0xD4 , 0x2C , 0x93 , 0x71 , 0xD7 , 0x17 , 0x46 , 0xA6 , 0x9B , 0x2D , 0xEF , 0x33 , 0xD7 , 0x96 , 0x88 , 0xCF , 0x40 , 0xBB , 0x10 , 0xFC , 0x86 , 0x17 , 0x0D , 0xDF , 0x5B , 0x5A , 0x67 , 0x37 , 0x66 , 0xDF , 0x62 , 0x7D , 0x3A , 0x92 , 0x3C , 0x8C , 0x6C , 0x3B , 0x8E , 0x71 , 0xF7 , 0xAD , 0x85 , 0xFA , 0xD9 , 0x9B , 0x87 , 0x1C , 0x8C , 0xB9 , 0xB5 , 0x4F , 0xCA , 0x47 , 0xAE ,]",
-			},
-			provider.Constant{
-				Name: "DEFAULT_MAX_SESSION_TTL_MS",
+				Name: "DEFAULT_HONGBAO_EXPIRATION_MS",
 				Type: "u64",
 				Value: 8.64e+07,
 			},
 			provider.Constant{
-				Name: "DEFAULT_BIND_ACTIVATION_DELAY_MS",
+				Name: "HONGBAO_CLEANUP_BATCH",
 				Type: "u64",
-				Value: 8.64e+07,
+				Value: 64,
 			},
 			provider.Constant{
-				Name: "SESSION_TTL_CEILING_MS",
-				Type: "u64",
-				Value: 6.048e+08,
-			},
-			provider.Constant{
-				Name: "BIND_DELAY_FLOOR_MS",
-				Type: "u64",
-				Value: 3.6e+06,
-			},
-			provider.Constant{
-				Name: "SHA256_DIGEST_INFO_PREFIX",
-				Type: "array<u8;19>",
-				Value: "[0x30 , 0x31 , 0x30 , 0x0D , 0x06 , 0x09 , 0x60 , 0x86 , 0x48 , 0x01 , 0x65 , 0x03 , 0x04 , 0x02 , 0x01 , 0x05 , 0x00 , 0x04 , 0x20 ,]",
-			},
-			provider.Constant{
-				Name: "RSA2048_MODULUS_BYTES",
+				Name: "MAX_HONGBAO_MESSAGE_BYTES",
 				Type: "usize",
-				Value: 256,
-			},
-			provider.Constant{
-				Name: "RSA2048_SIGNATURE_BYTES",
-				Type: "usize",
-				Value: "RSA2048_MODULUS_BYTES",
-			},
-			provider.Constant{
-				Name: "RSA2048_LIMBS",
-				Type: "usize",
-				Value: "RSA2048_MODULUS_BYTES / 4",
-			},
-			provider.Constant{
-				Name: "RSA2048_PRODUCT_LIMBS",
-				Type: "usize",
-				Value: "RSA2048_LIMBS * 2",
-			},
-			provider.Constant{
-				Name: "RSA_MAX_EXPONENT_BYTES",
-				Type: "usize",
-				Value: 4,
-			},
-			provider.Constant{
-				Name: "COMPACT_STAGED_JWT_RS256_CIRCUIT_ID",
-				Type: "u32",
-				Value: 5,
-			},
-			provider.Constant{
-				Name: "STAGED_JWT_PUBLIC_INPUTS",
-				Type: "u16",
-				Value: 21,
-			},
-			provider.Constant{
-				Name: "MAX_GROTH16_PROOF_BYTES",
-				Type: "usize",
-				Value: 256,
-			},
-			provider.Constant{
-				Name: "MAX_ZK_ISSUER_BYTES",
-				Type: "usize",
-				Value: 512,
-			},
-			provider.Constant{
-				Name: "MAX_ZK_KID_BYTES",
-				Type: "usize",
-				Value: 256,
-			},
-			provider.Constant{
-				Name: "MAX_ZK_THUMBPRINT_BYTES",
-				Type: "usize",
-				Value: 128,
+				Value: 64,
 			},
 		},
 	},
@@ -13523,7 +11971,7 @@ provider.IDL{
 				Kind: "entry",
 				Name: "CreateCommunity",
 				Returns: provider.ReturnValue{
-					Type: "u32",
+					Type: "Address",
 				},
 			},
 			provider.Instruction{
@@ -13534,9 +11982,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "uri",
@@ -13557,9 +12005,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "join_mode",
@@ -13580,9 +12028,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "new_owner",
@@ -13603,9 +12051,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 32318,
@@ -13621,9 +12069,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 12783,
@@ -13639,14 +12087,14 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "member",
-						Role: "input",
-						Type: "Address",
+						Role: "signer",
+						Type: "Signer",
 					},
 				},
 				Discriminator: 15042,
@@ -13662,9 +12110,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "admin",
@@ -13685,9 +12133,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "admin",
@@ -13708,9 +12156,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 39196,
@@ -13726,9 +12174,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 57790,
@@ -13744,9 +12192,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 33199,
@@ -13762,9 +12210,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "member",
@@ -13785,9 +12233,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "member",
@@ -13808,9 +12256,9 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 7711,
@@ -13826,20 +12274,20 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
-						Role: "input",
-						Type: "u32",
-					},
-					provider.Arg{
-						Name: "member",
+						Name: "community_did",
 						Role: "input",
 						Type: "Address",
 					},
+					provider.Arg{
+						Name: "members",
+						Role: "input",
+						Type: "vec<Address>",
+					},
 				},
-				Discriminator: 7071,
-				Handler: "remove_community_member",
+				Discriminator: 62596,
+				Handler: "remove_community_members",
 				Kind: "entry",
-				Name: "RemoveCommunityMember",
+				Name: "RemoveCommunityMembers",
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
@@ -13849,14 +12297,14 @@ provider.IDL{
 						Type: "Signer",
 					},
 					provider.Arg{
-						Name: "community_id",
-						Role: "input",
-						Type: "u32",
-					},
-					provider.Arg{
-						Name: "token",
+						Name: "community_did",
 						Role: "input",
 						Type: "Address",
+					},
+					provider.Arg{
+						Name: "prize",
+						Role: "input",
+						Type: "HongbaoPrize",
 					},
 					provider.Arg{
 						Name: "total_amount",
@@ -13893,8 +12341,8 @@ provider.IDL{
 				Args: []provider.Arg{
 					provider.Arg{
 						Name: "claimant",
-						Role: "signer",
-						Type: "Signer",
+						Role: "any_signer",
+						Type: "AnySigner",
 					},
 					provider.Arg{
 						Name: "hongbao_id",
@@ -13990,9 +12438,9 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 59279,
@@ -14006,9 +12454,9 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 				},
 				Discriminator: 23214,
@@ -14022,9 +12470,9 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "admin",
@@ -14043,9 +12491,9 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "member",
@@ -14064,9 +12512,9 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "community_id",
+						Name: "community_did",
 						Role: "input",
-						Type: "u32",
+						Type: "Address",
 					},
 					provider.Arg{
 						Name: "member",
@@ -14116,7 +12564,7 @@ provider.IDL{
 				Kind: "view",
 				Name: "HongbaoCommunity",
 				Returns: provider.ReturnValue{
-					Type: "u32",
+					Type: "Address",
 				},
 			},
 		},
@@ -14259,6 +12707,25 @@ provider.IDL{
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
+						Name: "join_mode",
+						Type: "JoinMode",
+					},
+					provider.StructField{
+						Name: "mutations_enabled",
+						Type: "bool",
+					},
+					provider.StructField{
+						Name: "uri",
+						Type: "String",
+					},
+				},
+				Kind: "struct",
+				Name: "CommunitySettings",
+				TypeTag: 14953250702271763066,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
 						Name: "owner",
 						Type: "Address",
 					},
@@ -14290,7 +12757,24 @@ provider.IDL{
 				},
 				Kind: "enum",
 				Name: "HongbaoAllocation",
-				TypeTag: 12559390919027217581,
+				TypeTag: 15274201522340999007,
+			},
+			provider.IDLType{
+				Variants: []provider.EnumVariant{
+					provider.EnumVariant{
+						Name: "Token",
+						Kind: "struct",
+						Fields: []provider.StructField{
+							provider.StructField{
+								Name: "asset",
+								Type: "Address",
+							},
+						},
+					},
+				},
+				Kind: "enum",
+				Name: "HongbaoPrize",
+				TypeTag: 1808264402603946323,
 			},
 			provider.IDLType{
 				Kind: "builtin",
@@ -14346,8 +12830,8 @@ provider.IDL{
 			},
 			provider.Resource{
 				Name: "_CommunityControl",
-				Type: "CommunityControl",
-				TypeTag: 9957587179171262664,
+				Type: "CommunitySettings",
+				TypeTag: 14953250702271763066,
 			},
 			provider.Resource{
 				Name: "_CommunityAdmin",
@@ -14360,17 +12844,7 @@ provider.IDL{
 				TypeTag: 14785269867199075517,
 			},
 			provider.Resource{
-				Name: "_Membership",
-				Type: "bool",
-				TypeTag: 14785269867199075517,
-			},
-			provider.Resource{
 				Name: "_SourceAppSequence",
-				Type: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.Resource{
-				Name: "_CommunitySequence",
 				Type: "u32",
 				TypeTag: 5560783464435099345,
 			},
@@ -14381,13 +12855,8 @@ provider.IDL{
 			},
 			provider.Resource{
 				Name: "_CommunityHongbao",
-				Type: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.Resource{
-				Name: "_CommunityDissolved",
-				Type: "bool",
-				TypeTag: 14785269867199075517,
+				Type: "Address",
+				TypeTag: 17438174819379414968,
 			},
 			provider.Resource{
 				Name: "_Follow",
@@ -14400,9 +12869,9 @@ provider.IDL{
 				TypeTag: 14805218812742557103,
 			},
 			provider.Resource{
-				Name: "_SponsoredFollowUsed",
-				Type: "bool",
-				TypeTag: 14785269867199075517,
+				Name: "_CommunityMemberCount",
+				Type: "u32",
+				TypeTag: 5560783464435099345,
 			},
 		},
 		Errors: []provider.ErrorDef{
@@ -14418,8 +12887,8 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 2562,
-				Message: "community ID sequence is exhausted",
-				Name: "CommunityIdExhausted",
+				Message: "community controller must be a personal or organization DID",
+				Name: "InvalidCommunityController",
 			},
 			provider.ErrorDef{
 				Code: 2563,
@@ -14588,63 +13057,83 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 2596,
+				Message: "Transparent HongbaoError",
+				Name: "HongbaoError",
+			},
+			provider.ErrorDef{
+				Code: 2597,
 				Message: "community hongbao not found: {0:?}",
 				Name: "CommunityHongbaoNotFound",
 			},
 			provider.ErrorDef{
-				Code: 2597,
+				Code: 2598,
 				Message: "the community owner cannot leave",
 				Name: "CannotLeaveCommunityOwner",
 			},
 			provider.ErrorDef{
-				Code: 2598,
+				Code: 2599,
 				Message: "community is dissolved: {0}",
 				Name: "CommunityDissolved",
 			},
 			provider.ErrorDef{
-				Code: 2599,
+				Code: 2600,
 				Message: "cannot follow yourself",
 				Name: "CannotFollowSelf",
 			},
 			provider.ErrorDef{
-				Code: 2600,
+				Code: 2601,
 				Message: "already following: {0:?}",
 				Name: "AlreadyFollowing",
 			},
 			provider.ErrorDef{
-				Code: 2601,
+				Code: 2602,
 				Message: "not following: {0:?}",
 				Name: "NotFollowing",
 			},
 			provider.ErrorDef{
-				Code: 2602,
+				Code: 2603,
 				Message: "follow sponsor funding amount must be positive",
 				Name: "InvalidFollowSponsorAmount",
 			},
 			provider.ErrorDef{
-				Code: 2603,
+				Code: 2604,
 				Message: "invalid follow sponsor address: {0:?}",
 				Name: "InvalidFollowSponsor",
 			},
 			provider.ErrorDef{
-				Code: 2604,
+				Code: 2605,
 				Message: "follow sponsor not found: {0:?}",
 				Name: "FollowSponsorNotFound",
 			},
 			provider.ErrorDef{
-				Code: 2605,
+				Code: 2606,
 				Message: "follow sponsorship has already been used for this pair",
 				Name: "FollowSponsorshipAlreadyUsed",
 			},
 			provider.ErrorDef{
-				Code: 2606,
+				Code: 2607,
 				Message: "follow sponsor owner required: {0:?}",
 				Name: "FollowSponsorOwnerRequired",
 			},
 			provider.ErrorDef{
-				Code: 2607,
+				Code: 2608,
 				Message: "follow sponsor is closed: {0:?}",
 				Name: "FollowSponsorClosed",
+			},
+			provider.ErrorDef{
+				Code: 2609,
+				Message: "the inviting community administrator must pay for this instruction: {0:?}",
+				Name: "CommunityAdminPayerRequired",
+			},
+			provider.ErrorDef{
+				Code: 2610,
+				Message: "a member removal must contain between 1 and 64 addresses",
+				Name: "InvalidMemberRemovalCount",
+			},
+			provider.ErrorDef{
+				Code: 2611,
+				Message: "remove all members other than the community owner before dissolution",
+				Name: "CommunityOwnerMustBeLastMember",
 			},
 		},
 		Constants: []provider.Constant{
@@ -14657,6 +13146,11 @@ provider.IDL{
 				Name: "MAX_MEMBERS_PER_COMMUNITY",
 				Type: "u32",
 				Value: 10000,
+			},
+			provider.Constant{
+				Name: "MAX_MEMBERS_PER_REMOVAL",
+				Type: "usize",
+				Value: 64,
 			},
 		},
 	},
@@ -17686,15 +16180,19 @@ func (v AccountAccount) ToValue() (map[string]any, error) {
 
 // AccountAccountSigner matches the IDL struct AccountSigner.
 type AccountAccountSigner struct {
-	Pubkey *crypto.PublicKey
+	Identity AccountSignerIdentity
 	Weight uint8
 }
 
 // ToValue converts AccountAccountSigner into the provider wire value (map[string]any).
 func (v AccountAccountSigner) ToValue() (map[string]any, error) {
 	out := make(map[string]any, 2)
-	// pubkey: PublicKey
-	out["pubkey"] = v.Pubkey
+	// identity: SignerIdentity
+	v0, err := toAccountSignerIdentityValue(v.Identity)
+	if err != nil {
+		return nil, err
+	}
+	out["identity"] = v0
 	// weight: u8
 	out["weight"] = v.Weight
 	return out, nil
@@ -17715,6 +16213,51 @@ func (v AccountResolvePolicy) ToValue() (map[string]any, error) {
 		out["min_signers"] = *v.MinSigners
 	}
 	return out, nil
+}
+
+// AccountSignerIdentity matches the IDL enum SignerIdentity.
+type AccountSignerIdentity struct {
+	Variant string // Active variant name
+	Index   uint64 // Active variant index
+	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
+}
+
+// ToValue converts AccountSignerIdentity into the provider wire value (map[string]any).
+func (v AccountSignerIdentity) ToValue() (map[string]any, error) {
+	if v.Variant == "" {
+		return nil, fmt.Errorf("enum SignerIdentity: empty variant")
+	}
+	switch v.Variant {
+	case "Secp256k1":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum SignerIdentity: variant Secp256k1 expects %d fields", len(v.Fields))
+		}
+		var v0 any
+		v0 = v.Fields[0]
+		return map[string]any{"variant": "Secp256k1", "fields": []any{v0}}, nil
+	case "Ed25519":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum SignerIdentity: variant Ed25519 expects %d fields", len(v.Fields))
+		}
+		var v0 any
+		v0 = v.Fields[0]
+		return map[string]any{"variant": "Ed25519", "fields": []any{v0}}, nil
+	case "Bls12381":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum SignerIdentity: variant Bls12381 expects %d fields", len(v.Fields))
+		}
+		var v0 any
+		v0 = v.Fields[0]
+		return map[string]any{"variant": "Bls12381", "fields": []any{v0}}, nil
+	case "FnDsa512":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum SignerIdentity: variant FnDsa512 expects %d fields", len(v.Fields))
+		}
+		var v0 any
+		v0 = v.Fields[0]
+		return map[string]any{"variant": "FnDsa512", "fields": []any{v0}}, nil
+	}
+	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
 
 // AccountVoteProposal matches the IDL struct VoteProposal.
@@ -17739,20 +16282,20 @@ func (v AccountVoteProposal) ToValue() (map[string]any, error) {
 
 // AccountVoteMeta matches the IDL struct VoteMeta.
 type AccountVoteMeta struct {
-	IntentHash [32]byte
+	ProposalHash [32]byte
 	ExpiresAtMs uint64
-	SourceTxHash [32]byte
+	ProposalTxHash [32]byte
 }
 
 // ToValue converts AccountVoteMeta into the provider wire value (map[string]any).
 func (v AccountVoteMeta) ToValue() (map[string]any, error) {
 	out := make(map[string]any, 3)
-	// intent_hash: B256
-	out["intent_hash"] = v.IntentHash
+	// proposal_hash: B256
+	out["proposal_hash"] = v.ProposalHash
 	// expires_at_ms: u64
 	out["expires_at_ms"] = v.ExpiresAtMs
-	// source_tx_hash: B256
-	out["source_tx_hash"] = v.SourceTxHash
+	// proposal_tx_hash: B256
+	out["proposal_tx_hash"] = v.ProposalTxHash
 	return out, nil
 }
 
@@ -17813,6 +16356,30 @@ func (v TokenMetadata) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
+// TokenTokenMetadataUpdates matches the IDL struct TokenMetadataUpdates.
+type TokenTokenMetadataUpdates struct {
+	Icon *string
+	Uri *string
+}
+
+// ToValue converts TokenTokenMetadataUpdates into the provider wire value (map[string]any).
+func (v TokenTokenMetadataUpdates) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 2)
+	// icon: option<String>
+	if v.Icon == nil {
+		out["icon"] = nil
+	} else {
+		out["icon"] = *v.Icon
+	}
+	// uri: option<String>
+	if v.Uri == nil {
+		out["uri"] = nil
+	} else {
+		out["uri"] = *v.Uri
+	}
+	return out, nil
+}
+
 // TokenComplianceMode matches the IDL enum ComplianceMode.
 type TokenComplianceMode struct {
 	Variant string // Active variant name
@@ -17855,230 +16422,6 @@ func (v TokenCompliance) ToValue() (map[string]any, error) {
 		v1[v2] = v3
 	}
 	out["requirements"] = v1
-	return out, nil
-}
-
-// TokenHongbaoAllocation matches the IDL enum HongbaoAllocation.
-type TokenHongbaoAllocation struct {
-	Variant string // Active variant name
-	Index   uint64 // Active variant index
-	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
-}
-
-// ToValue converts TokenHongbaoAllocation into the provider wire value (map[string]any).
-func (v TokenHongbaoAllocation) ToValue() (map[string]any, error) {
-	if v.Variant == "" {
-		return nil, fmt.Errorf("enum HongbaoAllocation: empty variant")
-	}
-	switch v.Variant {
-	case "Equal":
-		return map[string]any{"variant": "Equal"}, nil
-	case "Lucky":
-		return map[string]any{"variant": "Lucky"}, nil
-	}
-	return nil, fmt.Errorf("unknown variant %q", v.Variant)
-}
-
-// TokenHongbaoEligibility matches the IDL enum HongbaoEligibility.
-type TokenHongbaoEligibility struct {
-	Variant string // Active variant name
-	Index   uint64 // Active variant index
-	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
-}
-
-// ToValue converts TokenHongbaoEligibility into the provider wire value (map[string]any).
-func (v TokenHongbaoEligibility) ToValue() (map[string]any, error) {
-	if v.Variant == "" {
-		return nil, fmt.Errorf("enum HongbaoEligibility: empty variant")
-	}
-	switch v.Variant {
-	case "Credential":
-		if len(v.Fields) != 1 {
-			return nil, fmt.Errorf("enum HongbaoEligibility: variant Credential expects %d fields", len(v.Fields))
-		}
-		record := make(map[string]any, 1)
-		// credential_id: String
-		record["credential_id"] = v.Fields[0]
-		return map[string]any{"variant": "Credential", "fields": record}, nil
-	case "Recipients":
-		if len(v.Fields) != 1 {
-			return nil, fmt.Errorf("enum HongbaoEligibility: variant Recipients expects %d fields", len(v.Fields))
-		}
-		record := make(map[string]any, 1)
-		// addresses: vec<Address>
-		v0, ok := v.Fields[0].([]any)
-		if !ok {
-			return nil, fmt.Errorf("expected []any, got %T", v.Fields[0])
-		}
-		v1 := make([]any, len(v0))
-		for v2, v3 := range v0 {
-			v1[v2] = v3
-		}
-		record["addresses"] = v1
-		return map[string]any{"variant": "Recipients", "fields": record}, nil
-	case "SftHolding":
-		if len(v.Fields) != 2 {
-			return nil, fmt.Errorf("enum HongbaoEligibility: variant SftHolding expects %d fields", len(v.Fields))
-		}
-		record := make(map[string]any, 2)
-		// sft: Address
-		record["sft"] = v.Fields[0]
-		// min_amount: u64
-		record["min_amount"] = v.Fields[1]
-		return map[string]any{"variant": "SftHolding", "fields": record}, nil
-	case "Credentials":
-		if len(v.Fields) != 1 {
-			return nil, fmt.Errorf("enum HongbaoEligibility: variant Credentials expects %d fields", len(v.Fields))
-		}
-		record := make(map[string]any, 1)
-		// credential_ids: vec<String>
-		v0, ok := v.Fields[0].([]any)
-		if !ok {
-			return nil, fmt.Errorf("expected []any, got %T", v.Fields[0])
-		}
-		v1 := make([]any, len(v0))
-		for v2, v3 := range v0 {
-			v1[v2] = v3
-		}
-		record["credential_ids"] = v1
-		return map[string]any{"variant": "Credentials", "fields": record}, nil
-	}
-	return nil, fmt.Errorf("unknown variant %q", v.Variant)
-}
-
-// TokenHongbaoRules matches the IDL struct HongbaoRules.
-type TokenHongbaoRules struct {
-	CredentialId *string
-	Recipients []*crypto.Address
-	ExpiresAtMs *uint64
-}
-
-// ToValue converts TokenHongbaoRules into the provider wire value (map[string]any).
-func (v TokenHongbaoRules) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
-	// credential_id: option<String>
-	if v.CredentialId == nil {
-		out["credential_id"] = nil
-	} else {
-		out["credential_id"] = *v.CredentialId
-	}
-	// recipients: vec<Address>
-	v0 := make([]any, len(v.Recipients))
-	for v1, v2 := range v.Recipients {
-		v0[v1] = v2
-	}
-	out["recipients"] = v0
-	// expires_at_ms: option<u64>
-	if v.ExpiresAtMs == nil {
-		out["expires_at_ms"] = nil
-	} else {
-		out["expires_at_ms"] = *v.ExpiresAtMs
-	}
-	return out, nil
-}
-
-// TokenHongbaoState matches the IDL struct HongbaoState.
-type TokenHongbaoState struct {
-	Creator *crypto.Address
-	HongbaoId *crypto.Address
-	Token *crypto.Address
-	TotalAmount uint64
-	RemainingAmount uint64
-	ClaimCount uint64
-	ClaimedCount uint64
-	ExpiresAtMs uint64
-	Allocation TokenHongbaoAllocation
-	Eligibility TokenHongbaoEligibility
-	ClaimedRecipients uint32
-}
-
-// ToValue converts TokenHongbaoState into the provider wire value (map[string]any).
-func (v TokenHongbaoState) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 11)
-	// creator: Address
-	out["creator"] = v.Creator
-	// hongbao_id: Address
-	out["hongbao_id"] = v.HongbaoId
-	// token: Address
-	out["token"] = v.Token
-	// total_amount: u64
-	out["total_amount"] = v.TotalAmount
-	// remaining_amount: u64
-	out["remaining_amount"] = v.RemainingAmount
-	// claim_count: u64
-	out["claim_count"] = v.ClaimCount
-	// claimed_count: u64
-	out["claimed_count"] = v.ClaimedCount
-	// expires_at_ms: u64
-	out["expires_at_ms"] = v.ExpiresAtMs
-	// allocation: HongbaoAllocation
-	v0, err := toTokenHongbaoAllocationValue(v.Allocation)
-	if err != nil {
-		return nil, err
-	}
-	out["allocation"] = v0
-	// eligibility: HongbaoEligibility
-	v1, err := toTokenHongbaoEligibilityValue(v.Eligibility)
-	if err != nil {
-		return nil, err
-	}
-	out["eligibility"] = v1
-	// claimed_recipients: u32
-	out["claimed_recipients"] = v.ClaimedRecipients
-	return out, nil
-}
-
-// TokenHongbaoSettlement matches the IDL struct HongbaoSettlement.
-type TokenHongbaoSettlement struct {
-	Creator *crypto.Address
-	Status uint8
-	ClaimRecords uint64
-	CleanupCursor uint64
-}
-
-// ToValue converts TokenHongbaoSettlement into the provider wire value (map[string]any).
-func (v TokenHongbaoSettlement) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 4)
-	// creator: Address
-	out["creator"] = v.Creator
-	// status: u8
-	out["status"] = v.Status
-	// claim_records: u64
-	out["claim_records"] = v.ClaimRecords
-	// cleanup_cursor: u64
-	out["cleanup_cursor"] = v.CleanupCursor
-	return out, nil
-}
-
-// TokenHongbaoCleanupQueueState matches the IDL struct HongbaoCleanupQueueState.
-type TokenHongbaoCleanupQueueState struct {
-	Head *crypto.Address
-	Tail *crypto.Address
-}
-
-// ToValue converts TokenHongbaoCleanupQueueState into the provider wire value (map[string]any).
-func (v TokenHongbaoCleanupQueueState) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// head: Address
-	out["head"] = v.Head
-	// tail: Address
-	out["tail"] = v.Tail
-	return out, nil
-}
-
-// TokenHongbaoRefundTask matches the IDL struct HongbaoRefundTask.
-type TokenHongbaoRefundTask struct {
-	Due uint64
-	HongbaoId *crypto.Address
-}
-
-// ToValue converts TokenHongbaoRefundTask into the provider wire value (map[string]any).
-func (v TokenHongbaoRefundTask) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// due: u64
-	out["due"] = v.Due
-	// hongbao_id: Address
-	out["hongbao_id"] = v.HongbaoId
 	return out, nil
 }
 
@@ -18776,6 +17119,8 @@ func (v IdentityDidSubjectType) ToValue() (map[string]any, error) {
 		return map[string]any{"variant": "Personal"}, nil
 	case "Organization":
 		return map[string]any{"variant": "Organization"}, nil
+	case "Community":
+		return map[string]any{"variant": "Community"}, nil
 	}
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
@@ -20141,6 +18486,8 @@ func (v DexDidSubjectType) ToValue() (map[string]any, error) {
 		return map[string]any{"variant": "Personal"}, nil
 	case "Organization":
 		return map[string]any{"variant": "Organization"}, nil
+	case "Community":
+		return map[string]any{"variant": "Community"}, nil
 	}
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
@@ -20327,625 +18674,256 @@ func (v ValidatorPoolRewardConfig) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
-// KeylessGroth16Error matches the IDL enum Groth16Error.
-type KeylessGroth16Error struct {
+// HongbaoHongbaoAllocation matches the IDL enum HongbaoAllocation.
+type HongbaoHongbaoAllocation struct {
 	Variant string // Active variant name
 	Index   uint64 // Active variant index
 	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
 }
 
-// ToValue converts KeylessGroth16Error into the provider wire value (map[string]any).
-func (v KeylessGroth16Error) ToValue() (map[string]any, error) {
+// ToValue converts HongbaoHongbaoAllocation into the provider wire value (map[string]any).
+func (v HongbaoHongbaoAllocation) ToValue() (map[string]any, error) {
 	if v.Variant == "" {
-		return nil, fmt.Errorf("enum Groth16Error: empty variant")
+		return nil, fmt.Errorf("enum HongbaoAllocation: empty variant")
 	}
 	switch v.Variant {
-	case "ProofEncoding":
-		return map[string]any{"variant": "ProofEncoding"}, nil
-	case "VerifyingKeyEncoding":
-		return map[string]any{"variant": "VerifyingKeyEncoding"}, nil
-	case "PublicInputCount":
-		return map[string]any{"variant": "PublicInputCount"}, nil
-	case "UnsupportedEphemeralKey":
-		return map[string]any{"variant": "UnsupportedEphemeralKey"}, nil
-	case "CircuitIdMismatch":
-		return map[string]any{"variant": "CircuitIdMismatch"}, nil
-	case "InvalidEnvelope":
-		return map[string]any{"variant": "InvalidEnvelope"}, nil
-	case "CircuitNotRegistered":
-		return map[string]any{"variant": "CircuitNotRegistered"}, nil
-	case "CircuitDisabled":
-		return map[string]any{"variant": "CircuitDisabled"}, nil
-	case "AlgorithmNotSupported":
-		return map[string]any{"variant": "AlgorithmNotSupported"}, nil
-	case "PublicInputSchemaMismatch":
-		return map[string]any{"variant": "PublicInputSchemaMismatch"}, nil
+	case "Equal":
+		return map[string]any{"variant": "Equal"}, nil
+	case "Lucky":
+		return map[string]any{"variant": "Lucky"}, nil
 	}
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
 
-// KeylessStringOrArray matches the IDL enum StringOrArray.
-type KeylessStringOrArray struct {
+// HongbaoHongbaoEligibility matches the IDL enum HongbaoEligibility.
+type HongbaoHongbaoEligibility struct {
 	Variant string // Active variant name
 	Index   uint64 // Active variant index
 	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
 }
 
-// ToValue converts KeylessStringOrArray into the provider wire value (map[string]any).
-func (v KeylessStringOrArray) ToValue() (map[string]any, error) {
+// ToValue converts HongbaoHongbaoEligibility into the provider wire value (map[string]any).
+func (v HongbaoHongbaoEligibility) ToValue() (map[string]any, error) {
 	if v.Variant == "" {
-		return nil, fmt.Errorf("enum StringOrArray: empty variant")
+		return nil, fmt.Errorf("enum HongbaoEligibility: empty variant")
 	}
 	switch v.Variant {
-	case "Single":
+	case "Credential":
 		if len(v.Fields) != 1 {
-			return nil, fmt.Errorf("enum StringOrArray: variant Single expects %d fields", len(v.Fields))
+			return nil, fmt.Errorf("enum HongbaoEligibility: variant Credential expects %d fields", len(v.Fields))
 		}
-		var v0 any
-		v0 = v.Fields[0]
-		return map[string]any{"variant": "Single", "fields": []any{v0}}, nil
-	case "Array":
+		record := make(map[string]any, 1)
+		// credential_id: String
+		record["credential_id"] = v.Fields[0]
+		return map[string]any{"variant": "Credential", "fields": record}, nil
+	case "Recipients":
 		if len(v.Fields) != 1 {
-			return nil, fmt.Errorf("enum StringOrArray: variant Array expects %d fields", len(v.Fields))
+			return nil, fmt.Errorf("enum HongbaoEligibility: variant Recipients expects %d fields", len(v.Fields))
 		}
-		var v0 any
-		v1, ok := v.Fields[0].([]any)
+		record := make(map[string]any, 1)
+		// addresses: vec<Address>
+		v0, ok := v.Fields[0].([]any)
 		if !ok {
 			return nil, fmt.Errorf("expected []any, got %T", v.Fields[0])
 		}
-		v2 := make([]any, len(v1))
-		for v3, v4 := range v1 {
-			v2[v3] = v4
+		v1 := make([]any, len(v0))
+		for v2, v3 := range v0 {
+			v1[v2] = v3
 		}
-		v0 = v2
-		return map[string]any{"variant": "Array", "fields": []any{v0}}, nil
+		record["addresses"] = v1
+		return map[string]any{"variant": "Recipients", "fields": record}, nil
+	case "SftHolding":
+		if len(v.Fields) != 2 {
+			return nil, fmt.Errorf("enum HongbaoEligibility: variant SftHolding expects %d fields", len(v.Fields))
+		}
+		record := make(map[string]any, 2)
+		// sft: Address
+		record["sft"] = v.Fields[0]
+		// min_amount: u64
+		record["min_amount"] = v.Fields[1]
+		return map[string]any{"variant": "SftHolding", "fields": record}, nil
+	case "Credentials":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum HongbaoEligibility: variant Credentials expects %d fields", len(v.Fields))
+		}
+		record := make(map[string]any, 1)
+		// credential_ids: vec<String>
+		v0, ok := v.Fields[0].([]any)
+		if !ok {
+			return nil, fmt.Errorf("expected []any, got %T", v.Fields[0])
+		}
+		v1 := make([]any, len(v0))
+		for v2, v3 := range v0 {
+			v1[v2] = v3
+		}
+		record["credential_ids"] = v1
+		return map[string]any{"variant": "Credentials", "fields": record}, nil
 	}
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
 
-// KeylessSessionEntry matches the IDL struct SessionEntry.
-type KeylessSessionEntry struct {
-	SessionId [32]byte
-	ProviderId [32]byte
-	AudienceHash [32]byte
-	SessionVersion uint64
-	SessionPubkey *crypto.PublicKey
-	ExpiresAtMs uint64
-	CreatedAtMs uint64
+// HongbaoHongbaoRules matches the IDL struct HongbaoRules.
+type HongbaoHongbaoRules struct {
+	CredentialId *string
+	Recipients []*crypto.Address
+	ExpiresAtMs *uint64
 }
 
-// ToValue converts KeylessSessionEntry into the provider wire value (map[string]any).
-func (v KeylessSessionEntry) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 7)
-	// session_id: B256
-	out["session_id"] = v.SessionId
-	// provider_id: B256
-	out["provider_id"] = v.ProviderId
-	// audience_hash: B256
-	out["audience_hash"] = v.AudienceHash
-	// session_version: u64
-	out["session_version"] = v.SessionVersion
-	// session_pubkey: PublicKey
-	out["session_pubkey"] = v.SessionPubkey
+// ToValue converts HongbaoHongbaoRules into the provider wire value (map[string]any).
+func (v HongbaoHongbaoRules) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 3)
+	// credential_id: option<String>
+	if v.CredentialId == nil {
+		out["credential_id"] = nil
+	} else {
+		out["credential_id"] = *v.CredentialId
+	}
+	// recipients: vec<Address>
+	v0 := make([]any, len(v.Recipients))
+	for v1, v2 := range v.Recipients {
+		v0[v1] = v2
+	}
+	out["recipients"] = v0
+	// expires_at_ms: option<u64>
+	if v.ExpiresAtMs == nil {
+		out["expires_at_ms"] = nil
+	} else {
+		out["expires_at_ms"] = *v.ExpiresAtMs
+	}
+	return out, nil
+}
+
+// HongbaoHongbaoPrize matches the IDL enum HongbaoPrize.
+type HongbaoHongbaoPrize struct {
+	Variant string // Active variant name
+	Index   uint64 // Active variant index
+	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
+}
+
+// ToValue converts HongbaoHongbaoPrize into the provider wire value (map[string]any).
+func (v HongbaoHongbaoPrize) ToValue() (map[string]any, error) {
+	if v.Variant == "" {
+		return nil, fmt.Errorf("enum HongbaoPrize: empty variant")
+	}
+	switch v.Variant {
+	case "Token":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum HongbaoPrize: variant Token expects %d fields", len(v.Fields))
+		}
+		record := make(map[string]any, 1)
+		// asset: Address
+		record["asset"] = v.Fields[0]
+		return map[string]any{"variant": "Token", "fields": record}, nil
+	}
+	return nil, fmt.Errorf("unknown variant %q", v.Variant)
+}
+
+// HongbaoHongbaoCleanupQueueState matches the IDL struct HongbaoCleanupQueueState.
+type HongbaoHongbaoCleanupQueueState struct {
+	Head *crypto.Address
+	Tail *crypto.Address
+}
+
+// ToValue converts HongbaoHongbaoCleanupQueueState into the provider wire value (map[string]any).
+func (v HongbaoHongbaoCleanupQueueState) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 2)
+	// head: Address
+	out["head"] = v.Head
+	// tail: Address
+	out["tail"] = v.Tail
+	return out, nil
+}
+
+// HongbaoHongbaoRefundTask matches the IDL struct HongbaoRefundTask.
+type HongbaoHongbaoRefundTask struct {
+	Due uint64
+	HongbaoId *crypto.Address
+}
+
+// ToValue converts HongbaoHongbaoRefundTask into the provider wire value (map[string]any).
+func (v HongbaoHongbaoRefundTask) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 2)
+	// due: u64
+	out["due"] = v.Due
+	// hongbao_id: Address
+	out["hongbao_id"] = v.HongbaoId
+	return out, nil
+}
+
+// HongbaoHongbaoState matches the IDL struct HongbaoState.
+type HongbaoHongbaoState struct {
+	Creator *crypto.Address
+	HongbaoId *crypto.Address
+	Prize HongbaoHongbaoPrize
+	TotalAmount uint64
+	RemainingAmount uint64
+	ClaimCount uint64
+	ClaimedCount uint64
+	ExpiresAtMs uint64
+	Allocation HongbaoHongbaoAllocation
+	Eligibility HongbaoHongbaoEligibility
+	ClaimedRecipients uint32
+}
+
+// ToValue converts HongbaoHongbaoState into the provider wire value (map[string]any).
+func (v HongbaoHongbaoState) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 11)
+	// creator: Address
+	out["creator"] = v.Creator
+	// hongbao_id: Address
+	out["hongbao_id"] = v.HongbaoId
+	// prize: HongbaoPrize
+	v0, err := toHongbaoHongbaoPrizeValue(v.Prize)
+	if err != nil {
+		return nil, err
+	}
+	out["prize"] = v0
+	// total_amount: u64
+	out["total_amount"] = v.TotalAmount
+	// remaining_amount: u64
+	out["remaining_amount"] = v.RemainingAmount
+	// claim_count: u64
+	out["claim_count"] = v.ClaimCount
+	// claimed_count: u64
+	out["claimed_count"] = v.ClaimedCount
 	// expires_at_ms: u64
 	out["expires_at_ms"] = v.ExpiresAtMs
-	// created_at_ms: u64
-	out["created_at_ms"] = v.CreatedAtMs
-	return out, nil
-}
-
-// KeylessRevokedSession matches the IDL struct RevokedSession.
-type KeylessRevokedSession struct {
-	SessionId [32]byte
-	ValidUntilMs uint64
-}
-
-// ToValue converts KeylessRevokedSession into the provider wire value (map[string]any).
-func (v KeylessRevokedSession) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// session_id: B256
-	out["session_id"] = v.SessionId
-	// valid_until_ms: u64
-	out["valid_until_ms"] = v.ValidUntilMs
-	return out, nil
-}
-
-// KeylessSessionsState matches the IDL struct SessionsState.
-type KeylessSessionsState struct {
-	Sessions []KeylessSessionEntry
-	Revoked []KeylessRevokedSession
-}
-
-// ToValue converts KeylessSessionsState into the provider wire value (map[string]any).
-func (v KeylessSessionsState) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// sessions: vec<SessionEntry>
-	v0 := make([]any, len(v.Sessions))
-	for v1, v2 := range v.Sessions {
-		v3, err := toKeylessSessionEntryValue(v2)
-		if err != nil {
-			return nil, err
-		}
-		v0[v1] = v3
-	}
-	out["sessions"] = v0
-	// revoked: vec<RevokedSession>
-	v4 := make([]any, len(v.Revoked))
-	for v5, v6 := range v.Revoked {
-		v7, err := toKeylessRevokedSessionValue(v6)
-		if err != nil {
-			return nil, err
-		}
-		v4[v5] = v7
-	}
-	out["revoked"] = v4
-	return out, nil
-}
-
-// KeylessKeylessParams matches the IDL struct KeylessParams.
-type KeylessKeylessParams struct {
-	MaxSessionTtlMs uint64
-	BindActivationDelayMs uint64
-}
-
-// ToValue converts KeylessKeylessParams into the provider wire value (map[string]any).
-func (v KeylessKeylessParams) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// max_session_ttl_ms: u64
-	out["max_session_ttl_ms"] = v.MaxSessionTtlMs
-	// bind_activation_delay_ms: u64
-	out["bind_activation_delay_ms"] = v.BindActivationDelayMs
-	return out, nil
-}
-
-// KeylessKeylessProviderKind matches the IDL enum KeylessProviderKind.
-type KeylessKeylessProviderKind struct {
-	Variant string // Active variant name
-	Index   uint64 // Active variant index
-	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
-}
-
-// ToValue converts KeylessKeylessProviderKind into the provider wire value (map[string]any).
-func (v KeylessKeylessProviderKind) ToValue() (map[string]any, error) {
-	if v.Variant == "" {
-		return nil, fmt.Errorf("enum KeylessProviderKind: empty variant")
-	}
-	switch v.Variant {
-	case "BuiltinOidc":
-		return map[string]any{"variant": "BuiltinOidc"}, nil
-	case "StaticJwk":
-		return map[string]any{"variant": "StaticJwk"}, nil
-	}
-	return nil, fmt.Errorf("unknown variant %q", v.Variant)
-}
-
-// KeylessKeylessKeyMaterial matches the IDL enum KeylessKeyMaterial.
-type KeylessKeylessKeyMaterial struct {
-	Variant string // Active variant name
-	Index   uint64 // Active variant index
-	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
-}
-
-// ToValue converts KeylessKeylessKeyMaterial into the provider wire value (map[string]any).
-func (v KeylessKeylessKeyMaterial) ToValue() (map[string]any, error) {
-	if v.Variant == "" {
-		return nil, fmt.Errorf("enum KeylessKeyMaterial: empty variant")
-	}
-	switch v.Variant {
-	case "Rsa":
-		if len(v.Fields) != 2 {
-			return nil, fmt.Errorf("enum KeylessKeyMaterial: variant Rsa expects %d fields", len(v.Fields))
-		}
-		record := make(map[string]any, 2)
-		// modulus: bytes
-		record["modulus"] = v.Fields[0]
-		// exponent: bytes
-		record["exponent"] = v.Fields[1]
-		return map[string]any{"variant": "Rsa", "fields": record}, nil
-	case "P256":
-		if len(v.Fields) != 2 {
-			return nil, fmt.Errorf("enum KeylessKeyMaterial: variant P256 expects %d fields", len(v.Fields))
-		}
-		record := make(map[string]any, 2)
-		// x: B256
-		record["x"] = v.Fields[0]
-		// y: B256
-		record["y"] = v.Fields[1]
-		return map[string]any{"variant": "P256", "fields": record}, nil
-	}
-	return nil, fmt.Errorf("unknown variant %q", v.Variant)
-}
-
-// KeylessKeylessVerificationKey matches the IDL struct KeylessVerificationKey.
-type KeylessKeylessVerificationKey struct {
-	Kid string
-	Algorithm string
-	Material KeylessKeylessKeyMaterial
-}
-
-// ToValue converts KeylessKeylessVerificationKey into the provider wire value (map[string]any).
-func (v KeylessKeylessVerificationKey) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
-	// kid: String
-	out["kid"] = v.Kid
-	// algorithm: String
-	out["algorithm"] = v.Algorithm
-	// material: KeylessKeyMaterial
-	v0, err := toKeylessKeylessKeyMaterialValue(v.Material)
+	// allocation: HongbaoAllocation
+	v1, err := toHongbaoHongbaoAllocationValue(v.Allocation)
 	if err != nil {
 		return nil, err
 	}
-	out["material"] = v0
-	return out, nil
-}
-
-// KeylessKeylessProvider matches the IDL struct KeylessProvider.
-type KeylessKeylessProvider struct {
-	ProviderId [32]byte
-	Kind KeylessKeylessProviderKind
-	DisplayName string
-	Issuer string
-	AllowedAlgs []string
-	MaxIdTokenAgeMs uint64
-	MaxSessionTtlMs uint64
-	Owner **crypto.Address
-	Keys []KeylessKeylessVerificationKey
-	KeyRevision uint64
-}
-
-// ToValue converts KeylessKeylessProvider into the provider wire value (map[string]any).
-func (v KeylessKeylessProvider) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 10)
-	// provider_id: B256
-	out["provider_id"] = v.ProviderId
-	// kind: KeylessProviderKind
-	v0, err := toKeylessKeylessProviderKindValue(v.Kind)
+	out["allocation"] = v1
+	// eligibility: HongbaoEligibility
+	v2, err := toHongbaoHongbaoEligibilityValue(v.Eligibility)
 	if err != nil {
 		return nil, err
 	}
-	out["kind"] = v0
-	// display_name: String
-	out["display_name"] = v.DisplayName
-	// issuer: String
-	out["issuer"] = v.Issuer
-	// allowed_algs: vec<String>
-	v1 := make([]any, len(v.AllowedAlgs))
-	for v2, v3 := range v.AllowedAlgs {
-		v1[v2] = v3
-	}
-	out["allowed_algs"] = v1
-	// max_id_token_age_ms: u64
-	out["max_id_token_age_ms"] = v.MaxIdTokenAgeMs
-	// max_session_ttl_ms: u64
-	out["max_session_ttl_ms"] = v.MaxSessionTtlMs
-	// owner: option<Address>
-	if v.Owner == nil {
-		out["owner"] = nil
-	} else {
-		out["owner"] = *v.Owner
-	}
-	// keys: vec<KeylessVerificationKey>
-	v4 := make([]any, len(v.Keys))
-	for v5, v6 := range v.Keys {
-		v7, err := toKeylessKeylessVerificationKeyValue(v6)
-		if err != nil {
-			return nil, err
-		}
-		v4[v5] = v7
-	}
-	out["keys"] = v4
-	// key_revision: u64
-	out["key_revision"] = v.KeyRevision
+	out["eligibility"] = v2
+	// claimed_recipients: u32
+	out["claimed_recipients"] = v.ClaimedRecipients
 	return out, nil
 }
 
-// KeylessKeylessProviderStatus matches the IDL struct KeylessProviderStatus.
-type KeylessKeylessProviderStatus struct {
-	Enabled bool
-	SessionVersion uint64
+// HongbaoHongbaoSettlement matches the IDL struct HongbaoSettlement.
+type HongbaoHongbaoSettlement struct {
+	Creator *crypto.Address
+	Status uint8
+	ClaimRecords uint64
+	CleanupCursor uint64
 }
 
-// ToValue converts KeylessKeylessProviderStatus into the provider wire value (map[string]any).
-func (v KeylessKeylessProviderStatus) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// enabled: bool
-	out["enabled"] = v.Enabled
-	// session_version: u64
-	out["session_version"] = v.SessionVersion
-	return out, nil
-}
-
-// KeylessKeylessAudience matches the IDL struct KeylessAudience.
-type KeylessKeylessAudience struct {
-	ProviderId [32]byte
-	Audience string
-	RegisteredAtMs uint64
-}
-
-// ToValue converts KeylessKeylessAudience into the provider wire value (map[string]any).
-func (v KeylessKeylessAudience) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
-	// provider_id: B256
-	out["provider_id"] = v.ProviderId
-	// audience: String
-	out["audience"] = v.Audience
-	// registered_at_ms: u64
-	out["registered_at_ms"] = v.RegisteredAtMs
-	return out, nil
-}
-
-// KeylessKeylessBinding matches the IDL struct KeylessBinding.
-type KeylessKeylessBinding struct {
-	Owner *crypto.Address
-	SlotIndex uint8
-	BoundAtMs uint64
-	ActiveAtMs uint64
-}
-
-// ToValue converts KeylessKeylessBinding into the provider wire value (map[string]any).
-func (v KeylessKeylessBinding) ToValue() (map[string]any, error) {
+// ToValue converts HongbaoHongbaoSettlement into the provider wire value (map[string]any).
+func (v HongbaoHongbaoSettlement) ToValue() (map[string]any, error) {
 	out := make(map[string]any, 4)
-	// owner: Address
-	out["owner"] = v.Owner
-	// slot_index: u8
-	out["slot_index"] = v.SlotIndex
-	// bound_at_ms: u64
-	out["bound_at_ms"] = v.BoundAtMs
-	// active_at_ms: u64
-	out["active_at_ms"] = v.ActiveAtMs
-	return out, nil
-}
-
-// KeylessKeylessMarker matches the IDL struct KeylessMarker.
-type KeylessKeylessMarker struct {
-	ProviderId [32]byte
-	AudienceHash [32]byte
-	BoundAtMs uint64
-}
-
-// ToValue converts KeylessKeylessMarker into the provider wire value (map[string]any).
-func (v KeylessKeylessMarker) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
-	// provider_id: B256
-	out["provider_id"] = v.ProviderId
-	// audience_hash: B256
-	out["audience_hash"] = v.AudienceHash
-	// bound_at_ms: u64
-	out["bound_at_ms"] = v.BoundAtMs
-	return out, nil
-}
-
-// KeylessProviderIndex matches the IDL struct ProviderIndex.
-type KeylessProviderIndex struct {
-	Entries [][32]byte
-}
-
-// ToValue converts KeylessProviderIndex into the provider wire value (map[string]any).
-func (v KeylessProviderIndex) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 1)
-	// entries: vec<B256>
-	v0 := make([]any, len(v.Entries))
-	for v1, v2 := range v.Entries {
-		v0[v1] = v2
-	}
-	out["entries"] = v0
-	return out, nil
-}
-
-// KeylessValidatorJwkReport matches the IDL struct ValidatorJwkReport.
-type KeylessValidatorJwkReport struct {
-	Validator [32]byte
-	Keys []string
-}
-
-// ToValue converts KeylessValidatorJwkReport into the provider wire value (map[string]any).
-func (v KeylessValidatorJwkReport) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// validator: B256
-	out["validator"] = v.Validator
-	// keys: vec<String>
-	v0 := make([]any, len(v.Keys))
-	for v1, v2 := range v.Keys {
-		v0[v1] = v2
-	}
-	out["keys"] = v0
-	return out, nil
-}
-
-// KeylessKeylessJwkReports matches the IDL struct KeylessJwkReports.
-type KeylessKeylessJwkReports struct {
-	Reports []KeylessValidatorJwkReport
-}
-
-// ToValue converts KeylessKeylessJwkReports into the provider wire value (map[string]any).
-func (v KeylessKeylessJwkReports) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 1)
-	// reports: vec<ValidatorJwkReport>
-	v0 := make([]any, len(v.Reports))
-	for v1, v2 := range v.Reports {
-		v3, err := toKeylessValidatorJwkReportValue(v2)
-		if err != nil {
-			return nil, err
-		}
-		v0[v1] = v3
-	}
-	out["reports"] = v0
-	return out, nil
-}
-
-// KeylessVersionedValidatorJwkReport matches the IDL struct VersionedValidatorJwkReport.
-type KeylessVersionedValidatorJwkReport struct {
-	Validator [32]byte
-	Issuer string
-	ReportVersion uint64
-	Keys []string
-}
-
-// ToValue converts KeylessVersionedValidatorJwkReport into the provider wire value (map[string]any).
-func (v KeylessVersionedValidatorJwkReport) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 4)
-	// validator: B256
-	out["validator"] = v.Validator
-	// issuer: String
-	out["issuer"] = v.Issuer
-	// report_version: u64
-	out["report_version"] = v.ReportVersion
-	// keys: vec<String>
-	v0 := make([]any, len(v.Keys))
-	for v1, v2 := range v.Keys {
-		v0[v1] = v2
-	}
-	out["keys"] = v0
-	return out, nil
-}
-
-// KeylessKeylessVersionedJwkReports matches the IDL struct KeylessVersionedJwkReports.
-type KeylessKeylessVersionedJwkReports struct {
-	Reports []KeylessVersionedValidatorJwkReport
-}
-
-// ToValue converts KeylessKeylessVersionedJwkReports into the provider wire value (map[string]any).
-func (v KeylessKeylessVersionedJwkReports) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 1)
-	// reports: vec<VersionedValidatorJwkReport>
-	v0 := make([]any, len(v.Reports))
-	for v1, v2 := range v.Reports {
-		v3, err := toKeylessVersionedValidatorJwkReportValue(v2)
-		if err != nil {
-			return nil, err
-		}
-		v0[v1] = v3
-	}
-	out["reports"] = v0
-	return out, nil
-}
-
-// KeylessKeylessZkCircuit matches the IDL struct KeylessZkCircuit.
-type KeylessKeylessZkCircuit struct {
-	CircuitId uint32
-	VerifyingKey []byte
-	ConstraintHash [32]byte
-	MaxPublicInputs uint16
-	SupportedAlgs []string
-	Enabled bool
-	AuthenticationEnabled bool
-}
-
-// ToValue converts KeylessKeylessZkCircuit into the provider wire value (map[string]any).
-func (v KeylessKeylessZkCircuit) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 7)
-	// circuit_id: u32
-	out["circuit_id"] = v.CircuitId
-	// verifying_key: bytes
-	out["verifying_key"] = v.VerifyingKey
-	// constraint_hash: B256
-	out["constraint_hash"] = v.ConstraintHash
-	// max_public_inputs: u16
-	out["max_public_inputs"] = v.MaxPublicInputs
-	// supported_algs: vec<String>
-	v0 := make([]any, len(v.SupportedAlgs))
-	for v1, v2 := range v.SupportedAlgs {
-		v0[v1] = v2
-	}
-	out["supported_algs"] = v0
-	// enabled: bool
-	out["enabled"] = v.Enabled
-	// authentication_enabled: bool
-	out["authentication_enabled"] = v.AuthenticationEnabled
-	return out, nil
-}
-
-// KeylessPublicStatementError matches the IDL enum PublicStatementError.
-type KeylessPublicStatementError struct {
-	Variant string // Active variant name
-	Index   uint64 // Active variant index
-	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
-}
-
-// ToValue converts KeylessPublicStatementError into the provider wire value (map[string]any).
-func (v KeylessPublicStatementError) ToValue() (map[string]any, error) {
-	if v.Variant == "" {
-		return nil, fmt.Errorf("enum PublicStatementError: empty variant")
-	}
-	switch v.Variant {
-	case "InvalidJwk":
-		return map[string]any{"variant": "InvalidJwk"}, nil
-	case "InvalidEphemeralKey":
-		return map[string]any{"variant": "InvalidEphemeralKey"}, nil
-	case "TooLarge":
-		return map[string]any{"variant": "TooLarge"}, nil
-	case "InvalidEnvelope":
-		return map[string]any{"variant": "InvalidEnvelope"}, nil
-	}
-	return nil, fmt.Errorf("unknown variant %q", v.Variant)
-}
-
-// KeylessGroth16Auth matches the IDL struct Groth16Auth.
-type KeylessGroth16Auth struct {
-	CircuitId uint32
-	Claim KeylessZkAuthClaim
-	Proof []byte
-}
-
-// ToValue converts KeylessGroth16Auth into the provider wire value (map[string]any).
-func (v KeylessGroth16Auth) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
-	// circuit_id: u32
-	out["circuit_id"] = v.CircuitId
-	// claim: ZkAuthClaim
-	v0, err := toKeylessZkAuthClaimValue(v.Claim)
-	if err != nil {
-		return nil, err
-	}
-	out["claim"] = v0
-	// proof: bytes
-	out["proof"] = v.Proof
-	return out, nil
-}
-
-// KeylessZkAuthClaim matches the IDL struct ZkAuthClaim.
-type KeylessZkAuthClaim struct {
-	ChainId uint64
-	ProviderId [32]byte
-	Issuer string
-	Algorithm string
-	Kid string
-	JwkThumbprint string
-	AudienceHash [32]byte
-	AddressSeed [32]byte
-	EphemeralPk *crypto.PublicKey
-	IatS uint64
-	ExpS uint64
-	SessionExpiryMs uint64
-}
-
-// ToValue converts KeylessZkAuthClaim into the provider wire value (map[string]any).
-func (v KeylessZkAuthClaim) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 12)
-	// chain_id: u64
-	out["chain_id"] = v.ChainId
-	// provider_id: B256
-	out["provider_id"] = v.ProviderId
-	// issuer: String
-	out["issuer"] = v.Issuer
-	// algorithm: String
-	out["algorithm"] = v.Algorithm
-	// kid: String
-	out["kid"] = v.Kid
-	// jwk_thumbprint: String
-	out["jwk_thumbprint"] = v.JwkThumbprint
-	// audience_hash: B256
-	out["audience_hash"] = v.AudienceHash
-	// address_seed: B256
-	out["address_seed"] = v.AddressSeed
-	// ephemeral_pk: PublicKey
-	out["ephemeral_pk"] = v.EphemeralPk
-	// iat_s: u64
-	out["iat_s"] = v.IatS
-	// exp_s: u64
-	out["exp_s"] = v.ExpS
-	// session_expiry_ms: u64
-	out["session_expiry_ms"] = v.SessionExpiryMs
+	// creator: Address
+	out["creator"] = v.Creator
+	// status: u8
+	out["status"] = v.Status
+	// claim_records: u64
+	out["claim_records"] = v.ClaimRecords
+	// cleanup_cursor: u64
+	out["cleanup_cursor"] = v.CleanupCursor
 	return out, nil
 }
 
@@ -21092,6 +19070,29 @@ func (v SocialCommunityControl) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
+// SocialCommunitySettings matches the IDL struct CommunitySettings.
+type SocialCommunitySettings struct {
+	JoinMode SocialJoinMode
+	MutationsEnabled bool
+	Uri string
+}
+
+// ToValue converts SocialCommunitySettings into the provider wire value (map[string]any).
+func (v SocialCommunitySettings) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 3)
+	// join_mode: JoinMode
+	v0, err := toSocialJoinModeValue(v.JoinMode)
+	if err != nil {
+		return nil, err
+	}
+	out["join_mode"] = v0
+	// mutations_enabled: bool
+	out["mutations_enabled"] = v.MutationsEnabled
+	// uri: String
+	out["uri"] = v.Uri
+	return out, nil
+}
+
 // SocialFollowSponsor matches the IDL struct FollowSponsor.
 type SocialFollowSponsor struct {
 	Owner *crypto.Address
@@ -21128,6 +19129,31 @@ func (v SocialHongbaoAllocation) ToValue() (map[string]any, error) {
 		return map[string]any{"variant": "Equal"}, nil
 	case "Lucky":
 		return map[string]any{"variant": "Lucky"}, nil
+	}
+	return nil, fmt.Errorf("unknown variant %q", v.Variant)
+}
+
+// SocialHongbaoPrize matches the IDL enum HongbaoPrize.
+type SocialHongbaoPrize struct {
+	Variant string // Active variant name
+	Index   uint64 // Active variant index
+	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
+}
+
+// ToValue converts SocialHongbaoPrize into the provider wire value (map[string]any).
+func (v SocialHongbaoPrize) ToValue() (map[string]any, error) {
+	if v.Variant == "" {
+		return nil, fmt.Errorf("enum HongbaoPrize: empty variant")
+	}
+	switch v.Variant {
+	case "Token":
+		if len(v.Fields) != 1 {
+			return nil, fmt.Errorf("enum HongbaoPrize: variant Token expects %d fields", len(v.Fields))
+		}
+		record := make(map[string]any, 1)
+		// asset: Address
+		record["asset"] = v.Fields[0]
+		return map[string]any{"variant": "Token", "fields": record}, nil
 	}
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
@@ -22358,13 +20384,13 @@ func fromAccountAccountSigner(v any) (out AccountAccountSigner, err error) {
 	if err != nil {
 		return out, err
 	}
-	// pubkey: PublicKey
+	// identity: SignerIdentity
 	{
-		v0, err := toPublicKey(m["pubkey"])
+		v0, err := fromAccountSignerIdentity(m["identity"])
 		if err != nil {
 			return out, err
 		}
-		out.Pubkey = v0
+		out.Identity = v0
 	}
 	// weight: u8
 	{
@@ -22395,6 +20421,43 @@ func fromAccountResolvePolicy(v any) (out AccountResolvePolicy, err error) {
 			}
 			v0 = v1
 			out.MinSigners = &v0
+		}
+	}
+	return out, nil
+}
+
+// fromAccountSignerIdentity converts a decoded IDL value into AccountSignerIdentity.
+func fromAccountSignerIdentity(v any) (out AccountSignerIdentity, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	s, ok := m["variant"].(string)
+	if !ok {
+		return out, fmt.Errorf("enum SignerIdentity: missing variant")
+	}
+	out.Variant = s
+	n, err := toUint(m["index"])
+	if err != nil {
+		return out, err
+	}
+	out.Index = n
+	switch out.Variant {
+	case "Secp256k1":
+		if f, ok := m["fields"].([]any); ok {
+			out.Fields = f
+		}
+	case "Ed25519":
+		if f, ok := m["fields"].([]any); ok {
+			out.Fields = f
+		}
+	case "Bls12381":
+		if f, ok := m["fields"].([]any); ok {
+			out.Fields = f
+		}
+	case "FnDsa512":
+		if f, ok := m["fields"].([]any); ok {
+			out.Fields = f
 		}
 	}
 	return out, nil
@@ -22438,13 +20501,13 @@ func fromAccountVoteMeta(v any) (out AccountVoteMeta, err error) {
 	if err != nil {
 		return out, err
 	}
-	// intent_hash: B256
+	// proposal_hash: B256
 	{
-		v0, err := toFixed32(m["intent_hash"])
+		v0, err := toFixed32(m["proposal_hash"])
 		if err != nil {
 			return out, err
 		}
-		out.IntentHash = v0
+		out.ProposalHash = v0
 	}
 	// expires_at_ms: u64
 	{
@@ -22454,13 +20517,13 @@ func fromAccountVoteMeta(v any) (out AccountVoteMeta, err error) {
 		}
 		out.ExpiresAtMs = v1
 	}
-	// source_tx_hash: B256
+	// proposal_tx_hash: B256
 	{
-		v2, err := toFixed32(m["source_tx_hash"])
+		v2, err := toFixed32(m["proposal_tx_hash"])
 		if err != nil {
 			return out, err
 		}
-		out.SourceTxHash = v2
+		out.ProposalTxHash = v2
 	}
 	return out, nil
 }
@@ -22564,6 +20627,43 @@ func fromTokenMetadata(v any) (out TokenMetadata, err error) {
 	return out, nil
 }
 
+// fromTokenTokenMetadataUpdates converts a decoded IDL value into TokenTokenMetadataUpdates.
+func fromTokenTokenMetadataUpdates(v any) (out TokenTokenMetadataUpdates, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// icon: option<String>
+	{
+		if m["icon"] == nil {
+			out.Icon = nil
+		} else {
+			var v0 string
+			v1, err := toString(m["icon"])
+			if err != nil {
+				return out, err
+			}
+			v0 = v1
+			out.Icon = &v0
+		}
+	}
+	// uri: option<String>
+	{
+		if m["uri"] == nil {
+			out.Uri = nil
+		} else {
+			var v2 string
+			v3, err := toString(m["uri"])
+			if err != nil {
+				return out, err
+			}
+			v2 = v3
+			out.Uri = &v2
+		}
+	}
+	return out, nil
+}
+
 // fromTokenComplianceMode converts a decoded IDL value into TokenComplianceMode.
 func fromTokenComplianceMode(v any) (out TokenComplianceMode, err error) {
 	m, err := toRecord(v)
@@ -22611,303 +20711,6 @@ func fromTokenCompliance(v any) (out TokenCompliance, err error) {
 			}
 			out.Requirements[v2] = v4
 		}
-	}
-	return out, nil
-}
-
-// fromTokenHongbaoAllocation converts a decoded IDL value into TokenHongbaoAllocation.
-func fromTokenHongbaoAllocation(v any) (out TokenHongbaoAllocation, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	s, ok := m["variant"].(string)
-	if !ok {
-		return out, fmt.Errorf("enum HongbaoAllocation: missing variant")
-	}
-	out.Variant = s
-	n, err := toUint(m["index"])
-	if err != nil {
-		return out, err
-	}
-	out.Index = n
-	return out, nil
-}
-
-// fromTokenHongbaoEligibility converts a decoded IDL value into TokenHongbaoEligibility.
-func fromTokenHongbaoEligibility(v any) (out TokenHongbaoEligibility, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	s, ok := m["variant"].(string)
-	if !ok {
-		return out, fmt.Errorf("enum HongbaoEligibility: missing variant")
-	}
-	out.Variant = s
-	n, err := toUint(m["index"])
-	if err != nil {
-		return out, err
-	}
-	out.Index = n
-	switch out.Variant {
-	case "Credential":
-		out.Fields = []any{
-			m["credential_id"],
-		}
-	case "Recipients":
-		out.Fields = []any{
-			m["addresses"],
-		}
-	case "SftHolding":
-		out.Fields = []any{
-			m["sft"],
-			m["min_amount"],
-		}
-	case "Credentials":
-		out.Fields = []any{
-			m["credential_ids"],
-		}
-	}
-	return out, nil
-}
-
-// fromTokenHongbaoRules converts a decoded IDL value into TokenHongbaoRules.
-func fromTokenHongbaoRules(v any) (out TokenHongbaoRules, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// credential_id: option<String>
-	{
-		if m["credential_id"] == nil {
-			out.CredentialId = nil
-		} else {
-			var v0 string
-			v1, err := toString(m["credential_id"])
-			if err != nil {
-				return out, err
-			}
-			v0 = v1
-			out.CredentialId = &v0
-		}
-	}
-	// recipients: vec<Address>
-	{
-		v2, err := toSlice(m["recipients"])
-		if err != nil {
-			return out, err
-		}
-		out.Recipients = make([]*crypto.Address, len(v2))
-		for v3, v4 := range v2 {
-			v5, err := toAddress(v4)
-			if err != nil {
-				return out, err
-			}
-			out.Recipients[v3] = v5
-		}
-	}
-	// expires_at_ms: option<u64>
-	{
-		if m["expires_at_ms"] == nil {
-			out.ExpiresAtMs = nil
-		} else {
-			var v6 uint64
-			v7, err := toUint64(m["expires_at_ms"])
-			if err != nil {
-				return out, err
-			}
-			v6 = v7
-			out.ExpiresAtMs = &v6
-		}
-	}
-	return out, nil
-}
-
-// fromTokenHongbaoState converts a decoded IDL value into TokenHongbaoState.
-func fromTokenHongbaoState(v any) (out TokenHongbaoState, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// creator: Address
-	{
-		v0, err := toAddress(m["creator"])
-		if err != nil {
-			return out, err
-		}
-		out.Creator = v0
-	}
-	// hongbao_id: Address
-	{
-		v1, err := toAddress(m["hongbao_id"])
-		if err != nil {
-			return out, err
-		}
-		out.HongbaoId = v1
-	}
-	// token: Address
-	{
-		v2, err := toAddress(m["token"])
-		if err != nil {
-			return out, err
-		}
-		out.Token = v2
-	}
-	// total_amount: u64
-	{
-		v3, err := toUint64(m["total_amount"])
-		if err != nil {
-			return out, err
-		}
-		out.TotalAmount = v3
-	}
-	// remaining_amount: u64
-	{
-		v4, err := toUint64(m["remaining_amount"])
-		if err != nil {
-			return out, err
-		}
-		out.RemainingAmount = v4
-	}
-	// claim_count: u64
-	{
-		v5, err := toUint64(m["claim_count"])
-		if err != nil {
-			return out, err
-		}
-		out.ClaimCount = v5
-	}
-	// claimed_count: u64
-	{
-		v6, err := toUint64(m["claimed_count"])
-		if err != nil {
-			return out, err
-		}
-		out.ClaimedCount = v6
-	}
-	// expires_at_ms: u64
-	{
-		v7, err := toUint64(m["expires_at_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.ExpiresAtMs = v7
-	}
-	// allocation: HongbaoAllocation
-	{
-		v8, err := fromTokenHongbaoAllocation(m["allocation"])
-		if err != nil {
-			return out, err
-		}
-		out.Allocation = v8
-	}
-	// eligibility: HongbaoEligibility
-	{
-		v9, err := fromTokenHongbaoEligibility(m["eligibility"])
-		if err != nil {
-			return out, err
-		}
-		out.Eligibility = v9
-	}
-	// claimed_recipients: u32
-	{
-		v10, err := toUint32(m["claimed_recipients"])
-		if err != nil {
-			return out, err
-		}
-		out.ClaimedRecipients = v10
-	}
-	return out, nil
-}
-
-// fromTokenHongbaoSettlement converts a decoded IDL value into TokenHongbaoSettlement.
-func fromTokenHongbaoSettlement(v any) (out TokenHongbaoSettlement, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// creator: Address
-	{
-		v0, err := toAddress(m["creator"])
-		if err != nil {
-			return out, err
-		}
-		out.Creator = v0
-	}
-	// status: u8
-	{
-		v1, err := toUint8(m["status"])
-		if err != nil {
-			return out, err
-		}
-		out.Status = v1
-	}
-	// claim_records: u64
-	{
-		v2, err := toUint64(m["claim_records"])
-		if err != nil {
-			return out, err
-		}
-		out.ClaimRecords = v2
-	}
-	// cleanup_cursor: u64
-	{
-		v3, err := toUint64(m["cleanup_cursor"])
-		if err != nil {
-			return out, err
-		}
-		out.CleanupCursor = v3
-	}
-	return out, nil
-}
-
-// fromTokenHongbaoCleanupQueueState converts a decoded IDL value into TokenHongbaoCleanupQueueState.
-func fromTokenHongbaoCleanupQueueState(v any) (out TokenHongbaoCleanupQueueState, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// head: Address
-	{
-		v0, err := toAddress(m["head"])
-		if err != nil {
-			return out, err
-		}
-		out.Head = v0
-	}
-	// tail: Address
-	{
-		v1, err := toAddress(m["tail"])
-		if err != nil {
-			return out, err
-		}
-		out.Tail = v1
-	}
-	return out, nil
-}
-
-// fromTokenHongbaoRefundTask converts a decoded IDL value into TokenHongbaoRefundTask.
-func fromTokenHongbaoRefundTask(v any) (out TokenHongbaoRefundTask, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// due: u64
-	{
-		v0, err := toUint64(m["due"])
-		if err != nil {
-			return out, err
-		}
-		out.Due = v0
-	}
-	// hongbao_id: Address
-	{
-		v1, err := toAddress(m["hongbao_id"])
-		if err != nil {
-			return out, err
-		}
-		out.HongbaoId = v1
 	}
 	return out, nil
 }
@@ -26426,15 +24229,15 @@ func fromValidatorPoolRewardConfig(v any) (out ValidatorPoolRewardConfig, err er
 	return out, nil
 }
 
-// fromKeylessGroth16Error converts a decoded IDL value into KeylessGroth16Error.
-func fromKeylessGroth16Error(v any) (out KeylessGroth16Error, err error) {
+// fromHongbaoHongbaoAllocation converts a decoded IDL value into HongbaoHongbaoAllocation.
+func fromHongbaoHongbaoAllocation(v any) (out HongbaoHongbaoAllocation, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
 	}
 	s, ok := m["variant"].(string)
 	if !ok {
-		return out, fmt.Errorf("enum Groth16Error: missing variant")
+		return out, fmt.Errorf("enum HongbaoAllocation: missing variant")
 	}
 	out.Variant = s
 	n, err := toUint(m["index"])
@@ -26445,15 +24248,15 @@ func fromKeylessGroth16Error(v any) (out KeylessGroth16Error, err error) {
 	return out, nil
 }
 
-// fromKeylessStringOrArray converts a decoded IDL value into KeylessStringOrArray.
-func fromKeylessStringOrArray(v any) (out KeylessStringOrArray, err error) {
+// fromHongbaoHongbaoEligibility converts a decoded IDL value into HongbaoHongbaoEligibility.
+func fromHongbaoHongbaoEligibility(v any) (out HongbaoHongbaoEligibility, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
 	}
 	s, ok := m["variant"].(string)
 	if !ok {
-		return out, fmt.Errorf("enum StringOrArray: missing variant")
+		return out, fmt.Errorf("enum HongbaoEligibility: missing variant")
 	}
 	out.Variant = s
 	n, err := toUint(m["index"])
@@ -26462,873 +24265,288 @@ func fromKeylessStringOrArray(v any) (out KeylessStringOrArray, err error) {
 	}
 	out.Index = n
 	switch out.Variant {
-	case "Single":
-		if f, ok := m["fields"].([]any); ok {
-			out.Fields = f
+	case "Credential":
+		out.Fields = []any{
+			m["credential_id"],
 		}
-	case "Array":
-		if f, ok := m["fields"].([]any); ok {
-			out.Fields = f
+	case "Recipients":
+		out.Fields = []any{
+			m["addresses"],
+		}
+	case "SftHolding":
+		out.Fields = []any{
+			m["sft"],
+			m["min_amount"],
+		}
+	case "Credentials":
+		out.Fields = []any{
+			m["credential_ids"],
 		}
 	}
 	return out, nil
 }
 
-// fromKeylessSessionEntry converts a decoded IDL value into KeylessSessionEntry.
-func fromKeylessSessionEntry(v any) (out KeylessSessionEntry, err error) {
+// fromHongbaoHongbaoRules converts a decoded IDL value into HongbaoHongbaoRules.
+func fromHongbaoHongbaoRules(v any) (out HongbaoHongbaoRules, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
 	}
-	// session_id: B256
+	// credential_id: option<String>
 	{
-		v0, err := toFixed32(m["session_id"])
-		if err != nil {
-			return out, err
+		if m["credential_id"] == nil {
+			out.CredentialId = nil
+		} else {
+			var v0 string
+			v1, err := toString(m["credential_id"])
+			if err != nil {
+				return out, err
+			}
+			v0 = v1
+			out.CredentialId = &v0
 		}
-		out.SessionId = v0
 	}
-	// provider_id: B256
+	// recipients: vec<Address>
 	{
-		v1, err := toFixed32(m["provider_id"])
+		v2, err := toSlice(m["recipients"])
 		if err != nil {
 			return out, err
 		}
-		out.ProviderId = v1
+		out.Recipients = make([]*crypto.Address, len(v2))
+		for v3, v4 := range v2 {
+			v5, err := toAddress(v4)
+			if err != nil {
+				return out, err
+			}
+			out.Recipients[v3] = v5
+		}
 	}
-	// audience_hash: B256
+	// expires_at_ms: option<u64>
 	{
-		v2, err := toFixed32(m["audience_hash"])
-		if err != nil {
-			return out, err
+		if m["expires_at_ms"] == nil {
+			out.ExpiresAtMs = nil
+		} else {
+			var v6 uint64
+			v7, err := toUint64(m["expires_at_ms"])
+			if err != nil {
+				return out, err
+			}
+			v6 = v7
+			out.ExpiresAtMs = &v6
 		}
-		out.AudienceHash = v2
 	}
-	// session_version: u64
-	{
-		v3, err := toUint64(m["session_version"])
-		if err != nil {
-			return out, err
-		}
-		out.SessionVersion = v3
+	return out, nil
+}
+
+// fromHongbaoHongbaoPrize converts a decoded IDL value into HongbaoHongbaoPrize.
+func fromHongbaoHongbaoPrize(v any) (out HongbaoHongbaoPrize, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
 	}
-	// session_pubkey: PublicKey
+	s, ok := m["variant"].(string)
+	if !ok {
+		return out, fmt.Errorf("enum HongbaoPrize: missing variant")
+	}
+	out.Variant = s
+	n, err := toUint(m["index"])
+	if err != nil {
+		return out, err
+	}
+	out.Index = n
+	switch out.Variant {
+	case "Token":
+		out.Fields = []any{
+			m["asset"],
+		}
+	}
+	return out, nil
+}
+
+// fromHongbaoHongbaoCleanupQueueState converts a decoded IDL value into HongbaoHongbaoCleanupQueueState.
+func fromHongbaoHongbaoCleanupQueueState(v any) (out HongbaoHongbaoCleanupQueueState, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// head: Address
 	{
-		v4, err := toPublicKey(m["session_pubkey"])
+		v0, err := toAddress(m["head"])
 		if err != nil {
 			return out, err
 		}
-		out.SessionPubkey = v4
+		out.Head = v0
+	}
+	// tail: Address
+	{
+		v1, err := toAddress(m["tail"])
+		if err != nil {
+			return out, err
+		}
+		out.Tail = v1
+	}
+	return out, nil
+}
+
+// fromHongbaoHongbaoRefundTask converts a decoded IDL value into HongbaoHongbaoRefundTask.
+func fromHongbaoHongbaoRefundTask(v any) (out HongbaoHongbaoRefundTask, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// due: u64
+	{
+		v0, err := toUint64(m["due"])
+		if err != nil {
+			return out, err
+		}
+		out.Due = v0
+	}
+	// hongbao_id: Address
+	{
+		v1, err := toAddress(m["hongbao_id"])
+		if err != nil {
+			return out, err
+		}
+		out.HongbaoId = v1
+	}
+	return out, nil
+}
+
+// fromHongbaoHongbaoState converts a decoded IDL value into HongbaoHongbaoState.
+func fromHongbaoHongbaoState(v any) (out HongbaoHongbaoState, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// creator: Address
+	{
+		v0, err := toAddress(m["creator"])
+		if err != nil {
+			return out, err
+		}
+		out.Creator = v0
+	}
+	// hongbao_id: Address
+	{
+		v1, err := toAddress(m["hongbao_id"])
+		if err != nil {
+			return out, err
+		}
+		out.HongbaoId = v1
+	}
+	// prize: HongbaoPrize
+	{
+		v2, err := fromHongbaoHongbaoPrize(m["prize"])
+		if err != nil {
+			return out, err
+		}
+		out.Prize = v2
+	}
+	// total_amount: u64
+	{
+		v3, err := toUint64(m["total_amount"])
+		if err != nil {
+			return out, err
+		}
+		out.TotalAmount = v3
+	}
+	// remaining_amount: u64
+	{
+		v4, err := toUint64(m["remaining_amount"])
+		if err != nil {
+			return out, err
+		}
+		out.RemainingAmount = v4
+	}
+	// claim_count: u64
+	{
+		v5, err := toUint64(m["claim_count"])
+		if err != nil {
+			return out, err
+		}
+		out.ClaimCount = v5
+	}
+	// claimed_count: u64
+	{
+		v6, err := toUint64(m["claimed_count"])
+		if err != nil {
+			return out, err
+		}
+		out.ClaimedCount = v6
 	}
 	// expires_at_ms: u64
 	{
-		v5, err := toUint64(m["expires_at_ms"])
+		v7, err := toUint64(m["expires_at_ms"])
 		if err != nil {
 			return out, err
 		}
-		out.ExpiresAtMs = v5
+		out.ExpiresAtMs = v7
 	}
-	// created_at_ms: u64
+	// allocation: HongbaoAllocation
 	{
-		v6, err := toUint64(m["created_at_ms"])
+		v8, err := fromHongbaoHongbaoAllocation(m["allocation"])
 		if err != nil {
 			return out, err
 		}
-		out.CreatedAtMs = v6
+		out.Allocation = v8
+	}
+	// eligibility: HongbaoEligibility
+	{
+		v9, err := fromHongbaoHongbaoEligibility(m["eligibility"])
+		if err != nil {
+			return out, err
+		}
+		out.Eligibility = v9
+	}
+	// claimed_recipients: u32
+	{
+		v10, err := toUint32(m["claimed_recipients"])
+		if err != nil {
+			return out, err
+		}
+		out.ClaimedRecipients = v10
 	}
 	return out, nil
 }
 
-// fromKeylessRevokedSession converts a decoded IDL value into KeylessRevokedSession.
-func fromKeylessRevokedSession(v any) (out KeylessRevokedSession, err error) {
+// fromHongbaoHongbaoSettlement converts a decoded IDL value into HongbaoHongbaoSettlement.
+func fromHongbaoHongbaoSettlement(v any) (out HongbaoHongbaoSettlement, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
 	}
-	// session_id: B256
+	// creator: Address
 	{
-		v0, err := toFixed32(m["session_id"])
+		v0, err := toAddress(m["creator"])
 		if err != nil {
 			return out, err
 		}
-		out.SessionId = v0
+		out.Creator = v0
 	}
-	// valid_until_ms: u64
+	// status: u8
 	{
-		v1, err := toUint64(m["valid_until_ms"])
+		v1, err := toUint8(m["status"])
 		if err != nil {
 			return out, err
 		}
-		out.ValidUntilMs = v1
+		out.Status = v1
 	}
-	return out, nil
-}
-
-// fromKeylessSessionsState converts a decoded IDL value into KeylessSessionsState.
-func fromKeylessSessionsState(v any) (out KeylessSessionsState, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// sessions: vec<SessionEntry>
+	// claim_records: u64
 	{
-		v0, err := toSlice(m["sessions"])
+		v2, err := toUint64(m["claim_records"])
 		if err != nil {
 			return out, err
 		}
-		out.Sessions = make([]KeylessSessionEntry, len(v0))
-		for v1, v2 := range v0 {
-			v3, err := fromKeylessSessionEntry(v2)
-			if err != nil {
-				return out, err
-			}
-			out.Sessions[v1] = v3
-		}
+		out.ClaimRecords = v2
 	}
-	// revoked: vec<RevokedSession>
+	// cleanup_cursor: u64
 	{
-		v4, err := toSlice(m["revoked"])
+		v3, err := toUint64(m["cleanup_cursor"])
 		if err != nil {
 			return out, err
 		}
-		out.Revoked = make([]KeylessRevokedSession, len(v4))
-		for v5, v6 := range v4 {
-			v7, err := fromKeylessRevokedSession(v6)
-			if err != nil {
-				return out, err
-			}
-			out.Revoked[v5] = v7
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessParams converts a decoded IDL value into KeylessKeylessParams.
-func fromKeylessKeylessParams(v any) (out KeylessKeylessParams, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// max_session_ttl_ms: u64
-	{
-		v0, err := toUint64(m["max_session_ttl_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.MaxSessionTtlMs = v0
-	}
-	// bind_activation_delay_ms: u64
-	{
-		v1, err := toUint64(m["bind_activation_delay_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.BindActivationDelayMs = v1
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessProviderKind converts a decoded IDL value into KeylessKeylessProviderKind.
-func fromKeylessKeylessProviderKind(v any) (out KeylessKeylessProviderKind, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	s, ok := m["variant"].(string)
-	if !ok {
-		return out, fmt.Errorf("enum KeylessProviderKind: missing variant")
-	}
-	out.Variant = s
-	n, err := toUint(m["index"])
-	if err != nil {
-		return out, err
-	}
-	out.Index = n
-	return out, nil
-}
-
-// fromKeylessKeylessKeyMaterial converts a decoded IDL value into KeylessKeylessKeyMaterial.
-func fromKeylessKeylessKeyMaterial(v any) (out KeylessKeylessKeyMaterial, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	s, ok := m["variant"].(string)
-	if !ok {
-		return out, fmt.Errorf("enum KeylessKeyMaterial: missing variant")
-	}
-	out.Variant = s
-	n, err := toUint(m["index"])
-	if err != nil {
-		return out, err
-	}
-	out.Index = n
-	switch out.Variant {
-	case "Rsa":
-		out.Fields = []any{
-			m["modulus"],
-			m["exponent"],
-		}
-	case "P256":
-		out.Fields = []any{
-			m["x"],
-			m["y"],
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessVerificationKey converts a decoded IDL value into KeylessKeylessVerificationKey.
-func fromKeylessKeylessVerificationKey(v any) (out KeylessKeylessVerificationKey, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// kid: String
-	{
-		v0, err := toString(m["kid"])
-		if err != nil {
-			return out, err
-		}
-		out.Kid = v0
-	}
-	// algorithm: String
-	{
-		v1, err := toString(m["algorithm"])
-		if err != nil {
-			return out, err
-		}
-		out.Algorithm = v1
-	}
-	// material: KeylessKeyMaterial
-	{
-		v2, err := fromKeylessKeylessKeyMaterial(m["material"])
-		if err != nil {
-			return out, err
-		}
-		out.Material = v2
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessProvider converts a decoded IDL value into KeylessKeylessProvider.
-func fromKeylessKeylessProvider(v any) (out KeylessKeylessProvider, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// provider_id: B256
-	{
-		v0, err := toFixed32(m["provider_id"])
-		if err != nil {
-			return out, err
-		}
-		out.ProviderId = v0
-	}
-	// kind: KeylessProviderKind
-	{
-		v1, err := fromKeylessKeylessProviderKind(m["kind"])
-		if err != nil {
-			return out, err
-		}
-		out.Kind = v1
-	}
-	// display_name: String
-	{
-		v2, err := toString(m["display_name"])
-		if err != nil {
-			return out, err
-		}
-		out.DisplayName = v2
-	}
-	// issuer: String
-	{
-		v3, err := toString(m["issuer"])
-		if err != nil {
-			return out, err
-		}
-		out.Issuer = v3
-	}
-	// allowed_algs: vec<String>
-	{
-		v4, err := toSlice(m["allowed_algs"])
-		if err != nil {
-			return out, err
-		}
-		out.AllowedAlgs = make([]string, len(v4))
-		for v5, v6 := range v4 {
-			v7, err := toString(v6)
-			if err != nil {
-				return out, err
-			}
-			out.AllowedAlgs[v5] = v7
-		}
-	}
-	// max_id_token_age_ms: u64
-	{
-		v8, err := toUint64(m["max_id_token_age_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.MaxIdTokenAgeMs = v8
-	}
-	// max_session_ttl_ms: u64
-	{
-		v9, err := toUint64(m["max_session_ttl_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.MaxSessionTtlMs = v9
-	}
-	// owner: option<Address>
-	{
-		if m["owner"] == nil {
-			out.Owner = nil
-		} else {
-			var v10 *crypto.Address
-			v11, err := toAddress(m["owner"])
-			if err != nil {
-				return out, err
-			}
-			v10 = v11
-			out.Owner = &v10
-		}
-	}
-	// keys: vec<KeylessVerificationKey>
-	{
-		v12, err := toSlice(m["keys"])
-		if err != nil {
-			return out, err
-		}
-		out.Keys = make([]KeylessKeylessVerificationKey, len(v12))
-		for v13, v14 := range v12 {
-			v15, err := fromKeylessKeylessVerificationKey(v14)
-			if err != nil {
-				return out, err
-			}
-			out.Keys[v13] = v15
-		}
-	}
-	// key_revision: u64
-	{
-		v16, err := toUint64(m["key_revision"])
-		if err != nil {
-			return out, err
-		}
-		out.KeyRevision = v16
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessProviderStatus converts a decoded IDL value into KeylessKeylessProviderStatus.
-func fromKeylessKeylessProviderStatus(v any) (out KeylessKeylessProviderStatus, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// enabled: bool
-	{
-		v0, err := toBool(m["enabled"])
-		if err != nil {
-			return out, err
-		}
-		out.Enabled = v0
-	}
-	// session_version: u64
-	{
-		v1, err := toUint64(m["session_version"])
-		if err != nil {
-			return out, err
-		}
-		out.SessionVersion = v1
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessAudience converts a decoded IDL value into KeylessKeylessAudience.
-func fromKeylessKeylessAudience(v any) (out KeylessKeylessAudience, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// provider_id: B256
-	{
-		v0, err := toFixed32(m["provider_id"])
-		if err != nil {
-			return out, err
-		}
-		out.ProviderId = v0
-	}
-	// audience: String
-	{
-		v1, err := toString(m["audience"])
-		if err != nil {
-			return out, err
-		}
-		out.Audience = v1
-	}
-	// registered_at_ms: u64
-	{
-		v2, err := toUint64(m["registered_at_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.RegisteredAtMs = v2
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessBinding converts a decoded IDL value into KeylessKeylessBinding.
-func fromKeylessKeylessBinding(v any) (out KeylessKeylessBinding, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// owner: Address
-	{
-		v0, err := toAddress(m["owner"])
-		if err != nil {
-			return out, err
-		}
-		out.Owner = v0
-	}
-	// slot_index: u8
-	{
-		v1, err := toUint8(m["slot_index"])
-		if err != nil {
-			return out, err
-		}
-		out.SlotIndex = v1
-	}
-	// bound_at_ms: u64
-	{
-		v2, err := toUint64(m["bound_at_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.BoundAtMs = v2
-	}
-	// active_at_ms: u64
-	{
-		v3, err := toUint64(m["active_at_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.ActiveAtMs = v3
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessMarker converts a decoded IDL value into KeylessKeylessMarker.
-func fromKeylessKeylessMarker(v any) (out KeylessKeylessMarker, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// provider_id: B256
-	{
-		v0, err := toFixed32(m["provider_id"])
-		if err != nil {
-			return out, err
-		}
-		out.ProviderId = v0
-	}
-	// audience_hash: B256
-	{
-		v1, err := toFixed32(m["audience_hash"])
-		if err != nil {
-			return out, err
-		}
-		out.AudienceHash = v1
-	}
-	// bound_at_ms: u64
-	{
-		v2, err := toUint64(m["bound_at_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.BoundAtMs = v2
-	}
-	return out, nil
-}
-
-// fromKeylessProviderIndex converts a decoded IDL value into KeylessProviderIndex.
-func fromKeylessProviderIndex(v any) (out KeylessProviderIndex, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// entries: vec<B256>
-	{
-		v0, err := toSlice(m["entries"])
-		if err != nil {
-			return out, err
-		}
-		out.Entries = make([][32]byte, len(v0))
-		for v1, v2 := range v0 {
-			v3, err := toFixed32(v2)
-			if err != nil {
-				return out, err
-			}
-			out.Entries[v1] = v3
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessValidatorJwkReport converts a decoded IDL value into KeylessValidatorJwkReport.
-func fromKeylessValidatorJwkReport(v any) (out KeylessValidatorJwkReport, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// validator: B256
-	{
-		v0, err := toFixed32(m["validator"])
-		if err != nil {
-			return out, err
-		}
-		out.Validator = v0
-	}
-	// keys: vec<String>
-	{
-		v1, err := toSlice(m["keys"])
-		if err != nil {
-			return out, err
-		}
-		out.Keys = make([]string, len(v1))
-		for v2, v3 := range v1 {
-			v4, err := toString(v3)
-			if err != nil {
-				return out, err
-			}
-			out.Keys[v2] = v4
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessJwkReports converts a decoded IDL value into KeylessKeylessJwkReports.
-func fromKeylessKeylessJwkReports(v any) (out KeylessKeylessJwkReports, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// reports: vec<ValidatorJwkReport>
-	{
-		v0, err := toSlice(m["reports"])
-		if err != nil {
-			return out, err
-		}
-		out.Reports = make([]KeylessValidatorJwkReport, len(v0))
-		for v1, v2 := range v0 {
-			v3, err := fromKeylessValidatorJwkReport(v2)
-			if err != nil {
-				return out, err
-			}
-			out.Reports[v1] = v3
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessVersionedValidatorJwkReport converts a decoded IDL value into KeylessVersionedValidatorJwkReport.
-func fromKeylessVersionedValidatorJwkReport(v any) (out KeylessVersionedValidatorJwkReport, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// validator: B256
-	{
-		v0, err := toFixed32(m["validator"])
-		if err != nil {
-			return out, err
-		}
-		out.Validator = v0
-	}
-	// issuer: String
-	{
-		v1, err := toString(m["issuer"])
-		if err != nil {
-			return out, err
-		}
-		out.Issuer = v1
-	}
-	// report_version: u64
-	{
-		v2, err := toUint64(m["report_version"])
-		if err != nil {
-			return out, err
-		}
-		out.ReportVersion = v2
-	}
-	// keys: vec<String>
-	{
-		v3, err := toSlice(m["keys"])
-		if err != nil {
-			return out, err
-		}
-		out.Keys = make([]string, len(v3))
-		for v4, v5 := range v3 {
-			v6, err := toString(v5)
-			if err != nil {
-				return out, err
-			}
-			out.Keys[v4] = v6
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessVersionedJwkReports converts a decoded IDL value into KeylessKeylessVersionedJwkReports.
-func fromKeylessKeylessVersionedJwkReports(v any) (out KeylessKeylessVersionedJwkReports, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// reports: vec<VersionedValidatorJwkReport>
-	{
-		v0, err := toSlice(m["reports"])
-		if err != nil {
-			return out, err
-		}
-		out.Reports = make([]KeylessVersionedValidatorJwkReport, len(v0))
-		for v1, v2 := range v0 {
-			v3, err := fromKeylessVersionedValidatorJwkReport(v2)
-			if err != nil {
-				return out, err
-			}
-			out.Reports[v1] = v3
-		}
-	}
-	return out, nil
-}
-
-// fromKeylessKeylessZkCircuit converts a decoded IDL value into KeylessKeylessZkCircuit.
-func fromKeylessKeylessZkCircuit(v any) (out KeylessKeylessZkCircuit, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// circuit_id: u32
-	{
-		v0, err := toUint32(m["circuit_id"])
-		if err != nil {
-			return out, err
-		}
-		out.CircuitId = v0
-	}
-	// verifying_key: bytes
-	{
-		v1, err := toBytes(m["verifying_key"])
-		if err != nil {
-			return out, err
-		}
-		out.VerifyingKey = v1
-	}
-	// constraint_hash: B256
-	{
-		v2, err := toFixed32(m["constraint_hash"])
-		if err != nil {
-			return out, err
-		}
-		out.ConstraintHash = v2
-	}
-	// max_public_inputs: u16
-	{
-		v3, err := toUint16(m["max_public_inputs"])
-		if err != nil {
-			return out, err
-		}
-		out.MaxPublicInputs = v3
-	}
-	// supported_algs: vec<String>
-	{
-		v4, err := toSlice(m["supported_algs"])
-		if err != nil {
-			return out, err
-		}
-		out.SupportedAlgs = make([]string, len(v4))
-		for v5, v6 := range v4 {
-			v7, err := toString(v6)
-			if err != nil {
-				return out, err
-			}
-			out.SupportedAlgs[v5] = v7
-		}
-	}
-	// enabled: bool
-	{
-		v8, err := toBool(m["enabled"])
-		if err != nil {
-			return out, err
-		}
-		out.Enabled = v8
-	}
-	// authentication_enabled: bool
-	{
-		v9, err := toBool(m["authentication_enabled"])
-		if err != nil {
-			return out, err
-		}
-		out.AuthenticationEnabled = v9
-	}
-	return out, nil
-}
-
-// fromKeylessPublicStatementError converts a decoded IDL value into KeylessPublicStatementError.
-func fromKeylessPublicStatementError(v any) (out KeylessPublicStatementError, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	s, ok := m["variant"].(string)
-	if !ok {
-		return out, fmt.Errorf("enum PublicStatementError: missing variant")
-	}
-	out.Variant = s
-	n, err := toUint(m["index"])
-	if err != nil {
-		return out, err
-	}
-	out.Index = n
-	return out, nil
-}
-
-// fromKeylessGroth16Auth converts a decoded IDL value into KeylessGroth16Auth.
-func fromKeylessGroth16Auth(v any) (out KeylessGroth16Auth, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// circuit_id: u32
-	{
-		v0, err := toUint32(m["circuit_id"])
-		if err != nil {
-			return out, err
-		}
-		out.CircuitId = v0
-	}
-	// claim: ZkAuthClaim
-	{
-		v1, err := fromKeylessZkAuthClaim(m["claim"])
-		if err != nil {
-			return out, err
-		}
-		out.Claim = v1
-	}
-	// proof: bytes
-	{
-		v2, err := toBytes(m["proof"])
-		if err != nil {
-			return out, err
-		}
-		out.Proof = v2
-	}
-	return out, nil
-}
-
-// fromKeylessZkAuthClaim converts a decoded IDL value into KeylessZkAuthClaim.
-func fromKeylessZkAuthClaim(v any) (out KeylessZkAuthClaim, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// chain_id: u64
-	{
-		v0, err := toUint64(m["chain_id"])
-		if err != nil {
-			return out, err
-		}
-		out.ChainId = v0
-	}
-	// provider_id: B256
-	{
-		v1, err := toFixed32(m["provider_id"])
-		if err != nil {
-			return out, err
-		}
-		out.ProviderId = v1
-	}
-	// issuer: String
-	{
-		v2, err := toString(m["issuer"])
-		if err != nil {
-			return out, err
-		}
-		out.Issuer = v2
-	}
-	// algorithm: String
-	{
-		v3, err := toString(m["algorithm"])
-		if err != nil {
-			return out, err
-		}
-		out.Algorithm = v3
-	}
-	// kid: String
-	{
-		v4, err := toString(m["kid"])
-		if err != nil {
-			return out, err
-		}
-		out.Kid = v4
-	}
-	// jwk_thumbprint: String
-	{
-		v5, err := toString(m["jwk_thumbprint"])
-		if err != nil {
-			return out, err
-		}
-		out.JwkThumbprint = v5
-	}
-	// audience_hash: B256
-	{
-		v6, err := toFixed32(m["audience_hash"])
-		if err != nil {
-			return out, err
-		}
-		out.AudienceHash = v6
-	}
-	// address_seed: B256
-	{
-		v7, err := toFixed32(m["address_seed"])
-		if err != nil {
-			return out, err
-		}
-		out.AddressSeed = v7
-	}
-	// ephemeral_pk: PublicKey
-	{
-		v8, err := toPublicKey(m["ephemeral_pk"])
-		if err != nil {
-			return out, err
-		}
-		out.EphemeralPk = v8
-	}
-	// iat_s: u64
-	{
-		v9, err := toUint64(m["iat_s"])
-		if err != nil {
-			return out, err
-		}
-		out.IatS = v9
-	}
-	// exp_s: u64
-	{
-		v10, err := toUint64(m["exp_s"])
-		if err != nil {
-			return out, err
-		}
-		out.ExpS = v10
-	}
-	// session_expiry_ms: u64
-	{
-		v11, err := toUint64(m["session_expiry_ms"])
-		if err != nil {
-			return out, err
-		}
-		out.SessionExpiryMs = v11
+		out.CleanupCursor = v3
 	}
 	return out, nil
 }
@@ -27513,6 +24731,39 @@ func fromSocialCommunityControl(v any) (out SocialCommunityControl, err error) {
 	return out, nil
 }
 
+// fromSocialCommunitySettings converts a decoded IDL value into SocialCommunitySettings.
+func fromSocialCommunitySettings(v any) (out SocialCommunitySettings, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// join_mode: JoinMode
+	{
+		v0, err := fromSocialJoinMode(m["join_mode"])
+		if err != nil {
+			return out, err
+		}
+		out.JoinMode = v0
+	}
+	// mutations_enabled: bool
+	{
+		v1, err := toBool(m["mutations_enabled"])
+		if err != nil {
+			return out, err
+		}
+		out.MutationsEnabled = v1
+	}
+	// uri: String
+	{
+		v2, err := toString(m["uri"])
+		if err != nil {
+			return out, err
+		}
+		out.Uri = v2
+	}
+	return out, nil
+}
+
 // fromSocialFollowSponsor converts a decoded IDL value into SocialFollowSponsor.
 func fromSocialFollowSponsor(v any) (out SocialFollowSponsor, err error) {
 	m, err := toRecord(v)
@@ -27562,6 +24813,31 @@ func fromSocialHongbaoAllocation(v any) (out SocialHongbaoAllocation, err error)
 		return out, err
 	}
 	out.Index = n
+	return out, nil
+}
+
+// fromSocialHongbaoPrize converts a decoded IDL value into SocialHongbaoPrize.
+func fromSocialHongbaoPrize(v any) (out SocialHongbaoPrize, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	s, ok := m["variant"].(string)
+	if !ok {
+		return out, fmt.Errorf("enum HongbaoPrize: missing variant")
+	}
+	out.Variant = s
+	n, err := toUint(m["index"])
+	if err != nil {
+		return out, err
+	}
+	out.Index = n
+	switch out.Variant {
+	case "Token":
+		out.Fields = []any{
+			m["asset"],
+		}
+	}
 	return out, nil
 }
 
@@ -28911,6 +26187,21 @@ func toAccountResolvePolicyValue(v any) (map[string]any, error) {
 	}
 }
 
+// toAccountSignerIdentityValue converts any into AccountSignerIdentity for provider serialization.
+func toAccountSignerIdentityValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case AccountSignerIdentity:
+		return x.ToValue()
+	case *AccountSignerIdentity:
+		if x == nil {
+			return nil, fmt.Errorf("nil AccountSignerIdentity")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected AccountSignerIdentity, got %T", v)
+	}
+}
+
 // toAccountVoteProposalValue converts any into AccountVoteProposal for provider serialization.
 func toAccountVoteProposalValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -28986,6 +26277,21 @@ func toTokenMetadataValue(v any) (map[string]any, error) {
 	}
 }
 
+// toTokenTokenMetadataUpdatesValue converts any into TokenTokenMetadataUpdates for provider serialization.
+func toTokenTokenMetadataUpdatesValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case TokenTokenMetadataUpdates:
+		return x.ToValue()
+	case *TokenTokenMetadataUpdates:
+		if x == nil {
+			return nil, fmt.Errorf("nil TokenTokenMetadataUpdates")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected TokenTokenMetadataUpdates, got %T", v)
+	}
+}
+
 // toTokenComplianceModeValue converts any into TokenComplianceMode for provider serialization.
 func toTokenComplianceModeValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -29013,111 +26319,6 @@ func toTokenComplianceValue(v any) (map[string]any, error) {
 		return x.ToValue()
 	default:
 		return nil, fmt.Errorf("expected TokenCompliance, got %T", v)
-	}
-}
-
-// toTokenHongbaoAllocationValue converts any into TokenHongbaoAllocation for provider serialization.
-func toTokenHongbaoAllocationValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoAllocation:
-		return x.ToValue()
-	case *TokenHongbaoAllocation:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoAllocation")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoAllocation, got %T", v)
-	}
-}
-
-// toTokenHongbaoEligibilityValue converts any into TokenHongbaoEligibility for provider serialization.
-func toTokenHongbaoEligibilityValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoEligibility:
-		return x.ToValue()
-	case *TokenHongbaoEligibility:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoEligibility")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoEligibility, got %T", v)
-	}
-}
-
-// toTokenHongbaoRulesValue converts any into TokenHongbaoRules for provider serialization.
-func toTokenHongbaoRulesValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoRules:
-		return x.ToValue()
-	case *TokenHongbaoRules:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoRules")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoRules, got %T", v)
-	}
-}
-
-// toTokenHongbaoStateValue converts any into TokenHongbaoState for provider serialization.
-func toTokenHongbaoStateValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoState:
-		return x.ToValue()
-	case *TokenHongbaoState:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoState")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoState, got %T", v)
-	}
-}
-
-// toTokenHongbaoSettlementValue converts any into TokenHongbaoSettlement for provider serialization.
-func toTokenHongbaoSettlementValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoSettlement:
-		return x.ToValue()
-	case *TokenHongbaoSettlement:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoSettlement")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoSettlement, got %T", v)
-	}
-}
-
-// toTokenHongbaoCleanupQueueStateValue converts any into TokenHongbaoCleanupQueueState for provider serialization.
-func toTokenHongbaoCleanupQueueStateValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoCleanupQueueState:
-		return x.ToValue()
-	case *TokenHongbaoCleanupQueueState:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoCleanupQueueState")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoCleanupQueueState, got %T", v)
-	}
-}
-
-// toTokenHongbaoRefundTaskValue converts any into TokenHongbaoRefundTask for provider serialization.
-func toTokenHongbaoRefundTaskValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenHongbaoRefundTask:
-		return x.ToValue()
-	case *TokenHongbaoRefundTask:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenHongbaoRefundTask")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenHongbaoRefundTask, got %T", v)
 	}
 }
 
@@ -30411,348 +27612,123 @@ func toValidatorPoolRewardConfigValue(v any) (map[string]any, error) {
 	}
 }
 
-// toKeylessGroth16ErrorValue converts any into KeylessGroth16Error for provider serialization.
-func toKeylessGroth16ErrorValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoAllocationValue converts any into HongbaoHongbaoAllocation for provider serialization.
+func toHongbaoHongbaoAllocationValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessGroth16Error:
+	case HongbaoHongbaoAllocation:
 		return x.ToValue()
-	case *KeylessGroth16Error:
+	case *HongbaoHongbaoAllocation:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessGroth16Error")
+			return nil, fmt.Errorf("nil HongbaoHongbaoAllocation")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessGroth16Error, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoAllocation, got %T", v)
 	}
 }
 
-// toKeylessStringOrArrayValue converts any into KeylessStringOrArray for provider serialization.
-func toKeylessStringOrArrayValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoEligibilityValue converts any into HongbaoHongbaoEligibility for provider serialization.
+func toHongbaoHongbaoEligibilityValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessStringOrArray:
+	case HongbaoHongbaoEligibility:
 		return x.ToValue()
-	case *KeylessStringOrArray:
+	case *HongbaoHongbaoEligibility:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessStringOrArray")
+			return nil, fmt.Errorf("nil HongbaoHongbaoEligibility")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessStringOrArray, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoEligibility, got %T", v)
 	}
 }
 
-// toKeylessSessionEntryValue converts any into KeylessSessionEntry for provider serialization.
-func toKeylessSessionEntryValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoRulesValue converts any into HongbaoHongbaoRules for provider serialization.
+func toHongbaoHongbaoRulesValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessSessionEntry:
+	case HongbaoHongbaoRules:
 		return x.ToValue()
-	case *KeylessSessionEntry:
+	case *HongbaoHongbaoRules:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessSessionEntry")
+			return nil, fmt.Errorf("nil HongbaoHongbaoRules")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessSessionEntry, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoRules, got %T", v)
 	}
 }
 
-// toKeylessRevokedSessionValue converts any into KeylessRevokedSession for provider serialization.
-func toKeylessRevokedSessionValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoPrizeValue converts any into HongbaoHongbaoPrize for provider serialization.
+func toHongbaoHongbaoPrizeValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessRevokedSession:
+	case HongbaoHongbaoPrize:
 		return x.ToValue()
-	case *KeylessRevokedSession:
+	case *HongbaoHongbaoPrize:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessRevokedSession")
+			return nil, fmt.Errorf("nil HongbaoHongbaoPrize")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessRevokedSession, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoPrize, got %T", v)
 	}
 }
 
-// toKeylessSessionsStateValue converts any into KeylessSessionsState for provider serialization.
-func toKeylessSessionsStateValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoCleanupQueueStateValue converts any into HongbaoHongbaoCleanupQueueState for provider serialization.
+func toHongbaoHongbaoCleanupQueueStateValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessSessionsState:
+	case HongbaoHongbaoCleanupQueueState:
 		return x.ToValue()
-	case *KeylessSessionsState:
+	case *HongbaoHongbaoCleanupQueueState:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessSessionsState")
+			return nil, fmt.Errorf("nil HongbaoHongbaoCleanupQueueState")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessSessionsState, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoCleanupQueueState, got %T", v)
 	}
 }
 
-// toKeylessKeylessParamsValue converts any into KeylessKeylessParams for provider serialization.
-func toKeylessKeylessParamsValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoRefundTaskValue converts any into HongbaoHongbaoRefundTask for provider serialization.
+func toHongbaoHongbaoRefundTaskValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessKeylessParams:
+	case HongbaoHongbaoRefundTask:
 		return x.ToValue()
-	case *KeylessKeylessParams:
+	case *HongbaoHongbaoRefundTask:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessParams")
+			return nil, fmt.Errorf("nil HongbaoHongbaoRefundTask")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessKeylessParams, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoRefundTask, got %T", v)
 	}
 }
 
-// toKeylessKeylessProviderKindValue converts any into KeylessKeylessProviderKind for provider serialization.
-func toKeylessKeylessProviderKindValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoStateValue converts any into HongbaoHongbaoState for provider serialization.
+func toHongbaoHongbaoStateValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessKeylessProviderKind:
+	case HongbaoHongbaoState:
 		return x.ToValue()
-	case *KeylessKeylessProviderKind:
+	case *HongbaoHongbaoState:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessProviderKind")
+			return nil, fmt.Errorf("nil HongbaoHongbaoState")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessKeylessProviderKind, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoState, got %T", v)
 	}
 }
 
-// toKeylessKeylessKeyMaterialValue converts any into KeylessKeylessKeyMaterial for provider serialization.
-func toKeylessKeylessKeyMaterialValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoSettlementValue converts any into HongbaoHongbaoSettlement for provider serialization.
+func toHongbaoHongbaoSettlementValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case KeylessKeylessKeyMaterial:
+	case HongbaoHongbaoSettlement:
 		return x.ToValue()
-	case *KeylessKeylessKeyMaterial:
+	case *HongbaoHongbaoSettlement:
 		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessKeyMaterial")
+			return nil, fmt.Errorf("nil HongbaoHongbaoSettlement")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected KeylessKeylessKeyMaterial, got %T", v)
-	}
-}
-
-// toKeylessKeylessVerificationKeyValue converts any into KeylessKeylessVerificationKey for provider serialization.
-func toKeylessKeylessVerificationKeyValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessVerificationKey:
-		return x.ToValue()
-	case *KeylessKeylessVerificationKey:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessVerificationKey")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessVerificationKey, got %T", v)
-	}
-}
-
-// toKeylessKeylessProviderValue converts any into KeylessKeylessProvider for provider serialization.
-func toKeylessKeylessProviderValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessProvider:
-		return x.ToValue()
-	case *KeylessKeylessProvider:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessProvider")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessProvider, got %T", v)
-	}
-}
-
-// toKeylessKeylessProviderStatusValue converts any into KeylessKeylessProviderStatus for provider serialization.
-func toKeylessKeylessProviderStatusValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessProviderStatus:
-		return x.ToValue()
-	case *KeylessKeylessProviderStatus:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessProviderStatus")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessProviderStatus, got %T", v)
-	}
-}
-
-// toKeylessKeylessAudienceValue converts any into KeylessKeylessAudience for provider serialization.
-func toKeylessKeylessAudienceValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessAudience:
-		return x.ToValue()
-	case *KeylessKeylessAudience:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessAudience")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessAudience, got %T", v)
-	}
-}
-
-// toKeylessKeylessBindingValue converts any into KeylessKeylessBinding for provider serialization.
-func toKeylessKeylessBindingValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessBinding:
-		return x.ToValue()
-	case *KeylessKeylessBinding:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessBinding")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessBinding, got %T", v)
-	}
-}
-
-// toKeylessKeylessMarkerValue converts any into KeylessKeylessMarker for provider serialization.
-func toKeylessKeylessMarkerValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessMarker:
-		return x.ToValue()
-	case *KeylessKeylessMarker:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessMarker")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessMarker, got %T", v)
-	}
-}
-
-// toKeylessProviderIndexValue converts any into KeylessProviderIndex for provider serialization.
-func toKeylessProviderIndexValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessProviderIndex:
-		return x.ToValue()
-	case *KeylessProviderIndex:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessProviderIndex")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessProviderIndex, got %T", v)
-	}
-}
-
-// toKeylessValidatorJwkReportValue converts any into KeylessValidatorJwkReport for provider serialization.
-func toKeylessValidatorJwkReportValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessValidatorJwkReport:
-		return x.ToValue()
-	case *KeylessValidatorJwkReport:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessValidatorJwkReport")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessValidatorJwkReport, got %T", v)
-	}
-}
-
-// toKeylessKeylessJwkReportsValue converts any into KeylessKeylessJwkReports for provider serialization.
-func toKeylessKeylessJwkReportsValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessJwkReports:
-		return x.ToValue()
-	case *KeylessKeylessJwkReports:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessJwkReports")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessJwkReports, got %T", v)
-	}
-}
-
-// toKeylessVersionedValidatorJwkReportValue converts any into KeylessVersionedValidatorJwkReport for provider serialization.
-func toKeylessVersionedValidatorJwkReportValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessVersionedValidatorJwkReport:
-		return x.ToValue()
-	case *KeylessVersionedValidatorJwkReport:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessVersionedValidatorJwkReport")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessVersionedValidatorJwkReport, got %T", v)
-	}
-}
-
-// toKeylessKeylessVersionedJwkReportsValue converts any into KeylessKeylessVersionedJwkReports for provider serialization.
-func toKeylessKeylessVersionedJwkReportsValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessVersionedJwkReports:
-		return x.ToValue()
-	case *KeylessKeylessVersionedJwkReports:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessVersionedJwkReports")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessVersionedJwkReports, got %T", v)
-	}
-}
-
-// toKeylessKeylessZkCircuitValue converts any into KeylessKeylessZkCircuit for provider serialization.
-func toKeylessKeylessZkCircuitValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessKeylessZkCircuit:
-		return x.ToValue()
-	case *KeylessKeylessZkCircuit:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessKeylessZkCircuit")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessKeylessZkCircuit, got %T", v)
-	}
-}
-
-// toKeylessPublicStatementErrorValue converts any into KeylessPublicStatementError for provider serialization.
-func toKeylessPublicStatementErrorValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessPublicStatementError:
-		return x.ToValue()
-	case *KeylessPublicStatementError:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessPublicStatementError")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessPublicStatementError, got %T", v)
-	}
-}
-
-// toKeylessGroth16AuthValue converts any into KeylessGroth16Auth for provider serialization.
-func toKeylessGroth16AuthValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessGroth16Auth:
-		return x.ToValue()
-	case *KeylessGroth16Auth:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessGroth16Auth")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessGroth16Auth, got %T", v)
-	}
-}
-
-// toKeylessZkAuthClaimValue converts any into KeylessZkAuthClaim for provider serialization.
-func toKeylessZkAuthClaimValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case KeylessZkAuthClaim:
-		return x.ToValue()
-	case *KeylessZkAuthClaim:
-		if x == nil {
-			return nil, fmt.Errorf("nil KeylessZkAuthClaim")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected KeylessZkAuthClaim, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoSettlement, got %T", v)
 	}
 }
 
@@ -30846,6 +27822,21 @@ func toSocialCommunityControlValue(v any) (map[string]any, error) {
 	}
 }
 
+// toSocialCommunitySettingsValue converts any into SocialCommunitySettings for provider serialization.
+func toSocialCommunitySettingsValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case SocialCommunitySettings:
+		return x.ToValue()
+	case *SocialCommunitySettings:
+		if x == nil {
+			return nil, fmt.Errorf("nil SocialCommunitySettings")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected SocialCommunitySettings, got %T", v)
+	}
+}
+
 // toSocialFollowSponsorValue converts any into SocialFollowSponsor for provider serialization.
 func toSocialFollowSponsorValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -30873,6 +27864,21 @@ func toSocialHongbaoAllocationValue(v any) (map[string]any, error) {
 		return x.ToValue()
 	default:
 		return nil, fmt.Errorf("expected SocialHongbaoAllocation, got %T", v)
+	}
+}
+
+// toSocialHongbaoPrizeValue converts any into SocialHongbaoPrize for provider serialization.
+func toSocialHongbaoPrizeValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case SocialHongbaoPrize:
+		return x.ToValue()
+	case *SocialHongbaoPrize:
+		if x == nil {
+			return nil, fmt.Errorf("nil SocialHongbaoPrize")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected SocialHongbaoPrize, got %T", v)
 	}
 }
 
@@ -32344,16 +29350,14 @@ type AccountVoteInitIx struct {
 
 type AccountVoteInitArgs struct {
 	owner *crypto.Address
-	intent_hash [32]byte
 	proposal AccountVoteProposal
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of VoteInit.
-func (ix *AccountVoteInitIx) Args(owner *crypto.Address, intent_hash [32]byte, proposal AccountVoteProposal) *AccountVoteInitArgs {
+func (ix *AccountVoteInitIx) Args(owner *crypto.Address, proposal AccountVoteProposal) *AccountVoteInitArgs {
 	return &AccountVoteInitArgs{
 		owner: owner,
-		intent_hash: intent_hash,
 		proposal: proposal,
 		pd: ix.pd,
 	}
@@ -32367,8 +29371,6 @@ func (a *AccountVoteInitArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// owner: AnySigner
 	args["owner"] = a.owner
-	// intent_hash: B256
-	args["intent_hash"] = a.intent_hash
 	// proposal: VoteProposal
 	v0, err := toAccountVoteProposalValue(a.proposal)
 	if err != nil {
@@ -32416,15 +29418,15 @@ type AccountVoteIx struct {
 
 type AccountVoteArgs struct {
 	owner *crypto.Address
-	intent_hash [32]byte
+	proposal_hash [32]byte
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of Vote.
-func (ix *AccountVoteIx) Args(owner *crypto.Address, intent_hash [32]byte) *AccountVoteArgs {
+func (ix *AccountVoteIx) Args(owner *crypto.Address, proposal_hash [32]byte) *AccountVoteArgs {
 	return &AccountVoteArgs{
 		owner: owner,
-		intent_hash: intent_hash,
+		proposal_hash: proposal_hash,
 		pd: ix.pd,
 	}
 }
@@ -32437,8 +29439,8 @@ func (a *AccountVoteArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// owner: AnySigner
 	args["owner"] = a.owner
-	// intent_hash: B256
-	args["intent_hash"] = a.intent_hash
+	// proposal_hash: B256
+	args["proposal_hash"] = a.proposal_hash
 	wire, err := a.pd.Encode("Vote", args)
 	if err != nil {
 		return nil, err
@@ -32588,8 +29590,8 @@ func (a *AccountResolveSignersArgs) Encode() (api.PackedInstruction, error) {
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of ResolveSigners into []*crypto.PublicKey.
-func (ix *AccountResolveSignersIx) DecodeView(body []byte) (out []*crypto.PublicKey, err error) {
+// DecodeView decodes the raw view response body of ResolveSigners into []AccountSignerIdentity.
+func (ix *AccountResolveSignersIx) DecodeView(body []byte) (out []AccountSignerIdentity, err error) {
 	if ix.pd == nil {
 		return out, fmt.Errorf("IDL app account is not bound: call milon.NewClient first")
 	}
@@ -32601,9 +29603,9 @@ func (ix *AccountResolveSignersIx) DecodeView(body []byte) (out []*crypto.Public
 	if err != nil {
 		return out, err
 	}
-	out = make([]*crypto.PublicKey, len(v0))
+	out = make([]AccountSignerIdentity, len(v0))
 	for v1, v2 := range v0 {
-		v3, err := toPublicKey(v2)
+		v3, err := fromAccountSignerIdentity(v2)
 		if err != nil {
 			return out, err
 		}
@@ -32618,15 +29620,15 @@ type AccountGetVoteIx struct {
 
 type AccountGetVoteArgs struct {
 	owner *crypto.Address
-	intent_hash [32]byte
+	proposal_hash [32]byte
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of GetVote.
-func (ix *AccountGetVoteIx) Args(owner *crypto.Address, intent_hash [32]byte) *AccountGetVoteArgs {
+func (ix *AccountGetVoteIx) Args(owner *crypto.Address, proposal_hash [32]byte) *AccountGetVoteArgs {
 	return &AccountGetVoteArgs{
 		owner: owner,
-		intent_hash: intent_hash,
+		proposal_hash: proposal_hash,
 		pd: ix.pd,
 	}
 }
@@ -32639,8 +29641,8 @@ func (a *AccountGetVoteArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// owner: Address
 	args["owner"] = a.owner
-	// intent_hash: B256
-	args["intent_hash"] = a.intent_hash
+	// proposal_hash: B256
+	args["proposal_hash"] = a.proposal_hash
 	wire, err := a.pd.Encode("GetVote", args)
 	if err != nil {
 		return nil, err
@@ -32753,23 +29755,10 @@ type TokenApp struct {
 	ClearComplianceRequirements *TokenClearComplianceRequirementsIx
 	DiscloseTokenVcAttestation *TokenDiscloseTokenVcAttestationIx
 	ClaimFaucet *TokenClaimFaucetIx
-	CreateEqualHongbao *TokenCreateEqualHongbaoIx
-	CreateLuckyHongbao *TokenCreateLuckyHongbaoIx
-	CreateCredentialHongbao *TokenCreateCredentialHongbaoIx
-	CreateSftHongbao *TokenCreateSftHongbaoIx
-	ClaimHongbao *TokenClaimHongbaoIx
-	RefundHongbao *TokenRefundHongbaoIx
-	ScheduleHongbaoRefund *TokenScheduleHongbaoRefundIx
-	RunHongbaoRefund *TokenRunHongbaoRefundIx
-	RunHongbaoCleanup *TokenRunHongbaoCleanupIx
 	CreateVesting *TokenCreateVestingIx
 	ClaimVesting *TokenClaimVestingIx
 	Compliance *TokenComplianceIx
 	FaucetCooldownRemaining *TokenFaucetCooldownRemainingIx
-	HongbaoMessage *TokenHongbaoMessageIx
-	HongbaoInfo *TokenHongbaoInfoIx
-	HongbaoSettlement *TokenHongbaoSettlementIx
-	CanClaimHongbao *TokenCanClaimHongbaoIx
 	VestingInfo *TokenVestingInfoIx
 	VestingClaimable *TokenVestingClaimableIx
 }
@@ -32804,23 +29793,10 @@ var Token = &TokenApp{
 	ClearComplianceRequirements: &TokenClearComplianceRequirementsIx{},
 	DiscloseTokenVcAttestation: &TokenDiscloseTokenVcAttestationIx{},
 	ClaimFaucet: &TokenClaimFaucetIx{},
-	CreateEqualHongbao: &TokenCreateEqualHongbaoIx{},
-	CreateLuckyHongbao: &TokenCreateLuckyHongbaoIx{},
-	CreateCredentialHongbao: &TokenCreateCredentialHongbaoIx{},
-	CreateSftHongbao: &TokenCreateSftHongbaoIx{},
-	ClaimHongbao: &TokenClaimHongbaoIx{},
-	RefundHongbao: &TokenRefundHongbaoIx{},
-	ScheduleHongbaoRefund: &TokenScheduleHongbaoRefundIx{},
-	RunHongbaoRefund: &TokenRunHongbaoRefundIx{},
-	RunHongbaoCleanup: &TokenRunHongbaoCleanupIx{},
 	CreateVesting: &TokenCreateVestingIx{},
 	ClaimVesting: &TokenClaimVestingIx{},
 	Compliance: &TokenComplianceIx{},
 	FaucetCooldownRemaining: &TokenFaucetCooldownRemainingIx{},
-	HongbaoMessage: &TokenHongbaoMessageIx{},
-	HongbaoInfo: &TokenHongbaoInfoIx{},
-	HongbaoSettlement: &TokenHongbaoSettlementIx{},
-	CanClaimHongbao: &TokenCanClaimHongbaoIx{},
 	VestingInfo: &TokenVestingInfoIx{},
 	VestingClaimable: &TokenVestingClaimableIx{},
 }
@@ -32856,23 +29832,10 @@ func (a *TokenApp) bind(pd *provider.Provider) {
 	a.ClearComplianceRequirements.pd = pd
 	a.DiscloseTokenVcAttestation.pd = pd
 	a.ClaimFaucet.pd = pd
-	a.CreateEqualHongbao.pd = pd
-	a.CreateLuckyHongbao.pd = pd
-	a.CreateCredentialHongbao.pd = pd
-	a.CreateSftHongbao.pd = pd
-	a.ClaimHongbao.pd = pd
-	a.RefundHongbao.pd = pd
-	a.ScheduleHongbaoRefund.pd = pd
-	a.RunHongbaoRefund.pd = pd
-	a.RunHongbaoCleanup.pd = pd
 	a.CreateVesting.pd = pd
 	a.ClaimVesting.pd = pd
 	a.Compliance.pd = pd
 	a.FaucetCooldownRemaining.pd = pd
-	a.HongbaoMessage.pd = pd
-	a.HongbaoInfo.pd = pd
-	a.HongbaoSettlement.pd = pd
-	a.CanClaimHongbao.pd = pd
 	a.VestingInfo.pd = pd
 	a.VestingClaimable.pd = pd
 }
@@ -34114,442 +31077,6 @@ func (a *TokenClaimFaucetArgs) Encode() (api.PackedInstruction, error) {
 	return api.PackedInstruction(wire), nil
 }
 
-type TokenCreateEqualHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenCreateEqualHongbaoArgs struct {
-	creator *crypto.Address
-	token *crypto.Address
-	total_amount uint64
-	claim_count uint64
-	rules TokenHongbaoRules
-	message *string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of CreateEqualHongbao.
-func (ix *TokenCreateEqualHongbaoIx) Args(creator *crypto.Address, token *crypto.Address, total_amount uint64, claim_count uint64, rules TokenHongbaoRules, message *string) *TokenCreateEqualHongbaoArgs {
-	return &TokenCreateEqualHongbaoArgs{
-		creator: creator,
-		token: token,
-		total_amount: total_amount,
-		claim_count: claim_count,
-		rules: rules,
-		message: message,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenCreateEqualHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// creator: Signer
-	args["creator"] = a.creator
-	// token: Address
-	args["token"] = a.token
-	// total_amount: u64
-	args["total_amount"] = a.total_amount
-	// claim_count: u64
-	args["claim_count"] = a.claim_count
-	// rules: HongbaoRules
-	v0, err := toTokenHongbaoRulesValue(a.rules)
-	if err != nil {
-		return nil, err
-	}
-	args["rules"] = v0
-	// message: option<String>
-	if a.message == nil {
-		args["message"] = nil
-	} else {
-		args["message"] = *a.message
-	}
-	wire, err := a.pd.Encode("CreateEqualHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenCreateLuckyHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenCreateLuckyHongbaoArgs struct {
-	creator *crypto.Address
-	token *crypto.Address
-	total_amount uint64
-	claim_count uint64
-	rules TokenHongbaoRules
-	message *string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of CreateLuckyHongbao.
-func (ix *TokenCreateLuckyHongbaoIx) Args(creator *crypto.Address, token *crypto.Address, total_amount uint64, claim_count uint64, rules TokenHongbaoRules, message *string) *TokenCreateLuckyHongbaoArgs {
-	return &TokenCreateLuckyHongbaoArgs{
-		creator: creator,
-		token: token,
-		total_amount: total_amount,
-		claim_count: claim_count,
-		rules: rules,
-		message: message,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenCreateLuckyHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// creator: Signer
-	args["creator"] = a.creator
-	// token: Address
-	args["token"] = a.token
-	// total_amount: u64
-	args["total_amount"] = a.total_amount
-	// claim_count: u64
-	args["claim_count"] = a.claim_count
-	// rules: HongbaoRules
-	v0, err := toTokenHongbaoRulesValue(a.rules)
-	if err != nil {
-		return nil, err
-	}
-	args["rules"] = v0
-	// message: option<String>
-	if a.message == nil {
-		args["message"] = nil
-	} else {
-		args["message"] = *a.message
-	}
-	wire, err := a.pd.Encode("CreateLuckyHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenCreateCredentialHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenCreateCredentialHongbaoArgs struct {
-	creator *crypto.Address
-	token *crypto.Address
-	total_amount uint64
-	claim_count uint64
-	allocation TokenHongbaoAllocation
-	credential_ids []string
-	expires_at_ms *uint64
-	message *string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of CreateCredentialHongbao.
-func (ix *TokenCreateCredentialHongbaoIx) Args(creator *crypto.Address, token *crypto.Address, total_amount uint64, claim_count uint64, allocation TokenHongbaoAllocation, credential_ids []string, expires_at_ms *uint64, message *string) *TokenCreateCredentialHongbaoArgs {
-	return &TokenCreateCredentialHongbaoArgs{
-		creator: creator,
-		token: token,
-		total_amount: total_amount,
-		claim_count: claim_count,
-		allocation: allocation,
-		credential_ids: credential_ids,
-		expires_at_ms: expires_at_ms,
-		message: message,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenCreateCredentialHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// creator: Signer
-	args["creator"] = a.creator
-	// token: Address
-	args["token"] = a.token
-	// total_amount: u64
-	args["total_amount"] = a.total_amount
-	// claim_count: u64
-	args["claim_count"] = a.claim_count
-	// allocation: HongbaoAllocation
-	v0, err := toTokenHongbaoAllocationValue(a.allocation)
-	if err != nil {
-		return nil, err
-	}
-	args["allocation"] = v0
-	// credential_ids: vec<String>
-	v1 := make([]any, len(a.credential_ids))
-	for v2, v3 := range a.credential_ids {
-		v1[v2] = v3
-	}
-	args["credential_ids"] = v1
-	// expires_at_ms: option<u64>
-	if a.expires_at_ms == nil {
-		args["expires_at_ms"] = nil
-	} else {
-		args["expires_at_ms"] = *a.expires_at_ms
-	}
-	// message: option<String>
-	if a.message == nil {
-		args["message"] = nil
-	} else {
-		args["message"] = *a.message
-	}
-	wire, err := a.pd.Encode("CreateCredentialHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenCreateSftHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenCreateSftHongbaoArgs struct {
-	creator *crypto.Address
-	token *crypto.Address
-	total_amount uint64
-	claim_count uint64
-	allocation TokenHongbaoAllocation
-	sft *crypto.Address
-	min_amount uint64
-	expires_at_ms *uint64
-	message *string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of CreateSftHongbao.
-func (ix *TokenCreateSftHongbaoIx) Args(creator *crypto.Address, token *crypto.Address, total_amount uint64, claim_count uint64, allocation TokenHongbaoAllocation, sft *crypto.Address, min_amount uint64, expires_at_ms *uint64, message *string) *TokenCreateSftHongbaoArgs {
-	return &TokenCreateSftHongbaoArgs{
-		creator: creator,
-		token: token,
-		total_amount: total_amount,
-		claim_count: claim_count,
-		allocation: allocation,
-		sft: sft,
-		min_amount: min_amount,
-		expires_at_ms: expires_at_ms,
-		message: message,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenCreateSftHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// creator: Signer
-	args["creator"] = a.creator
-	// token: Address
-	args["token"] = a.token
-	// total_amount: u64
-	args["total_amount"] = a.total_amount
-	// claim_count: u64
-	args["claim_count"] = a.claim_count
-	// allocation: HongbaoAllocation
-	v0, err := toTokenHongbaoAllocationValue(a.allocation)
-	if err != nil {
-		return nil, err
-	}
-	args["allocation"] = v0
-	// sft: Address
-	args["sft"] = a.sft
-	// min_amount: u64
-	args["min_amount"] = a.min_amount
-	// expires_at_ms: option<u64>
-	if a.expires_at_ms == nil {
-		args["expires_at_ms"] = nil
-	} else {
-		args["expires_at_ms"] = *a.expires_at_ms
-	}
-	// message: option<String>
-	if a.message == nil {
-		args["message"] = nil
-	} else {
-		args["message"] = *a.message
-	}
-	wire, err := a.pd.Encode("CreateSftHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenClaimHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenClaimHongbaoArgs struct {
-	claimant *crypto.Address
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of ClaimHongbao.
-func (ix *TokenClaimHongbaoIx) Args(claimant *crypto.Address, hongbao_id *crypto.Address) *TokenClaimHongbaoArgs {
-	return &TokenClaimHongbaoArgs{
-		claimant: claimant,
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenClaimHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// claimant: Signer
-	args["claimant"] = a.claimant
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("ClaimHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenRefundHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenRefundHongbaoArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of RefundHongbao.
-func (ix *TokenRefundHongbaoIx) Args(hongbao_id *crypto.Address) *TokenRefundHongbaoArgs {
-	return &TokenRefundHongbaoArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenRefundHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("RefundHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenScheduleHongbaoRefundIx struct {
-	pd *provider.Provider
-}
-
-type TokenScheduleHongbaoRefundArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of ScheduleHongbaoRefund.
-func (ix *TokenScheduleHongbaoRefundIx) Args(hongbao_id *crypto.Address) *TokenScheduleHongbaoRefundArgs {
-	return &TokenScheduleHongbaoRefundArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenScheduleHongbaoRefundArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("ScheduleHongbaoRefund", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenRunHongbaoRefundIx struct {
-	pd *provider.Provider
-}
-
-type TokenRunHongbaoRefundArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of RunHongbaoRefund.
-func (ix *TokenRunHongbaoRefundIx) Args(hongbao_id *crypto.Address) *TokenRunHongbaoRefundArgs {
-	return &TokenRunHongbaoRefundArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenRunHongbaoRefundArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("RunHongbaoRefund", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type TokenRunHongbaoCleanupIx struct {
-	pd *provider.Provider
-}
-
-type TokenRunHongbaoCleanupArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of RunHongbaoCleanup.
-func (ix *TokenRunHongbaoCleanupIx) Args(hongbao_id *crypto.Address) *TokenRunHongbaoCleanupArgs {
-	return &TokenRunHongbaoCleanupArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenRunHongbaoCleanupArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("RunHongbaoCleanup", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
 type TokenCreateVestingIx struct {
 	pd *provider.Provider
 }
@@ -34729,206 +31256,6 @@ func (ix *TokenFaucetCooldownRemainingIx) DecodeView(body []byte) (out uint64, e
 		return out, err
 	}
 	v0, err := toUint64(v)
-	if err != nil {
-		return out, err
-	}
-	out = v0
-	return out, nil
-}
-
-type TokenHongbaoMessageIx struct {
-	pd *provider.Provider
-}
-
-type TokenHongbaoMessageArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of HongbaoMessage.
-func (ix *TokenHongbaoMessageIx) Args(hongbao_id *crypto.Address) *TokenHongbaoMessageArgs {
-	return &TokenHongbaoMessageArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenHongbaoMessageArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("HongbaoMessage", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of HongbaoMessage into string.
-func (ix *TokenHongbaoMessageIx) DecodeView(body []byte) (out string, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("HongbaoMessage", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := toString(v)
-	if err != nil {
-		return out, err
-	}
-	out = v0
-	return out, nil
-}
-
-type TokenHongbaoInfoIx struct {
-	pd *provider.Provider
-}
-
-type TokenHongbaoInfoArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of HongbaoInfo.
-func (ix *TokenHongbaoInfoIx) Args(hongbao_id *crypto.Address) *TokenHongbaoInfoArgs {
-	return &TokenHongbaoInfoArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenHongbaoInfoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("HongbaoInfo", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of HongbaoInfo into TokenHongbaoState.
-func (ix *TokenHongbaoInfoIx) DecodeView(body []byte) (out TokenHongbaoState, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("HongbaoInfo", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := fromTokenHongbaoState(v)
-	if err != nil {
-		return out, err
-	}
-	out = v0
-	return out, nil
-}
-
-type TokenHongbaoSettlementIx struct {
-	pd *provider.Provider
-}
-
-type TokenHongbaoSettlementArgs struct {
-	hongbao_id *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of HongbaoSettlement.
-func (ix *TokenHongbaoSettlementIx) Args(hongbao_id *crypto.Address) *TokenHongbaoSettlementArgs {
-	return &TokenHongbaoSettlementArgs{
-		hongbao_id: hongbao_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenHongbaoSettlementArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	wire, err := a.pd.Encode("HongbaoSettlement", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of HongbaoSettlement into TokenHongbaoSettlement.
-func (ix *TokenHongbaoSettlementIx) DecodeView(body []byte) (out TokenHongbaoSettlement, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("HongbaoSettlement", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := fromTokenHongbaoSettlement(v)
-	if err != nil {
-		return out, err
-	}
-	out = v0
-	return out, nil
-}
-
-type TokenCanClaimHongbaoIx struct {
-	pd *provider.Provider
-}
-
-type TokenCanClaimHongbaoArgs struct {
-	hongbao_id *crypto.Address
-	claimant *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of CanClaimHongbao.
-func (ix *TokenCanClaimHongbaoIx) Args(hongbao_id *crypto.Address, claimant *crypto.Address) *TokenCanClaimHongbaoArgs {
-	return &TokenCanClaimHongbaoArgs{
-		hongbao_id: hongbao_id,
-		claimant: claimant,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *TokenCanClaimHongbaoArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// hongbao_id: Address
-	args["hongbao_id"] = a.hongbao_id
-	// claimant: Address
-	args["claimant"] = a.claimant
-	wire, err := a.pd.Encode("CanClaimHongbao", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of CanClaimHongbao into bool.
-func (ix *TokenCanClaimHongbaoIx) DecodeView(body []byte) (out bool, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app token is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("CanClaimHongbao", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := toBool(v)
 	if err != nil {
 		return out, err
 	}
@@ -42738,1138 +39065,551 @@ func (ix *ValidatorRegisteredValidatorsIx) DecodeView(body []byte) (out [][32]by
 	return out, nil
 }
 
-// KeylessApp exposes type-safe instruction builders for IDL app "keyless".
-type KeylessApp struct {
+// HongbaoApp exposes type-safe instruction builders for IDL app "hongbao".
+type HongbaoApp struct {
 	Pd *provider.Provider
-	BootstrapKeyless *KeylessBootstrapKeylessIx
-	InstallZkCircuit *KeylessInstallZkCircuitIx
-	UpdateJwkReport *KeylessUpdateJwkReportIx
-	UpdateVersionedJwkReport *KeylessUpdateVersionedJwkReportIx
-	PruneInactiveJwkReports *KeylessPruneInactiveJwkReportsIx
-	Authenticate *KeylessAuthenticateIx
-	Bind *KeylessBindIx
-	Unbind *KeylessUnbindIx
-	RevokeSession *KeylessRevokeSessionIx
-	RegisterAudience *KeylessRegisterAudienceIx
-	CreateStaticProvider *KeylessCreateStaticProviderIx
-	UpdateStaticProviderKeys *KeylessUpdateStaticProviderKeysIx
-	GetSessions *KeylessGetSessionsIx
-	GetBinding *KeylessGetBindingIx
-	ListProviders *KeylessListProvidersIx
-	GetProvider *KeylessGetProviderIx
-	GetProviderStatus *KeylessGetProviderStatusIx
-	GetJwkReport *KeylessGetJwkReportIx
-	GetVersionedJwkReport *KeylessGetVersionedJwkReportIx
-	GetSelectedJwk *KeylessGetSelectedJwkIx
-	GetAudience *KeylessGetAudienceIx
-	GetParams *KeylessGetParamsIx
-	IsKeylessAccount *KeylessIsKeylessAccountIx
+	ClaimHongbao *HongbaoClaimHongbaoIx
+	CreateEqualHongbao *HongbaoCreateEqualHongbaoIx
+	CreateLuckyHongbao *HongbaoCreateLuckyHongbaoIx
+	CreateCredentialHongbao *HongbaoCreateCredentialHongbaoIx
+	CreateSftHongbao *HongbaoCreateSftHongbaoIx
+	ScheduleHongbaoRefund *HongbaoScheduleHongbaoRefundIx
+	RunHongbaoRefund *HongbaoRunHongbaoRefundIx
+	RunHongbaoCleanup *HongbaoRunHongbaoCleanupIx
+	RefundHongbao *HongbaoRefundHongbaoIx
+	HongbaoMessage *HongbaoHongbaoMessageIx
+	HongbaoInfo *HongbaoHongbaoInfoIx
+	HongbaoSettlement *HongbaoHongbaoSettlementIx
+	CanClaimHongbao *HongbaoCanClaimHongbaoIx
 }
 
-var Keyless = &KeylessApp{
-	BootstrapKeyless: &KeylessBootstrapKeylessIx{},
-	InstallZkCircuit: &KeylessInstallZkCircuitIx{},
-	UpdateJwkReport: &KeylessUpdateJwkReportIx{},
-	UpdateVersionedJwkReport: &KeylessUpdateVersionedJwkReportIx{},
-	PruneInactiveJwkReports: &KeylessPruneInactiveJwkReportsIx{},
-	Authenticate: &KeylessAuthenticateIx{},
-	Bind: &KeylessBindIx{},
-	Unbind: &KeylessUnbindIx{},
-	RevokeSession: &KeylessRevokeSessionIx{},
-	RegisterAudience: &KeylessRegisterAudienceIx{},
-	CreateStaticProvider: &KeylessCreateStaticProviderIx{},
-	UpdateStaticProviderKeys: &KeylessUpdateStaticProviderKeysIx{},
-	GetSessions: &KeylessGetSessionsIx{},
-	GetBinding: &KeylessGetBindingIx{},
-	ListProviders: &KeylessListProvidersIx{},
-	GetProvider: &KeylessGetProviderIx{},
-	GetProviderStatus: &KeylessGetProviderStatusIx{},
-	GetJwkReport: &KeylessGetJwkReportIx{},
-	GetVersionedJwkReport: &KeylessGetVersionedJwkReportIx{},
-	GetSelectedJwk: &KeylessGetSelectedJwkIx{},
-	GetAudience: &KeylessGetAudienceIx{},
-	GetParams: &KeylessGetParamsIx{},
-	IsKeylessAccount: &KeylessIsKeylessAccountIx{},
+var Hongbao = &HongbaoApp{
+	ClaimHongbao: &HongbaoClaimHongbaoIx{},
+	CreateEqualHongbao: &HongbaoCreateEqualHongbaoIx{},
+	CreateLuckyHongbao: &HongbaoCreateLuckyHongbaoIx{},
+	CreateCredentialHongbao: &HongbaoCreateCredentialHongbaoIx{},
+	CreateSftHongbao: &HongbaoCreateSftHongbaoIx{},
+	ScheduleHongbaoRefund: &HongbaoScheduleHongbaoRefundIx{},
+	RunHongbaoRefund: &HongbaoRunHongbaoRefundIx{},
+	RunHongbaoCleanup: &HongbaoRunHongbaoCleanupIx{},
+	RefundHongbao: &HongbaoRefundHongbaoIx{},
+	HongbaoMessage: &HongbaoHongbaoMessageIx{},
+	HongbaoInfo: &HongbaoHongbaoInfoIx{},
+	HongbaoSettlement: &HongbaoHongbaoSettlementIx{},
+	CanClaimHongbao: &HongbaoCanClaimHongbaoIx{},
 }
 
-func (a *KeylessApp) bind(pd *provider.Provider) {
+func (a *HongbaoApp) bind(pd *provider.Provider) {
 	a.Pd = pd
-	a.BootstrapKeyless.pd = pd
-	a.InstallZkCircuit.pd = pd
-	a.UpdateJwkReport.pd = pd
-	a.UpdateVersionedJwkReport.pd = pd
-	a.PruneInactiveJwkReports.pd = pd
-	a.Authenticate.pd = pd
-	a.Bind.pd = pd
-	a.Unbind.pd = pd
-	a.RevokeSession.pd = pd
-	a.RegisterAudience.pd = pd
-	a.CreateStaticProvider.pd = pd
-	a.UpdateStaticProviderKeys.pd = pd
-	a.GetSessions.pd = pd
-	a.GetBinding.pd = pd
-	a.ListProviders.pd = pd
-	a.GetProvider.pd = pd
-	a.GetProviderStatus.pd = pd
-	a.GetJwkReport.pd = pd
-	a.GetVersionedJwkReport.pd = pd
-	a.GetSelectedJwk.pd = pd
-	a.GetAudience.pd = pd
-	a.GetParams.pd = pd
-	a.IsKeylessAccount.pd = pd
+	a.ClaimHongbao.pd = pd
+	a.CreateEqualHongbao.pd = pd
+	a.CreateLuckyHongbao.pd = pd
+	a.CreateCredentialHongbao.pd = pd
+	a.CreateSftHongbao.pd = pd
+	a.ScheduleHongbaoRefund.pd = pd
+	a.RunHongbaoRefund.pd = pd
+	a.RunHongbaoCleanup.pd = pd
+	a.RefundHongbao.pd = pd
+	a.HongbaoMessage.pd = pd
+	a.HongbaoInfo.pd = pd
+	a.HongbaoSettlement.pd = pd
+	a.CanClaimHongbao.pd = pd
 }
 
-type KeylessBootstrapKeylessIx struct {
+type HongbaoClaimHongbaoIx struct {
 	pd *provider.Provider
 }
 
-type KeylessBootstrapKeylessArgs struct {
+type HongbaoClaimHongbaoArgs struct {
+	claimant *crypto.Address
+	hongbao_id *crypto.Address
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of BootstrapKeyless.
-func (ix *KeylessBootstrapKeylessIx) Args() *KeylessBootstrapKeylessArgs {
-	return &KeylessBootstrapKeylessArgs{
+// Args builds the IDL arguments of ClaimHongbao.
+func (ix *HongbaoClaimHongbaoIx) Args(claimant *crypto.Address, hongbao_id *crypto.Address) *HongbaoClaimHongbaoArgs {
+	return &HongbaoClaimHongbaoArgs{
+		claimant: claimant,
+		hongbao_id: hongbao_id,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessBootstrapKeylessArgs) Encode() (api.PackedInstruction, error) {
+func (a *HongbaoClaimHongbaoArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	wire, err := a.pd.Encode("BootstrapKeyless", args)
+	// claimant: AnySigner
+	args["claimant"] = a.claimant
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("ClaimHongbao", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-type KeylessInstallZkCircuitIx struct {
+type HongbaoCreateEqualHongbaoIx struct {
 	pd *provider.Provider
 }
 
-type KeylessInstallZkCircuitArgs struct {
-	circuit_id uint32
-	verifying_key []byte
-	constraint_hash [32]byte
-	max_public_inputs uint16
-	supported_algs []string
-	authentication_enabled bool
+type HongbaoCreateEqualHongbaoArgs struct {
+	creator *crypto.Address
+	prize HongbaoHongbaoPrize
+	total_amount uint64
+	claim_count uint64
+	rules HongbaoHongbaoRules
+	message *string
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of InstallZkCircuit.
-func (ix *KeylessInstallZkCircuitIx) Args(circuit_id uint32, verifying_key []byte, constraint_hash [32]byte, max_public_inputs uint16, supported_algs []string, authentication_enabled bool) *KeylessInstallZkCircuitArgs {
-	return &KeylessInstallZkCircuitArgs{
-		circuit_id: circuit_id,
-		verifying_key: verifying_key,
-		constraint_hash: constraint_hash,
-		max_public_inputs: max_public_inputs,
-		supported_algs: supported_algs,
-		authentication_enabled: authentication_enabled,
+// Args builds the IDL arguments of CreateEqualHongbao.
+func (ix *HongbaoCreateEqualHongbaoIx) Args(creator *crypto.Address, prize HongbaoHongbaoPrize, total_amount uint64, claim_count uint64, rules HongbaoHongbaoRules, message *string) *HongbaoCreateEqualHongbaoArgs {
+	return &HongbaoCreateEqualHongbaoArgs{
+		creator: creator,
+		prize: prize,
+		total_amount: total_amount,
+		claim_count: claim_count,
+		rules: rules,
+		message: message,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessInstallZkCircuitArgs) Encode() (api.PackedInstruction, error) {
+func (a *HongbaoCreateEqualHongbaoArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// circuit_id: u32
-	args["circuit_id"] = a.circuit_id
-	// verifying_key: bytes
-	args["verifying_key"] = a.verifying_key
-	// constraint_hash: B256
-	args["constraint_hash"] = a.constraint_hash
-	// max_public_inputs: u16
-	args["max_public_inputs"] = a.max_public_inputs
-	// supported_algs: vec<String>
-	v0 := make([]any, len(a.supported_algs))
-	for v1, v2 := range a.supported_algs {
-		v0[v1] = v2
-	}
-	args["supported_algs"] = v0
-	// authentication_enabled: bool
-	args["authentication_enabled"] = a.authentication_enabled
-	wire, err := a.pd.Encode("InstallZkCircuit", args)
+	// creator: Signer
+	args["creator"] = a.creator
+	// prize: HongbaoPrize
+	v0, err := toHongbaoHongbaoPrizeValue(a.prize)
 	if err != nil {
 		return nil, err
 	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessUpdateJwkReportIx struct {
-	pd *provider.Provider
-}
-
-type KeylessUpdateJwkReportArgs struct {
-	provider_id [32]byte
-	jwks []string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of UpdateJwkReport.
-func (ix *KeylessUpdateJwkReportIx) Args(provider_id [32]byte, jwks []string) *KeylessUpdateJwkReportArgs {
-	return &KeylessUpdateJwkReportArgs{
-		provider_id: provider_id,
-		jwks: jwks,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessUpdateJwkReportArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	// jwks: vec<String>
-	v0 := make([]any, len(a.jwks))
-	for v1, v2 := range a.jwks {
-		v0[v1] = v2
-	}
-	args["jwks"] = v0
-	wire, err := a.pd.Encode("UpdateJwkReport", args)
+	args["prize"] = v0
+	// total_amount: u64
+	args["total_amount"] = a.total_amount
+	// claim_count: u64
+	args["claim_count"] = a.claim_count
+	// rules: HongbaoRules
+	v1, err := toHongbaoHongbaoRulesValue(a.rules)
 	if err != nil {
 		return nil, err
 	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessUpdateVersionedJwkReportIx struct {
-	pd *provider.Provider
-}
-
-type KeylessUpdateVersionedJwkReportArgs struct {
-	provider_id [32]byte
-	issuer string
-	report_version uint64
-	jwks []string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of UpdateVersionedJwkReport.
-func (ix *KeylessUpdateVersionedJwkReportIx) Args(provider_id [32]byte, issuer string, report_version uint64, jwks []string) *KeylessUpdateVersionedJwkReportArgs {
-	return &KeylessUpdateVersionedJwkReportArgs{
-		provider_id: provider_id,
-		issuer: issuer,
-		report_version: report_version,
-		jwks: jwks,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessUpdateVersionedJwkReportArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	// issuer: String
-	args["issuer"] = a.issuer
-	// report_version: u64
-	args["report_version"] = a.report_version
-	// jwks: vec<String>
-	v0 := make([]any, len(a.jwks))
-	for v1, v2 := range a.jwks {
-		v0[v1] = v2
-	}
-	args["jwks"] = v0
-	wire, err := a.pd.Encode("UpdateVersionedJwkReport", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessPruneInactiveJwkReportsIx struct {
-	pd *provider.Provider
-}
-
-type KeylessPruneInactiveJwkReportsArgs struct {
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of PruneInactiveJwkReports.
-func (ix *KeylessPruneInactiveJwkReportsIx) Args() *KeylessPruneInactiveJwkReportsArgs {
-	return &KeylessPruneInactiveJwkReportsArgs{
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessPruneInactiveJwkReportsArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	wire, err := a.pd.Encode("PruneInactiveJwkReports", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessAuthenticateIx struct {
-	pd *provider.Provider
-}
-
-type KeylessAuthenticateArgs struct {
-	auth KeylessGroth16Auth
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of Authenticate.
-func (ix *KeylessAuthenticateIx) Args(auth KeylessGroth16Auth) *KeylessAuthenticateArgs {
-	return &KeylessAuthenticateArgs{
-		auth: auth,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessAuthenticateArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// auth: Groth16Auth
-	v0, err := toKeylessGroth16AuthValue(a.auth)
-	if err != nil {
-		return nil, err
-	}
-	args["auth"] = v0
-	wire, err := a.pd.Encode("Authenticate", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessBindIx struct {
-	pd *provider.Provider
-}
-
-type KeylessBindArgs struct {
-	auth KeylessGroth16Auth
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of Bind.
-func (ix *KeylessBindIx) Args(auth KeylessGroth16Auth, owner *crypto.Address) *KeylessBindArgs {
-	return &KeylessBindArgs{
-		auth: auth,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessBindArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// auth: Groth16Auth
-	v0, err := toKeylessGroth16AuthValue(a.auth)
-	if err != nil {
-		return nil, err
-	}
-	args["auth"] = v0
-	// owner: Signer
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("Bind", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessUnbindIx struct {
-	pd *provider.Provider
-}
-
-type KeylessUnbindArgs struct {
-	keyless_addr *crypto.Address
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of Unbind.
-func (ix *KeylessUnbindIx) Args(keyless_addr *crypto.Address, owner *crypto.Address) *KeylessUnbindArgs {
-	return &KeylessUnbindArgs{
-		keyless_addr: keyless_addr,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessUnbindArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// keyless_addr: Address
-	args["keyless_addr"] = a.keyless_addr
-	// owner: Signer
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("Unbind", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessRevokeSessionIx struct {
-	pd *provider.Provider
-}
-
-type KeylessRevokeSessionArgs struct {
-	session_id [32]byte
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of RevokeSession.
-func (ix *KeylessRevokeSessionIx) Args(session_id [32]byte, owner *crypto.Address) *KeylessRevokeSessionArgs {
-	return &KeylessRevokeSessionArgs{
-		session_id: session_id,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessRevokeSessionArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// session_id: B256
-	args["session_id"] = a.session_id
-	// owner: Signer
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("RevokeSession", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessRegisterAudienceIx struct {
-	pd *provider.Provider
-}
-
-type KeylessRegisterAudienceArgs struct {
-	provider_id [32]byte
-	audience string
-	registrant *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of RegisterAudience.
-func (ix *KeylessRegisterAudienceIx) Args(provider_id [32]byte, audience string, registrant *crypto.Address) *KeylessRegisterAudienceArgs {
-	return &KeylessRegisterAudienceArgs{
-		provider_id: provider_id,
-		audience: audience,
-		registrant: registrant,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessRegisterAudienceArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	// audience: String
-	args["audience"] = a.audience
-	// registrant: Signer
-	args["registrant"] = a.registrant
-	wire, err := a.pd.Encode("RegisterAudience", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessCreateStaticProviderIx struct {
-	pd *provider.Provider
-}
-
-type KeylessCreateStaticProviderArgs struct {
-	display_name string
-	issuer string
-	salt [32]byte
-	keys []KeylessKeylessVerificationKey
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of CreateStaticProvider.
-func (ix *KeylessCreateStaticProviderIx) Args(display_name string, issuer string, salt [32]byte, keys []KeylessKeylessVerificationKey, owner *crypto.Address) *KeylessCreateStaticProviderArgs {
-	return &KeylessCreateStaticProviderArgs{
-		display_name: display_name,
-		issuer: issuer,
-		salt: salt,
-		keys: keys,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessCreateStaticProviderArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// display_name: String
-	args["display_name"] = a.display_name
-	// issuer: String
-	args["issuer"] = a.issuer
-	// salt: B256
-	args["salt"] = a.salt
-	// keys: vec<KeylessVerificationKey>
-	v0 := make([]any, len(a.keys))
-	for v1, v2 := range a.keys {
-		v3, err := toKeylessKeylessVerificationKeyValue(v2)
-		if err != nil {
-			return nil, err
-		}
-		v0[v1] = v3
-	}
-	args["keys"] = v0
-	// owner: Signer
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("CreateStaticProvider", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessUpdateStaticProviderKeysIx struct {
-	pd *provider.Provider
-}
-
-type KeylessUpdateStaticProviderKeysArgs struct {
-	provider_id [32]byte
-	keys []KeylessKeylessVerificationKey
-	invalidate_sessions bool
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of UpdateStaticProviderKeys.
-func (ix *KeylessUpdateStaticProviderKeysIx) Args(provider_id [32]byte, keys []KeylessKeylessVerificationKey, invalidate_sessions bool, owner *crypto.Address) *KeylessUpdateStaticProviderKeysArgs {
-	return &KeylessUpdateStaticProviderKeysArgs{
-		provider_id: provider_id,
-		keys: keys,
-		invalidate_sessions: invalidate_sessions,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessUpdateStaticProviderKeysArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	// keys: vec<KeylessVerificationKey>
-	v0 := make([]any, len(a.keys))
-	for v1, v2 := range a.keys {
-		v3, err := toKeylessKeylessVerificationKeyValue(v2)
-		if err != nil {
-			return nil, err
-		}
-		v0[v1] = v3
-	}
-	args["keys"] = v0
-	// invalidate_sessions: bool
-	args["invalidate_sessions"] = a.invalidate_sessions
-	// owner: Signer
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("UpdateStaticProviderKeys", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type KeylessGetSessionsIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetSessionsArgs struct {
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetSessions.
-func (ix *KeylessGetSessionsIx) Args(owner *crypto.Address) *KeylessGetSessionsArgs {
-	return &KeylessGetSessionsArgs{
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetSessionsArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// owner: Address
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("GetSessions", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of GetSessions into []KeylessSessionEntry.
-func (ix *KeylessGetSessionsIx) DecodeView(body []byte) (out []KeylessSessionEntry, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("GetSessions", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := toSlice(v)
-	if err != nil {
-		return out, err
-	}
-	out = make([]KeylessSessionEntry, len(v0))
-	for v1, v2 := range v0 {
-		v3, err := fromKeylessSessionEntry(v2)
-		if err != nil {
-			return out, err
-		}
-		out[v1] = v3
-	}
-	return out, nil
-}
-
-type KeylessGetBindingIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetBindingArgs struct {
-	keyless_addr *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetBinding.
-func (ix *KeylessGetBindingIx) Args(keyless_addr *crypto.Address) *KeylessGetBindingArgs {
-	return &KeylessGetBindingArgs{
-		keyless_addr: keyless_addr,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetBindingArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// keyless_addr: Address
-	args["keyless_addr"] = a.keyless_addr
-	wire, err := a.pd.Encode("GetBinding", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of GetBinding into *KeylessKeylessBinding.
-func (ix *KeylessGetBindingIx) DecodeView(body []byte) (out *KeylessKeylessBinding, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("GetBinding", body)
-	if err != nil {
-		return out, err
-	}
-	if v == nil {
-		out = nil
+	args["rules"] = v1
+	// message: option<String>
+	if a.message == nil {
+		args["message"] = nil
 	} else {
-		var v0 KeylessKeylessBinding
-		v1, err := fromKeylessKeylessBinding(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
+		args["message"] = *a.message
 	}
-	return out, nil
-}
-
-type KeylessListProvidersIx struct {
-	pd *provider.Provider
-}
-
-type KeylessListProvidersArgs struct {
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of ListProviders.
-func (ix *KeylessListProvidersIx) Args() *KeylessListProvidersArgs {
-	return &KeylessListProvidersArgs{
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessListProvidersArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	wire, err := a.pd.Encode("ListProviders", args)
+	wire, err := a.pd.Encode("CreateEqualHongbao", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of ListProviders into []KeylessKeylessProvider.
-func (ix *KeylessListProvidersIx) DecodeView(body []byte) (out []KeylessKeylessProvider, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("ListProviders", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := toSlice(v)
-	if err != nil {
-		return out, err
-	}
-	out = make([]KeylessKeylessProvider, len(v0))
-	for v1, v2 := range v0 {
-		v3, err := fromKeylessKeylessProvider(v2)
-		if err != nil {
-			return out, err
-		}
-		out[v1] = v3
-	}
-	return out, nil
-}
-
-type KeylessGetProviderIx struct {
+type HongbaoCreateLuckyHongbaoIx struct {
 	pd *provider.Provider
 }
 
-type KeylessGetProviderArgs struct {
-	provider_id [32]byte
+type HongbaoCreateLuckyHongbaoArgs struct {
+	creator *crypto.Address
+	prize HongbaoHongbaoPrize
+	total_amount uint64
+	claim_count uint64
+	rules HongbaoHongbaoRules
+	message *string
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of GetProvider.
-func (ix *KeylessGetProviderIx) Args(provider_id [32]byte) *KeylessGetProviderArgs {
-	return &KeylessGetProviderArgs{
-		provider_id: provider_id,
+// Args builds the IDL arguments of CreateLuckyHongbao.
+func (ix *HongbaoCreateLuckyHongbaoIx) Args(creator *crypto.Address, prize HongbaoHongbaoPrize, total_amount uint64, claim_count uint64, rules HongbaoHongbaoRules, message *string) *HongbaoCreateLuckyHongbaoArgs {
+	return &HongbaoCreateLuckyHongbaoArgs{
+		creator: creator,
+		prize: prize,
+		total_amount: total_amount,
+		claim_count: claim_count,
+		rules: rules,
+		message: message,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetProviderArgs) Encode() (api.PackedInstruction, error) {
+func (a *HongbaoCreateLuckyHongbaoArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	wire, err := a.pd.Encode("GetProvider", args)
+	// creator: Signer
+	args["creator"] = a.creator
+	// prize: HongbaoPrize
+	v0, err := toHongbaoHongbaoPrizeValue(a.prize)
 	if err != nil {
 		return nil, err
 	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of GetProvider into *KeylessKeylessProvider.
-func (ix *KeylessGetProviderIx) DecodeView(body []byte) (out *KeylessKeylessProvider, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("GetProvider", body)
+	args["prize"] = v0
+	// total_amount: u64
+	args["total_amount"] = a.total_amount
+	// claim_count: u64
+	args["claim_count"] = a.claim_count
+	// rules: HongbaoRules
+	v1, err := toHongbaoHongbaoRulesValue(a.rules)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	if v == nil {
-		out = nil
+	args["rules"] = v1
+	// message: option<String>
+	if a.message == nil {
+		args["message"] = nil
 	} else {
-		var v0 KeylessKeylessProvider
-		v1, err := fromKeylessKeylessProvider(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
+		args["message"] = *a.message
 	}
-	return out, nil
-}
-
-type KeylessGetProviderStatusIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetProviderStatusArgs struct {
-	provider_id [32]byte
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetProviderStatus.
-func (ix *KeylessGetProviderStatusIx) Args(provider_id [32]byte) *KeylessGetProviderStatusArgs {
-	return &KeylessGetProviderStatusArgs{
-		provider_id: provider_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetProviderStatusArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	wire, err := a.pd.Encode("GetProviderStatus", args)
+	wire, err := a.pd.Encode("CreateLuckyHongbao", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of GetProviderStatus into *KeylessKeylessProviderStatus.
-func (ix *KeylessGetProviderStatusIx) DecodeView(body []byte) (out *KeylessKeylessProviderStatus, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+type HongbaoCreateCredentialHongbaoIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoCreateCredentialHongbaoArgs struct {
+	creator *crypto.Address
+	prize HongbaoHongbaoPrize
+	total_amount uint64
+	claim_count uint64
+	allocation HongbaoHongbaoAllocation
+	credential_ids []string
+	expires_at_ms *uint64
+	message *string
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of CreateCredentialHongbao.
+func (ix *HongbaoCreateCredentialHongbaoIx) Args(creator *crypto.Address, prize HongbaoHongbaoPrize, total_amount uint64, claim_count uint64, allocation HongbaoHongbaoAllocation, credential_ids []string, expires_at_ms *uint64, message *string) *HongbaoCreateCredentialHongbaoArgs {
+	return &HongbaoCreateCredentialHongbaoArgs{
+		creator: creator,
+		prize: prize,
+		total_amount: total_amount,
+		claim_count: claim_count,
+		allocation: allocation,
+		credential_ids: credential_ids,
+		expires_at_ms: expires_at_ms,
+		message: message,
+		pd: ix.pd,
 	}
-	v, err := ix.pd.DecodeViewValue("GetProviderStatus", body)
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoCreateCredentialHongbaoArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// creator: Signer
+	args["creator"] = a.creator
+	// prize: HongbaoPrize
+	v0, err := toHongbaoHongbaoPrizeValue(a.prize)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	if v == nil {
-		out = nil
+	args["prize"] = v0
+	// total_amount: u64
+	args["total_amount"] = a.total_amount
+	// claim_count: u64
+	args["claim_count"] = a.claim_count
+	// allocation: HongbaoAllocation
+	v1, err := toHongbaoHongbaoAllocationValue(a.allocation)
+	if err != nil {
+		return nil, err
+	}
+	args["allocation"] = v1
+	// credential_ids: vec<String>
+	v2 := make([]any, len(a.credential_ids))
+	for v3, v4 := range a.credential_ids {
+		v2[v3] = v4
+	}
+	args["credential_ids"] = v2
+	// expires_at_ms: option<u64>
+	if a.expires_at_ms == nil {
+		args["expires_at_ms"] = nil
 	} else {
-		var v0 KeylessKeylessProviderStatus
-		v1, err := fromKeylessKeylessProviderStatus(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
+		args["expires_at_ms"] = *a.expires_at_ms
 	}
-	return out, nil
-}
-
-type KeylessGetJwkReportIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetJwkReportArgs struct {
-	validator [32]byte
-	provider_id [32]byte
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetJwkReport.
-func (ix *KeylessGetJwkReportIx) Args(validator [32]byte, provider_id [32]byte) *KeylessGetJwkReportArgs {
-	return &KeylessGetJwkReportArgs{
-		validator: validator,
-		provider_id: provider_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetJwkReportArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// validator: B256
-	args["validator"] = a.validator
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	wire, err := a.pd.Encode("GetJwkReport", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of GetJwkReport into *KeylessValidatorJwkReport.
-func (ix *KeylessGetJwkReportIx) DecodeView(body []byte) (out *KeylessValidatorJwkReport, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("GetJwkReport", body)
-	if err != nil {
-		return out, err
-	}
-	if v == nil {
-		out = nil
+	// message: option<String>
+	if a.message == nil {
+		args["message"] = nil
 	} else {
-		var v0 KeylessValidatorJwkReport
-		v1, err := fromKeylessValidatorJwkReport(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
+		args["message"] = *a.message
 	}
-	return out, nil
-}
-
-type KeylessGetVersionedJwkReportIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetVersionedJwkReportArgs struct {
-	validator [32]byte
-	provider_id [32]byte
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetVersionedJwkReport.
-func (ix *KeylessGetVersionedJwkReportIx) Args(validator [32]byte, provider_id [32]byte) *KeylessGetVersionedJwkReportArgs {
-	return &KeylessGetVersionedJwkReportArgs{
-		validator: validator,
-		provider_id: provider_id,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetVersionedJwkReportArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// validator: B256
-	args["validator"] = a.validator
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	wire, err := a.pd.Encode("GetVersionedJwkReport", args)
+	wire, err := a.pd.Encode("CreateCredentialHongbao", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of GetVersionedJwkReport into *KeylessVersionedValidatorJwkReport.
-func (ix *KeylessGetVersionedJwkReportIx) DecodeView(body []byte) (out *KeylessVersionedValidatorJwkReport, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+type HongbaoCreateSftHongbaoIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoCreateSftHongbaoArgs struct {
+	creator *crypto.Address
+	prize HongbaoHongbaoPrize
+	total_amount uint64
+	claim_count uint64
+	allocation HongbaoHongbaoAllocation
+	sft *crypto.Address
+	min_amount uint64
+	expires_at_ms *uint64
+	message *string
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of CreateSftHongbao.
+func (ix *HongbaoCreateSftHongbaoIx) Args(creator *crypto.Address, prize HongbaoHongbaoPrize, total_amount uint64, claim_count uint64, allocation HongbaoHongbaoAllocation, sft *crypto.Address, min_amount uint64, expires_at_ms *uint64, message *string) *HongbaoCreateSftHongbaoArgs {
+	return &HongbaoCreateSftHongbaoArgs{
+		creator: creator,
+		prize: prize,
+		total_amount: total_amount,
+		claim_count: claim_count,
+		allocation: allocation,
+		sft: sft,
+		min_amount: min_amount,
+		expires_at_ms: expires_at_ms,
+		message: message,
+		pd: ix.pd,
 	}
-	v, err := ix.pd.DecodeViewValue("GetVersionedJwkReport", body)
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoCreateSftHongbaoArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// creator: Signer
+	args["creator"] = a.creator
+	// prize: HongbaoPrize
+	v0, err := toHongbaoHongbaoPrizeValue(a.prize)
 	if err != nil {
-		return out, err
+		return nil, err
 	}
-	if v == nil {
-		out = nil
+	args["prize"] = v0
+	// total_amount: u64
+	args["total_amount"] = a.total_amount
+	// claim_count: u64
+	args["claim_count"] = a.claim_count
+	// allocation: HongbaoAllocation
+	v1, err := toHongbaoHongbaoAllocationValue(a.allocation)
+	if err != nil {
+		return nil, err
+	}
+	args["allocation"] = v1
+	// sft: Address
+	args["sft"] = a.sft
+	// min_amount: u64
+	args["min_amount"] = a.min_amount
+	// expires_at_ms: option<u64>
+	if a.expires_at_ms == nil {
+		args["expires_at_ms"] = nil
 	} else {
-		var v0 KeylessVersionedValidatorJwkReport
-		v1, err := fromKeylessVersionedValidatorJwkReport(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
+		args["expires_at_ms"] = *a.expires_at_ms
 	}
-	return out, nil
-}
-
-type KeylessGetSelectedJwkIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetSelectedJwkArgs struct {
-	provider_id [32]byte
-	issuer string
-	kid string
-	algorithm string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetSelectedJwk.
-func (ix *KeylessGetSelectedJwkIx) Args(provider_id [32]byte, issuer string, kid string, algorithm string) *KeylessGetSelectedJwkArgs {
-	return &KeylessGetSelectedJwkArgs{
-		provider_id: provider_id,
-		issuer: issuer,
-		kid: kid,
-		algorithm: algorithm,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetSelectedJwkArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	// issuer: String
-	args["issuer"] = a.issuer
-	// kid: String
-	args["kid"] = a.kid
-	// algorithm: String
-	args["algorithm"] = a.algorithm
-	wire, err := a.pd.Encode("GetSelectedJwk", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of GetSelectedJwk into *string.
-func (ix *KeylessGetSelectedJwkIx) DecodeView(body []byte) (out *string, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("GetSelectedJwk", body)
-	if err != nil {
-		return out, err
-	}
-	if v == nil {
-		out = nil
+	// message: option<String>
+	if a.message == nil {
+		args["message"] = nil
 	} else {
-		var v0 string
-		v1, err := toString(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
+		args["message"] = *a.message
 	}
-	return out, nil
-}
-
-type KeylessGetAudienceIx struct {
-	pd *provider.Provider
-}
-
-type KeylessGetAudienceArgs struct {
-	provider_id [32]byte
-	audience string
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of GetAudience.
-func (ix *KeylessGetAudienceIx) Args(provider_id [32]byte, audience string) *KeylessGetAudienceArgs {
-	return &KeylessGetAudienceArgs{
-		provider_id: provider_id,
-		audience: audience,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetAudienceArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// provider_id: B256
-	args["provider_id"] = a.provider_id
-	// audience: String
-	args["audience"] = a.audience
-	wire, err := a.pd.Encode("GetAudience", args)
+	wire, err := a.pd.Encode("CreateSftHongbao", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of GetAudience into *KeylessKeylessAudience.
-func (ix *KeylessGetAudienceIx) DecodeView(body []byte) (out *KeylessKeylessAudience, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("GetAudience", body)
-	if err != nil {
-		return out, err
-	}
-	if v == nil {
-		out = nil
-	} else {
-		var v0 KeylessKeylessAudience
-		v1, err := fromKeylessKeylessAudience(v)
-		if err != nil {
-			return out, err
-		}
-		v0 = v1
-		out = &v0
-	}
-	return out, nil
-}
-
-type KeylessGetParamsIx struct {
+type HongbaoScheduleHongbaoRefundIx struct {
 	pd *provider.Provider
 }
 
-type KeylessGetParamsArgs struct {
+type HongbaoScheduleHongbaoRefundArgs struct {
+	hongbao_id *crypto.Address
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of GetParams.
-func (ix *KeylessGetParamsIx) Args() *KeylessGetParamsArgs {
-	return &KeylessGetParamsArgs{
+// Args builds the IDL arguments of ScheduleHongbaoRefund.
+func (ix *HongbaoScheduleHongbaoRefundIx) Args(hongbao_id *crypto.Address) *HongbaoScheduleHongbaoRefundArgs {
+	return &HongbaoScheduleHongbaoRefundArgs{
+		hongbao_id: hongbao_id,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessGetParamsArgs) Encode() (api.PackedInstruction, error) {
+func (a *HongbaoScheduleHongbaoRefundArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	wire, err := a.pd.Encode("GetParams", args)
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("ScheduleHongbaoRefund", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of GetParams into KeylessKeylessParams.
-func (ix *KeylessGetParamsIx) DecodeView(body []byte) (out KeylessKeylessParams, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+type HongbaoRunHongbaoRefundIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoRunHongbaoRefundArgs struct {
+	hongbao_id *crypto.Address
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of RunHongbaoRefund.
+func (ix *HongbaoRunHongbaoRefundIx) Args(hongbao_id *crypto.Address) *HongbaoRunHongbaoRefundArgs {
+	return &HongbaoRunHongbaoRefundArgs{
+		hongbao_id: hongbao_id,
+		pd: ix.pd,
 	}
-	v, err := ix.pd.DecodeViewValue("GetParams", body)
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoRunHongbaoRefundArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("RunHongbaoRefund", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+type HongbaoRunHongbaoCleanupIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoRunHongbaoCleanupArgs struct {
+	hongbao_id *crypto.Address
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of RunHongbaoCleanup.
+func (ix *HongbaoRunHongbaoCleanupIx) Args(hongbao_id *crypto.Address) *HongbaoRunHongbaoCleanupArgs {
+	return &HongbaoRunHongbaoCleanupArgs{
+		hongbao_id: hongbao_id,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoRunHongbaoCleanupArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("RunHongbaoCleanup", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+type HongbaoRefundHongbaoIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoRefundHongbaoArgs struct {
+	hongbao_id *crypto.Address
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of RefundHongbao.
+func (ix *HongbaoRefundHongbaoIx) Args(hongbao_id *crypto.Address) *HongbaoRefundHongbaoArgs {
+	return &HongbaoRefundHongbaoArgs{
+		hongbao_id: hongbao_id,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoRefundHongbaoArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("RefundHongbao", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+type HongbaoHongbaoMessageIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoHongbaoMessageArgs struct {
+	hongbao_id *crypto.Address
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of HongbaoMessage.
+func (ix *HongbaoHongbaoMessageIx) Args(hongbao_id *crypto.Address) *HongbaoHongbaoMessageArgs {
+	return &HongbaoHongbaoMessageArgs{
+		hongbao_id: hongbao_id,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoHongbaoMessageArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("HongbaoMessage", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+// DecodeView decodes the raw view response body of HongbaoMessage into string.
+func (ix *HongbaoHongbaoMessageIx) DecodeView(body []byte) (out string, err error) {
+	if ix.pd == nil {
+		return out, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	v, err := ix.pd.DecodeViewValue("HongbaoMessage", body)
 	if err != nil {
 		return out, err
 	}
-	v0, err := fromKeylessKeylessParams(v)
+	v0, err := toString(v)
 	if err != nil {
 		return out, err
 	}
@@ -43877,44 +39617,146 @@ func (ix *KeylessGetParamsIx) DecodeView(body []byte) (out KeylessKeylessParams,
 	return out, nil
 }
 
-type KeylessIsKeylessAccountIx struct {
+type HongbaoHongbaoInfoIx struct {
 	pd *provider.Provider
 }
 
-type KeylessIsKeylessAccountArgs struct {
-	owner *crypto.Address
+type HongbaoHongbaoInfoArgs struct {
+	hongbao_id *crypto.Address
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of IsKeylessAccount.
-func (ix *KeylessIsKeylessAccountIx) Args(owner *crypto.Address) *KeylessIsKeylessAccountArgs {
-	return &KeylessIsKeylessAccountArgs{
-		owner: owner,
+// Args builds the IDL arguments of HongbaoInfo.
+func (ix *HongbaoHongbaoInfoIx) Args(hongbao_id *crypto.Address) *HongbaoHongbaoInfoArgs {
+	return &HongbaoHongbaoInfoArgs{
+		hongbao_id: hongbao_id,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *KeylessIsKeylessAccountArgs) Encode() (api.PackedInstruction, error) {
+func (a *HongbaoHongbaoInfoArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// owner: Address
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("IsKeylessAccount", args)
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("HongbaoInfo", args)
 	if err != nil {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of IsKeylessAccount into bool.
-func (ix *KeylessIsKeylessAccountIx) DecodeView(body []byte) (out bool, err error) {
+// DecodeView decodes the raw view response body of HongbaoInfo into HongbaoHongbaoState.
+func (ix *HongbaoHongbaoInfoIx) DecodeView(body []byte) (out HongbaoHongbaoState, err error) {
 	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app keyless is not bound: call milon.NewClient first")
+		return out, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
 	}
-	v, err := ix.pd.DecodeViewValue("IsKeylessAccount", body)
+	v, err := ix.pd.DecodeViewValue("HongbaoInfo", body)
+	if err != nil {
+		return out, err
+	}
+	v0, err := fromHongbaoHongbaoState(v)
+	if err != nil {
+		return out, err
+	}
+	out = v0
+	return out, nil
+}
+
+type HongbaoHongbaoSettlementIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoHongbaoSettlementArgs struct {
+	hongbao_id *crypto.Address
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of HongbaoSettlement.
+func (ix *HongbaoHongbaoSettlementIx) Args(hongbao_id *crypto.Address) *HongbaoHongbaoSettlementArgs {
+	return &HongbaoHongbaoSettlementArgs{
+		hongbao_id: hongbao_id,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoHongbaoSettlementArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	wire, err := a.pd.Encode("HongbaoSettlement", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+// DecodeView decodes the raw view response body of HongbaoSettlement into HongbaoHongbaoSettlement.
+func (ix *HongbaoHongbaoSettlementIx) DecodeView(body []byte) (out HongbaoHongbaoSettlement, err error) {
+	if ix.pd == nil {
+		return out, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	v, err := ix.pd.DecodeViewValue("HongbaoSettlement", body)
+	if err != nil {
+		return out, err
+	}
+	v0, err := fromHongbaoHongbaoSettlement(v)
+	if err != nil {
+		return out, err
+	}
+	out = v0
+	return out, nil
+}
+
+type HongbaoCanClaimHongbaoIx struct {
+	pd *provider.Provider
+}
+
+type HongbaoCanClaimHongbaoArgs struct {
+	hongbao_id *crypto.Address
+	claimant *crypto.Address
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of CanClaimHongbao.
+func (ix *HongbaoCanClaimHongbaoIx) Args(hongbao_id *crypto.Address, claimant *crypto.Address) *HongbaoCanClaimHongbaoArgs {
+	return &HongbaoCanClaimHongbaoArgs{
+		hongbao_id: hongbao_id,
+		claimant: claimant,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *HongbaoCanClaimHongbaoArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// hongbao_id: Address
+	args["hongbao_id"] = a.hongbao_id
+	// claimant: Address
+	args["claimant"] = a.claimant
+	wire, err := a.pd.Encode("CanClaimHongbao", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+// DecodeView decodes the raw view response body of CanClaimHongbao into bool.
+func (ix *HongbaoCanClaimHongbaoIx) DecodeView(body []byte) (out bool, err error) {
+	if ix.pd == nil {
+		return out, fmt.Errorf("IDL app hongbao is not bound: call milon.NewClient first")
+	}
+	v, err := ix.pd.DecodeViewValue("CanClaimHongbao", body)
 	if err != nil {
 		return out, err
 	}
@@ -43961,7 +39803,7 @@ type SocialApp struct {
 	ApproveJoinRequest *SocialApproveJoinRequestIx
 	RejectJoinRequest *SocialRejectJoinRequestIx
 	LeaveCommunity *SocialLeaveCommunityIx
-	RemoveCommunityMember *SocialRemoveCommunityMemberIx
+	RemoveCommunityMembers *SocialRemoveCommunityMembersIx
 	CreateHongbao *SocialCreateHongbaoIx
 	ClaimHongbao *SocialClaimHongbaoIx
 	SocialProfile *SocialSocialProfileIx
@@ -44010,7 +39852,7 @@ var Social = &SocialApp{
 	ApproveJoinRequest: &SocialApproveJoinRequestIx{},
 	RejectJoinRequest: &SocialRejectJoinRequestIx{},
 	LeaveCommunity: &SocialLeaveCommunityIx{},
-	RemoveCommunityMember: &SocialRemoveCommunityMemberIx{},
+	RemoveCommunityMembers: &SocialRemoveCommunityMembersIx{},
 	CreateHongbao: &SocialCreateHongbaoIx{},
 	ClaimHongbao: &SocialClaimHongbaoIx{},
 	SocialProfile: &SocialSocialProfileIx{},
@@ -44060,7 +39902,7 @@ func (a *SocialApp) bind(pd *provider.Provider) {
 	a.ApproveJoinRequest.pd = pd
 	a.RejectJoinRequest.pd = pd
 	a.LeaveCommunity.pd = pd
-	a.RemoveCommunityMember.pd = pd
+	a.RemoveCommunityMembers.pd = pd
 	a.CreateHongbao.pd = pd
 	a.ClaimHongbao.pd = pd
 	a.SocialProfile.pd = pd
@@ -44829,16 +40671,16 @@ type SocialUpdateCommunityUriIx struct {
 
 type SocialUpdateCommunityUriArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	uri string
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of UpdateCommunityUri.
-func (ix *SocialUpdateCommunityUriIx) Args(owner *crypto.Address, community_id uint32, uri string) *SocialUpdateCommunityUriArgs {
+func (ix *SocialUpdateCommunityUriIx) Args(owner *crypto.Address, community_did *crypto.Address, uri string) *SocialUpdateCommunityUriArgs {
 	return &SocialUpdateCommunityUriArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		uri: uri,
 		pd: ix.pd,
 	}
@@ -44852,8 +40694,8 @@ func (a *SocialUpdateCommunityUriArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// uri: String
 	args["uri"] = a.uri
 	wire, err := a.pd.Encode("UpdateCommunityUri", args)
@@ -44869,16 +40711,16 @@ type SocialSetCommunityJoinModeIx struct {
 
 type SocialSetCommunityJoinModeArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	join_mode SocialJoinMode
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of SetCommunityJoinMode.
-func (ix *SocialSetCommunityJoinModeIx) Args(owner *crypto.Address, community_id uint32, join_mode SocialJoinMode) *SocialSetCommunityJoinModeArgs {
+func (ix *SocialSetCommunityJoinModeIx) Args(owner *crypto.Address, community_did *crypto.Address, join_mode SocialJoinMode) *SocialSetCommunityJoinModeArgs {
 	return &SocialSetCommunityJoinModeArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		join_mode: join_mode,
 		pd: ix.pd,
 	}
@@ -44892,8 +40734,8 @@ func (a *SocialSetCommunityJoinModeArgs) Encode() (api.PackedInstruction, error)
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// join_mode: JoinMode
 	v0, err := toSocialJoinModeValue(a.join_mode)
 	if err != nil {
@@ -44913,16 +40755,16 @@ type SocialTransferCommunityOwnerIx struct {
 
 type SocialTransferCommunityOwnerArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	new_owner *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of TransferCommunityOwner.
-func (ix *SocialTransferCommunityOwnerIx) Args(owner *crypto.Address, community_id uint32, new_owner *crypto.Address) *SocialTransferCommunityOwnerArgs {
+func (ix *SocialTransferCommunityOwnerIx) Args(owner *crypto.Address, community_did *crypto.Address, new_owner *crypto.Address) *SocialTransferCommunityOwnerArgs {
 	return &SocialTransferCommunityOwnerArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		new_owner: new_owner,
 		pd: ix.pd,
 	}
@@ -44936,8 +40778,8 @@ func (a *SocialTransferCommunityOwnerArgs) Encode() (api.PackedInstruction, erro
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// new_owner: Address
 	args["new_owner"] = a.new_owner
 	wire, err := a.pd.Encode("TransferCommunityOwner", args)
@@ -44953,15 +40795,15 @@ type SocialDeactivateCommunityIx struct {
 
 type SocialDeactivateCommunityArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of DeactivateCommunity.
-func (ix *SocialDeactivateCommunityIx) Args(owner *crypto.Address, community_id uint32) *SocialDeactivateCommunityArgs {
+func (ix *SocialDeactivateCommunityIx) Args(owner *crypto.Address, community_did *crypto.Address) *SocialDeactivateCommunityArgs {
 	return &SocialDeactivateCommunityArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -44974,8 +40816,8 @@ func (a *SocialDeactivateCommunityArgs) Encode() (api.PackedInstruction, error) 
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("DeactivateCommunity", args)
 	if err != nil {
 		return nil, err
@@ -44989,15 +40831,15 @@ type SocialDissolveCommunityIx struct {
 
 type SocialDissolveCommunityArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of DissolveCommunity.
-func (ix *SocialDissolveCommunityIx) Args(owner *crypto.Address, community_id uint32) *SocialDissolveCommunityArgs {
+func (ix *SocialDissolveCommunityIx) Args(owner *crypto.Address, community_did *crypto.Address) *SocialDissolveCommunityArgs {
 	return &SocialDissolveCommunityArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45010,8 +40852,8 @@ func (a *SocialDissolveCommunityArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("DissolveCommunity", args)
 	if err != nil {
 		return nil, err
@@ -45025,16 +40867,16 @@ type SocialAddCommunityMemberIx struct {
 
 type SocialAddCommunityMemberArgs struct {
 	admin *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	member *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of AddCommunityMember.
-func (ix *SocialAddCommunityMemberIx) Args(admin *crypto.Address, community_id uint32, member *crypto.Address) *SocialAddCommunityMemberArgs {
+func (ix *SocialAddCommunityMemberIx) Args(admin *crypto.Address, community_did *crypto.Address, member *crypto.Address) *SocialAddCommunityMemberArgs {
 	return &SocialAddCommunityMemberArgs{
 		admin: admin,
-		community_id: community_id,
+		community_did: community_did,
 		member: member,
 		pd: ix.pd,
 	}
@@ -45048,9 +40890,9 @@ func (a *SocialAddCommunityMemberArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// admin: Signer
 	args["admin"] = a.admin
-	// community_id: u32
-	args["community_id"] = a.community_id
-	// member: Address
+	// community_did: Address
+	args["community_did"] = a.community_did
+	// member: Signer
 	args["member"] = a.member
 	wire, err := a.pd.Encode("AddCommunityMember", args)
 	if err != nil {
@@ -45065,16 +40907,16 @@ type SocialGrantCommunityAdminIx struct {
 
 type SocialGrantCommunityAdminArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	admin *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of GrantCommunityAdmin.
-func (ix *SocialGrantCommunityAdminIx) Args(owner *crypto.Address, community_id uint32, admin *crypto.Address) *SocialGrantCommunityAdminArgs {
+func (ix *SocialGrantCommunityAdminIx) Args(owner *crypto.Address, community_did *crypto.Address, admin *crypto.Address) *SocialGrantCommunityAdminArgs {
 	return &SocialGrantCommunityAdminArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		admin: admin,
 		pd: ix.pd,
 	}
@@ -45088,8 +40930,8 @@ func (a *SocialGrantCommunityAdminArgs) Encode() (api.PackedInstruction, error) 
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// admin: Address
 	args["admin"] = a.admin
 	wire, err := a.pd.Encode("GrantCommunityAdmin", args)
@@ -45105,16 +40947,16 @@ type SocialRevokeCommunityAdminIx struct {
 
 type SocialRevokeCommunityAdminArgs struct {
 	owner *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	admin *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of RevokeCommunityAdmin.
-func (ix *SocialRevokeCommunityAdminIx) Args(owner *crypto.Address, community_id uint32, admin *crypto.Address) *SocialRevokeCommunityAdminArgs {
+func (ix *SocialRevokeCommunityAdminIx) Args(owner *crypto.Address, community_did *crypto.Address, admin *crypto.Address) *SocialRevokeCommunityAdminArgs {
 	return &SocialRevokeCommunityAdminArgs{
 		owner: owner,
-		community_id: community_id,
+		community_did: community_did,
 		admin: admin,
 		pd: ix.pd,
 	}
@@ -45128,8 +40970,8 @@ func (a *SocialRevokeCommunityAdminArgs) Encode() (api.PackedInstruction, error)
 	args := provider.Args{}
 	// owner: Signer
 	args["owner"] = a.owner
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// admin: Address
 	args["admin"] = a.admin
 	wire, err := a.pd.Encode("RevokeCommunityAdmin", args)
@@ -45145,15 +40987,15 @@ type SocialJoinCommunityIx struct {
 
 type SocialJoinCommunityArgs struct {
 	member *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of JoinCommunity.
-func (ix *SocialJoinCommunityIx) Args(member *crypto.Address, community_id uint32) *SocialJoinCommunityArgs {
+func (ix *SocialJoinCommunityIx) Args(member *crypto.Address, community_did *crypto.Address) *SocialJoinCommunityArgs {
 	return &SocialJoinCommunityArgs{
 		member: member,
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45166,8 +41008,8 @@ func (a *SocialJoinCommunityArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// member: Signer
 	args["member"] = a.member
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("JoinCommunity", args)
 	if err != nil {
 		return nil, err
@@ -45181,15 +41023,15 @@ type SocialRequestJoinCommunityIx struct {
 
 type SocialRequestJoinCommunityArgs struct {
 	member *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of RequestJoinCommunity.
-func (ix *SocialRequestJoinCommunityIx) Args(member *crypto.Address, community_id uint32) *SocialRequestJoinCommunityArgs {
+func (ix *SocialRequestJoinCommunityIx) Args(member *crypto.Address, community_did *crypto.Address) *SocialRequestJoinCommunityArgs {
 	return &SocialRequestJoinCommunityArgs{
 		member: member,
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45202,8 +41044,8 @@ func (a *SocialRequestJoinCommunityArgs) Encode() (api.PackedInstruction, error)
 	args := provider.Args{}
 	// member: Signer
 	args["member"] = a.member
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("RequestJoinCommunity", args)
 	if err != nil {
 		return nil, err
@@ -45217,15 +41059,15 @@ type SocialCancelJoinRequestIx struct {
 
 type SocialCancelJoinRequestArgs struct {
 	member *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of CancelJoinRequest.
-func (ix *SocialCancelJoinRequestIx) Args(member *crypto.Address, community_id uint32) *SocialCancelJoinRequestArgs {
+func (ix *SocialCancelJoinRequestIx) Args(member *crypto.Address, community_did *crypto.Address) *SocialCancelJoinRequestArgs {
 	return &SocialCancelJoinRequestArgs{
 		member: member,
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45238,8 +41080,8 @@ func (a *SocialCancelJoinRequestArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// member: Signer
 	args["member"] = a.member
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("CancelJoinRequest", args)
 	if err != nil {
 		return nil, err
@@ -45253,16 +41095,16 @@ type SocialApproveJoinRequestIx struct {
 
 type SocialApproveJoinRequestArgs struct {
 	admin *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	member *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of ApproveJoinRequest.
-func (ix *SocialApproveJoinRequestIx) Args(admin *crypto.Address, community_id uint32, member *crypto.Address) *SocialApproveJoinRequestArgs {
+func (ix *SocialApproveJoinRequestIx) Args(admin *crypto.Address, community_did *crypto.Address, member *crypto.Address) *SocialApproveJoinRequestArgs {
 	return &SocialApproveJoinRequestArgs{
 		admin: admin,
-		community_id: community_id,
+		community_did: community_did,
 		member: member,
 		pd: ix.pd,
 	}
@@ -45276,8 +41118,8 @@ func (a *SocialApproveJoinRequestArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// admin: Signer
 	args["admin"] = a.admin
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// member: Address
 	args["member"] = a.member
 	wire, err := a.pd.Encode("ApproveJoinRequest", args)
@@ -45293,16 +41135,16 @@ type SocialRejectJoinRequestIx struct {
 
 type SocialRejectJoinRequestArgs struct {
 	admin *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	member *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of RejectJoinRequest.
-func (ix *SocialRejectJoinRequestIx) Args(admin *crypto.Address, community_id uint32, member *crypto.Address) *SocialRejectJoinRequestArgs {
+func (ix *SocialRejectJoinRequestIx) Args(admin *crypto.Address, community_did *crypto.Address, member *crypto.Address) *SocialRejectJoinRequestArgs {
 	return &SocialRejectJoinRequestArgs{
 		admin: admin,
-		community_id: community_id,
+		community_did: community_did,
 		member: member,
 		pd: ix.pd,
 	}
@@ -45316,8 +41158,8 @@ func (a *SocialRejectJoinRequestArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// admin: Signer
 	args["admin"] = a.admin
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// member: Address
 	args["member"] = a.member
 	wire, err := a.pd.Encode("RejectJoinRequest", args)
@@ -45333,15 +41175,15 @@ type SocialLeaveCommunityIx struct {
 
 type SocialLeaveCommunityArgs struct {
 	member *crypto.Address
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of LeaveCommunity.
-func (ix *SocialLeaveCommunityIx) Args(member *crypto.Address, community_id uint32) *SocialLeaveCommunityArgs {
+func (ix *SocialLeaveCommunityIx) Args(member *crypto.Address, community_did *crypto.Address) *SocialLeaveCommunityArgs {
 	return &SocialLeaveCommunityArgs{
 		member: member,
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45354,8 +41196,8 @@ func (a *SocialLeaveCommunityArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// member: Signer
 	args["member"] = a.member
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("LeaveCommunity", args)
 	if err != nil {
 		return nil, err
@@ -45363,40 +41205,44 @@ func (a *SocialLeaveCommunityArgs) Encode() (api.PackedInstruction, error) {
 	return api.PackedInstruction(wire), nil
 }
 
-type SocialRemoveCommunityMemberIx struct {
+type SocialRemoveCommunityMembersIx struct {
 	pd *provider.Provider
 }
 
-type SocialRemoveCommunityMemberArgs struct {
+type SocialRemoveCommunityMembersArgs struct {
 	admin *crypto.Address
-	community_id uint32
-	member *crypto.Address
+	community_did *crypto.Address
+	members []*crypto.Address
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of RemoveCommunityMember.
-func (ix *SocialRemoveCommunityMemberIx) Args(admin *crypto.Address, community_id uint32, member *crypto.Address) *SocialRemoveCommunityMemberArgs {
-	return &SocialRemoveCommunityMemberArgs{
+// Args builds the IDL arguments of RemoveCommunityMembers.
+func (ix *SocialRemoveCommunityMembersIx) Args(admin *crypto.Address, community_did *crypto.Address, members []*crypto.Address) *SocialRemoveCommunityMembersArgs {
+	return &SocialRemoveCommunityMembersArgs{
 		admin: admin,
-		community_id: community_id,
-		member: member,
+		community_did: community_did,
+		members: members,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *SocialRemoveCommunityMemberArgs) Encode() (api.PackedInstruction, error) {
+func (a *SocialRemoveCommunityMembersArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
 	// admin: Signer
 	args["admin"] = a.admin
-	// community_id: u32
-	args["community_id"] = a.community_id
-	// member: Address
-	args["member"] = a.member
-	wire, err := a.pd.Encode("RemoveCommunityMember", args)
+	// community_did: Address
+	args["community_did"] = a.community_did
+	// members: vec<Address>
+	v0 := make([]any, len(a.members))
+	for v1, v2 := range a.members {
+		v0[v1] = v2
+	}
+	args["members"] = v0
+	wire, err := a.pd.Encode("RemoveCommunityMembers", args)
 	if err != nil {
 		return nil, err
 	}
@@ -45409,8 +41255,8 @@ type SocialCreateHongbaoIx struct {
 
 type SocialCreateHongbaoArgs struct {
 	creator *crypto.Address
-	community_id uint32
-	token *crypto.Address
+	community_did *crypto.Address
+	prize SocialHongbaoPrize
 	total_amount uint64
 	claim_count uint64
 	allocation SocialHongbaoAllocation
@@ -45420,11 +41266,11 @@ type SocialCreateHongbaoArgs struct {
 }
 
 // Args builds the IDL arguments of CreateHongbao.
-func (ix *SocialCreateHongbaoIx) Args(creator *crypto.Address, community_id uint32, token *crypto.Address, total_amount uint64, claim_count uint64, allocation SocialHongbaoAllocation, expires_at_ms *uint64, message *string) *SocialCreateHongbaoArgs {
+func (ix *SocialCreateHongbaoIx) Args(creator *crypto.Address, community_did *crypto.Address, prize SocialHongbaoPrize, total_amount uint64, claim_count uint64, allocation SocialHongbaoAllocation, expires_at_ms *uint64, message *string) *SocialCreateHongbaoArgs {
 	return &SocialCreateHongbaoArgs{
 		creator: creator,
-		community_id: community_id,
-		token: token,
+		community_did: community_did,
+		prize: prize,
 		total_amount: total_amount,
 		claim_count: claim_count,
 		allocation: allocation,
@@ -45442,20 +41288,24 @@ func (a *SocialCreateHongbaoArgs) Encode() (api.PackedInstruction, error) {
 	args := provider.Args{}
 	// creator: Signer
 	args["creator"] = a.creator
-	// community_id: u32
-	args["community_id"] = a.community_id
-	// token: Address
-	args["token"] = a.token
+	// community_did: Address
+	args["community_did"] = a.community_did
+	// prize: HongbaoPrize
+	v0, err := toSocialHongbaoPrizeValue(a.prize)
+	if err != nil {
+		return nil, err
+	}
+	args["prize"] = v0
 	// total_amount: u64
 	args["total_amount"] = a.total_amount
 	// claim_count: u64
 	args["claim_count"] = a.claim_count
 	// allocation: HongbaoAllocation
-	v0, err := toSocialHongbaoAllocationValue(a.allocation)
+	v1, err := toSocialHongbaoAllocationValue(a.allocation)
 	if err != nil {
 		return nil, err
 	}
-	args["allocation"] = v0
+	args["allocation"] = v1
 	// expires_at_ms: option<u64>
 	if a.expires_at_ms == nil {
 		args["expires_at_ms"] = nil
@@ -45500,7 +41350,7 @@ func (a *SocialClaimHongbaoArgs) Encode() (api.PackedInstruction, error) {
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// claimant: Signer
+	// claimant: AnySigner
 	args["claimant"] = a.claimant
 	// hongbao_id: Address
 	args["hongbao_id"] = a.hongbao_id
@@ -45728,14 +41578,14 @@ type SocialCommunityIx struct {
 }
 
 type SocialCommunityArgs struct {
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of Community.
-func (ix *SocialCommunityIx) Args(community_id uint32) *SocialCommunityArgs {
+func (ix *SocialCommunityIx) Args(community_did *crypto.Address) *SocialCommunityArgs {
 	return &SocialCommunityArgs{
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45746,8 +41596,8 @@ func (a *SocialCommunityArgs) Encode() (api.PackedInstruction, error) {
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("Community", args)
 	if err != nil {
 		return nil, err
@@ -45777,14 +41627,14 @@ type SocialIsCommunityDissolvedIx struct {
 }
 
 type SocialIsCommunityDissolvedArgs struct {
-	community_id uint32
+	community_did *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of IsCommunityDissolved.
-func (ix *SocialIsCommunityDissolvedIx) Args(community_id uint32) *SocialIsCommunityDissolvedArgs {
+func (ix *SocialIsCommunityDissolvedIx) Args(community_did *crypto.Address) *SocialIsCommunityDissolvedArgs {
 	return &SocialIsCommunityDissolvedArgs{
-		community_id: community_id,
+		community_did: community_did,
 		pd: ix.pd,
 	}
 }
@@ -45795,8 +41645,8 @@ func (a *SocialIsCommunityDissolvedArgs) Encode() (api.PackedInstruction, error)
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	wire, err := a.pd.Encode("IsCommunityDissolved", args)
 	if err != nil {
 		return nil, err
@@ -45826,15 +41676,15 @@ type SocialIsCommunityAdminIx struct {
 }
 
 type SocialIsCommunityAdminArgs struct {
-	community_id uint32
+	community_did *crypto.Address
 	admin *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of IsCommunityAdmin.
-func (ix *SocialIsCommunityAdminIx) Args(community_id uint32, admin *crypto.Address) *SocialIsCommunityAdminArgs {
+func (ix *SocialIsCommunityAdminIx) Args(community_did *crypto.Address, admin *crypto.Address) *SocialIsCommunityAdminArgs {
 	return &SocialIsCommunityAdminArgs{
-		community_id: community_id,
+		community_did: community_did,
 		admin: admin,
 		pd: ix.pd,
 	}
@@ -45846,8 +41696,8 @@ func (a *SocialIsCommunityAdminArgs) Encode() (api.PackedInstruction, error) {
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// admin: Address
 	args["admin"] = a.admin
 	wire, err := a.pd.Encode("IsCommunityAdmin", args)
@@ -45879,15 +41729,15 @@ type SocialJoinRequestIx struct {
 }
 
 type SocialJoinRequestArgs struct {
-	community_id uint32
+	community_did *crypto.Address
 	member *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of JoinRequest.
-func (ix *SocialJoinRequestIx) Args(community_id uint32, member *crypto.Address) *SocialJoinRequestArgs {
+func (ix *SocialJoinRequestIx) Args(community_did *crypto.Address, member *crypto.Address) *SocialJoinRequestArgs {
 	return &SocialJoinRequestArgs{
-		community_id: community_id,
+		community_did: community_did,
 		member: member,
 		pd: ix.pd,
 	}
@@ -45899,8 +41749,8 @@ func (a *SocialJoinRequestArgs) Encode() (api.PackedInstruction, error) {
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// member: Address
 	args["member"] = a.member
 	wire, err := a.pd.Encode("JoinRequest", args)
@@ -45932,15 +41782,15 @@ type SocialCommunityMembershipIx struct {
 }
 
 type SocialCommunityMembershipArgs struct {
-	community_id uint32
+	community_did *crypto.Address
 	member *crypto.Address
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of CommunityMembership.
-func (ix *SocialCommunityMembershipIx) Args(community_id uint32, member *crypto.Address) *SocialCommunityMembershipArgs {
+func (ix *SocialCommunityMembershipIx) Args(community_did *crypto.Address, member *crypto.Address) *SocialCommunityMembershipArgs {
 	return &SocialCommunityMembershipArgs{
-		community_id: community_id,
+		community_did: community_did,
 		member: member,
 		pd: ix.pd,
 	}
@@ -45952,8 +41802,8 @@ func (a *SocialCommunityMembershipArgs) Encode() (api.PackedInstruction, error) 
 		return nil, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// community_id: u32
-	args["community_id"] = a.community_id
+	// community_did: Address
+	args["community_did"] = a.community_did
 	// member: Address
 	args["member"] = a.member
 	wire, err := a.pd.Encode("CommunityMembership", args)
@@ -46065,8 +41915,8 @@ func (a *SocialHongbaoCommunityArgs) Encode() (api.PackedInstruction, error) {
 	return api.PackedInstruction(wire), nil
 }
 
-// DecodeView decodes the raw view response body of HongbaoCommunity into uint32.
-func (ix *SocialHongbaoCommunityIx) DecodeView(body []byte) (out uint32, err error) {
+// DecodeView decodes the raw view response body of HongbaoCommunity into *crypto.Address.
+func (ix *SocialHongbaoCommunityIx) DecodeView(body []byte) (out *crypto.Address, err error) {
 	if ix.pd == nil {
 		return out, fmt.Errorf("IDL app social is not bound: call milon.NewClient first")
 	}
@@ -46074,7 +41924,7 @@ func (ix *SocialHongbaoCommunityIx) DecodeView(body []byte) (out uint32, err err
 	if err != nil {
 		return out, err
 	}
-	v0, err := toUint32(v)
+	v0, err := toAddress(v)
 	if err != nil {
 		return out, err
 	}
@@ -49004,7 +44854,7 @@ func init() {
 	RegisterApp("sftoken", func(pd *provider.Provider) error { Sftoken.bind(pd); return nil })
 	RegisterApp("dex", func(pd *provider.Provider) error { Dex.bind(pd); return nil })
 	RegisterApp("validator", func(pd *provider.Provider) error { Validator.bind(pd); return nil })
-	RegisterApp("keyless", func(pd *provider.Provider) error { Keyless.bind(pd); return nil })
+	RegisterApp("hongbao", func(pd *provider.Provider) error { Hongbao.bind(pd); return nil })
 	RegisterApp("social", func(pd *provider.Provider) error { Social.bind(pd); return nil })
 	RegisterApp("funds", func(pd *provider.Provider) error { Funds.bind(pd); return nil })
 	RegisterApp("commission", func(pd *provider.Provider) error { Commission.bind(pd); return nil })

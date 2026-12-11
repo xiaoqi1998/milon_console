@@ -15,7 +15,6 @@ const MilonTxHistoryDomainContext = "milon.tx-history.v1"
 const MilonTxBatchHashDomainContext = "milon.tx-batch.v1"
 const MilonPkAddressDomainContext = "milon.address.pk.v1"
 const MilonPkAddressRetryDomainContext = "milon.address.pk.retry.v1"
-const MilonKeylessAddressDomainContext = "milon.address.keyless.v1"
 const MilonSeedAddressDomainContext = "milon.seed-address.v3"
 const MilonSeedAddress32DomainContext = "milon.seed-address.v2"
 
@@ -31,7 +30,6 @@ var (
 	TxAuthDomainBytes         = []byte(MilonTxAuthDomainContext)
 	PkAddressDomainBytes      = []byte(MilonPkAddressDomainContext)
 	PkAddressRetryDomainBytes = []byte(MilonPkAddressRetryDomainContext)
-	KeylessAddressDomainBytes = []byte(MilonKeylessAddressDomainContext)
 	SeedAddressDomainBytes    = []byte(MilonSeedAddressDomainContext)
 	SeedAddress32DomainBytes  = []byte(MilonSeedAddress32DomainContext)
 	VoteBatchHashDomainBytes  = []byte(MilonVoteBatchHashDomainContext)

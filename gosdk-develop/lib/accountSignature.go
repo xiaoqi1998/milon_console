@@ -51,7 +51,9 @@ type AccountSignature struct {
 }
 
 // AddMultisigKey appends a multisig key signature under the same auth_bit and
-// the same authorized message.
+// the same authorized message. Chain rules (f4fc8649): the signatures list must
+// be ordered by the ascending multisig slot index and duplicate slots are
+// rejected, so the SDK enforces both here instead of relying on the caller.
 func (as *AccountSignature) AddMultisigKey(keyIndex uint8, signature crypto.Signature) error {
 	if keyIndex >= 64 {
 		return fmt.Errorf("key index %d out of range (max 63)", keyIndex)
@@ -59,9 +61,17 @@ func (as *AccountSignature) AddMultisigKey(keyIndex uint8, signature crypto.Sign
 	if as.PubKey != nil {
 		return fmt.Errorf("pubkey mode cannot add multisig keys")
 	}
+	if as.SigBit.Test(keyIndex) {
+		return fmt.Errorf("multisig slot %d already has a signature", keyIndex)
+	}
 
 	as.SigBit = as.SigBit.Set(keyIndex)
-	as.Signatures = append(as.Signatures, signature)
+	// Insert so that as.Signatures[k] corresponds to the k-th set bit of
+	// as.SigBit in ascending order, matching the on-chain assembly rule.
+	pos := bits.OnesCount64(as.SigBit.Raw()&^(uint64(1)<<keyIndex))
+	as.Signatures = append(as.Signatures, crypto.Signature{})
+	copy(as.Signatures[pos+1:], as.Signatures[pos:])
+	as.Signatures[pos] = signature
 	return nil
 }
 
@@ -367,12 +377,12 @@ func CollectIxHashes(authBit types.Bitmap64, ixHashes []api.TxHash) []IxHashItem
 	return out
 }
 
-// VoteBatchHash computes the MIP-25 vote intent hash:
-// Blake3(MILON_ROOT || VOTE_BATCH_HASH_DOMAIN || all_ix_hashes... || auth_subset_ix_hashes...).
+// VoteProposalHash computes the MIP-25 vote proposal hash (formerly intent hash):
+// Blake3(MILON_ROOT || VOTE_PROPOSAL_HASH_DOMAIN || all_ix_hashes... || auth_subset_ix_hashes...).
 // All execute-tx ix hashes are fed in index order first, then the hashes of the
 // auth_bit ix subset (ascending index, bit62/63 skipped). It must match the
-// on-chain vote_batch_hash of the execute transaction.
-func VoteBatchHash(authBit types.Bitmap64, allIxHashes []api.TxHash) api.TxHash {
+// on-chain vote_proposal_hash of the execute transaction.
+func VoteProposalHash(authBit types.Bitmap64, allIxHashes []api.TxHash) api.TxHash {
 	hasher := crypto.AcquireHasher(crypto.VoteBatchHashDomainBytes)
 	defer crypto.ReleaseHasher(hasher)
 	for _, h := range allIxHashes {

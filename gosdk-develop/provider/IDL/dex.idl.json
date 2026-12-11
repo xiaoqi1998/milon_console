@@ -1439,6 +1439,11 @@
           "fields": [],
           "kind": "unit",
           "name": "Organization"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Community"
         }
       ]
     },
@@ -1598,6 +1603,11 @@
       "name": "_AmmLpBalance",
       "type": "u64",
       "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_LastTradeTick",
+      "type": "u32",
+      "typeTag": 5560783464435099345
     }
   ],
   "constants": [
@@ -2455,6 +2465,16 @@
       "code": 1573,
       "message": "swap output {0} is below minimum {1}",
       "name": "MinSwapOutputNotMet"
+    },
+    {
+      "code": 1574,
+      "message": "bid tick {0} is below 70% of reference tick {1}",
+      "name": "BidBelowReferenceBand"
+    },
+    {
+      "code": 1575,
+      "message": "ask tick {0} is above 200% of reference tick {1}",
+      "name": "AskAboveReferenceBand"
     }
   ]
 }

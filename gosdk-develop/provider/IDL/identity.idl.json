@@ -996,6 +996,11 @@
           "fields": [],
           "kind": "unit",
           "name": "Organization"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Community"
         }
       ]
     },
@@ -1738,6 +1743,11 @@
       "code": 1075,
       "message": "Disclosed VC count exceeds the limit",
       "name": "TooManyDisclosedVcs"
+    },
+    {
+      "code": 1076,
+      "message": "Community DIDs are managed by Social",
+      "name": "SocialCommunityRequired"
     }
   ]
 }

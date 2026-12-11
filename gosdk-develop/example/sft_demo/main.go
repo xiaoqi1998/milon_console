@@ -111,7 +111,7 @@ func example(networkConfig milon.Network) {
 	wire, err = gen.Sftoken.CreateSlot.Args(owner, sft, gen.SftokenSlotData{
 		Metadata: &gen.SftokenMetadataOverride{
 			Name:      strPtr("Level-1 VIP Card"),
-			Attribute: strPtr("level=1"),
+			Attribute: strPtr("series=2026&level=1"),
 		},
 	}, true).Encode()
 	if err != nil {
@@ -140,7 +140,7 @@ func example(networkConfig milon.Network) {
 	// metadata is a TOKEN-level override, fully inheriting the SLOT when nil. Shares are recorded directly on (token_id, to).
 	wire, err = gen.Sftoken.Mint.Args(owner, sft, slotID, owner, 100, &gen.SftokenMetadataOverride{
 		Name:      strPtr("Gold Card #1"),
-		Attribute: strPtr("grade=A"),
+		Attribute: strPtr("series=2026&level=1&grade=A"),
 	}).Encode()
 	if err != nil {
 		panic("failed to encode Mint instruction:" + err.Error())

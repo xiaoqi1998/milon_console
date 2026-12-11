@@ -393,7 +393,7 @@
       "kind": "entry",
       "name": "CreateCommunity",
       "returns": {
-        "type": "u32"
+        "type": "Address"
       }
     },
     {
@@ -404,9 +404,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "uri",
@@ -427,9 +427,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "join_mode",
@@ -450,9 +450,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "new_owner",
@@ -473,9 +473,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 32318,
@@ -491,9 +491,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 12783,
@@ -509,14 +509,14 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "member",
-          "role": "input",
-          "type": "Address"
+          "role": "signer",
+          "type": "Signer"
         }
       ],
       "discriminator": 15042,
@@ -532,9 +532,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "admin",
@@ -555,9 +555,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "admin",
@@ -578,9 +578,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 39196,
@@ -596,9 +596,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 57790,
@@ -614,9 +614,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 33199,
@@ -632,9 +632,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "member",
@@ -655,9 +655,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "member",
@@ -678,9 +678,9 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 7711,
@@ -696,20 +696,20 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "member",
+          "name": "community_did",
           "role": "input",
           "type": "Address"
+        },
+        {
+          "name": "members",
+          "role": "input",
+          "type": "vec<Address>"
         }
       ],
-      "discriminator": 7071,
-      "handler": "remove_community_member",
+      "discriminator": 62596,
+      "handler": "remove_community_members",
       "kind": "entry",
-      "name": "RemoveCommunityMember"
+      "name": "RemoveCommunityMembers"
     },
     {
       "args": [
@@ -719,14 +719,14 @@
           "type": "Signer"
         },
         {
-          "name": "community_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "token",
+          "name": "community_did",
           "role": "input",
           "type": "Address"
+        },
+        {
+          "name": "prize",
+          "role": "input",
+          "type": "HongbaoPrize"
         },
         {
           "name": "total_amount",
@@ -763,8 +763,8 @@
       "args": [
         {
           "name": "claimant",
-          "role": "signer",
-          "type": "Signer"
+          "role": "any_signer",
+          "type": "AnySigner"
         },
         {
           "name": "hongbao_id",
@@ -860,9 +860,9 @@
     {
       "args": [
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 59279,
@@ -876,9 +876,9 @@
     {
       "args": [
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         }
       ],
       "discriminator": 23214,
@@ -892,9 +892,9 @@
     {
       "args": [
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "admin",
@@ -913,9 +913,9 @@
     {
       "args": [
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "member",
@@ -934,9 +934,9 @@
     {
       "args": [
         {
-          "name": "community_id",
+          "name": "community_did",
           "role": "input",
-          "type": "u32"
+          "type": "Address"
         },
         {
           "name": "member",
@@ -986,7 +986,7 @@
       "kind": "view",
       "name": "HongbaoCommunity",
       "returns": {
-        "type": "u32"
+        "type": "Address"
       }
     }
   ],
@@ -1129,6 +1129,25 @@
     {
       "fields": [
         {
+          "name": "join_mode",
+          "type": "JoinMode"
+        },
+        {
+          "name": "mutations_enabled",
+          "type": "bool"
+        },
+        {
+          "name": "uri",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "CommunitySettings",
+      "typeTag": 14953250702271763066
+    },
+    {
+      "fields": [
+        {
           "name": "owner",
           "type": "Address"
         },
@@ -1148,7 +1167,7 @@
     {
       "kind": "enum",
       "name": "HongbaoAllocation",
-      "typeTag": 12559390919027217581,
+      "typeTag": 15274201522340999007,
       "variants": [
         {
           "fields": [],
@@ -1159,6 +1178,23 @@
           "fields": [],
           "kind": "unit",
           "name": "Lucky"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "HongbaoPrize",
+      "typeTag": 1808264402603946323,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "asset",
+              "type": "Address"
+            }
+          ],
+          "kind": "struct",
+          "name": "Token"
         }
       ]
     },
@@ -1216,8 +1252,8 @@
     },
     {
       "name": "_CommunityControl",
-      "type": "CommunityControl",
-      "typeTag": 9957587179171262664
+      "type": "CommunitySettings",
+      "typeTag": 14953250702271763066
     },
     {
       "name": "_CommunityAdmin",
@@ -1230,17 +1266,7 @@
       "typeTag": 14785269867199075517
     },
     {
-      "name": "_Membership",
-      "type": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
       "name": "_SourceAppSequence",
-      "type": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "name": "_CommunitySequence",
       "type": "u32",
       "typeTag": 5560783464435099345
     },
@@ -1251,13 +1277,8 @@
     },
     {
       "name": "_CommunityHongbao",
-      "type": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "name": "_CommunityDissolved",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "type": "Address",
+      "typeTag": 17438174819379414968
     },
     {
       "name": "_Follow",
@@ -1270,9 +1291,9 @@
       "typeTag": 14805218812742557103
     },
     {
-      "name": "_SponsoredFollowUsed",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "name": "_CommunityMemberCount",
+      "type": "u32",
+      "typeTag": 5560783464435099345
     }
   ],
   "constants": [
@@ -1285,6 +1306,11 @@
       "name": "MAX_MEMBERS_PER_COMMUNITY",
       "type": "u32",
       "value": 10000
+    },
+    {
+      "name": "MAX_MEMBERS_PER_REMOVAL",
+      "type": "usize",
+      "value": 64
     }
   ],
   "errors": [
@@ -1300,8 +1326,8 @@
     },
     {
       "code": 2562,
-      "message": "community ID sequence is exhausted",
-      "name": "CommunityIdExhausted"
+      "message": "community controller must be a personal or organization DID",
+      "name": "InvalidCommunityController"
     },
     {
       "code": 2563,
@@ -1472,63 +1498,84 @@
     },
     {
       "code": 2596,
+      "message": "Transparent HongbaoError",
+      "name": "HongbaoError",
+      "transparent": true
+    },
+    {
+      "code": 2597,
       "message": "community hongbao not found: {0:?}",
       "name": "CommunityHongbaoNotFound"
     },
     {
-      "code": 2597,
+      "code": 2598,
       "message": "the community owner cannot leave",
       "name": "CannotLeaveCommunityOwner"
     },
     {
-      "code": 2598,
+      "code": 2599,
       "message": "community is dissolved: {0}",
       "name": "CommunityDissolved"
     },
     {
-      "code": 2599,
+      "code": 2600,
       "message": "cannot follow yourself",
       "name": "CannotFollowSelf"
     },
     {
-      "code": 2600,
+      "code": 2601,
       "message": "already following: {0:?}",
       "name": "AlreadyFollowing"
     },
     {
-      "code": 2601,
+      "code": 2602,
       "message": "not following: {0:?}",
       "name": "NotFollowing"
     },
     {
-      "code": 2602,
+      "code": 2603,
       "message": "follow sponsor funding amount must be positive",
       "name": "InvalidFollowSponsorAmount"
     },
     {
-      "code": 2603,
+      "code": 2604,
       "message": "invalid follow sponsor address: {0:?}",
       "name": "InvalidFollowSponsor"
     },
     {
-      "code": 2604,
+      "code": 2605,
       "message": "follow sponsor not found: {0:?}",
       "name": "FollowSponsorNotFound"
     },
     {
-      "code": 2605,
+      "code": 2606,
       "message": "follow sponsorship has already been used for this pair",
       "name": "FollowSponsorshipAlreadyUsed"
     },
     {
-      "code": 2606,
+      "code": 2607,
       "message": "follow sponsor owner required: {0:?}",
       "name": "FollowSponsorOwnerRequired"
     },
     {
-      "code": 2607,
+      "code": 2608,
       "message": "follow sponsor is closed: {0:?}",
       "name": "FollowSponsorClosed"
+    },
+    {
+      "code": 2609,
+      "message": "the inviting community administrator must pay for this instruction: {0:?}",
+      "name": "CommunityAdminPayerRequired"
+    },
+    {
+      "code": 2610,
+      "message": "a member removal must contain between 1 and 64 addresses",
+      "name": "InvalidMemberRemovalCount"
+    },
+    {
+      "code": 2611,
+      "message": "remove all members other than the community owner before dissolution",
+      "name": "CommunityOwnerMustBeLastMember"
     }
   ]
 }

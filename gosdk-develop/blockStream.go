@@ -8,9 +8,11 @@ import (
 	"net"
 	"time"
 
+	"github.com/btcsuite/btcutil/base58"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
+	_ "google.golang.org/grpc/encoding/gzip"
 	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/metadata"
 )
@@ -62,6 +64,7 @@ func encodeAck(height uint64) []byte {
 type StreamFrame struct {
 	Kind           uint64
 	BlockHeight    uint64 // valid when Kind=FrameKindBlock
+	GenesisHash    string // base58 of genesis_hash[32]; only v3+ envelopes fill it, empty for older envelopes
 	Histories      []*FramedHistory
 	BlockRawLen    int
 	CaughtUpHeight uint64 // valid when Kind=FrameKindCaughtUp
@@ -158,13 +161,22 @@ func decodeStreamFrame(payload []byte) (*StreamFrame, error) {
 	switch kind {
 	case FrameKindBlock:
 		var envelopeVersion uint64
-		//V2 BlockEnvelopeHeader(block_envelope.rs): u16/u64/u32 are all varint, hash is fixed-length;
-		//field order: envelopeVersion/chainID/height/epoch/slot/blockHash/parentHash/stateHash/(membershipHash, v2+)/txRoot/txCount/timestampMsecs/schemaSetID/payloadChecksum
+		//V3 BlockEnvelopeHeader(block_envelope.rs): u16/u64/u32 are all varint, hash is fixed-length;
+		//field order: envelopeVersion/chainID/(genesisHash, v3+)/height/epoch/slot/blockHash/parentHash/stateHash/(membershipHash, v2+)/txRoot/txCount/timestampMsecs/schemaSetID/payloadChecksum
 		if envelopeVersion, err = r.varint(); err != nil { //envelopeVersion
 			return nil, err
 		}
 		if _, err = r.varint(); err != nil { //chainID
 			return nil, err
+		}
+		if envelopeVersion >= 3 {
+			//v3 inserts genesisHash[32] right after chainID (hash of block zero from the committed chain metadata).
+			//Skipping it shifts every following field by 32 bytes: height/epoch/slot are read out of hash bytes and the frame dies with unexpected EOF (or a corrupted tx history slice at tx[0]).
+			var genesisHash []byte
+			if genesisHash, err = r.fixed(32); err != nil { //genesisHash
+				return nil, err
+			}
+			frame.GenesisHash = base58.Encode(genesisHash) //the same chain always carries the same genesis hash; consumers may record it once
 		}
 		if frame.BlockHeight, err = r.varint(); err != nil { //height
 			return nil, err

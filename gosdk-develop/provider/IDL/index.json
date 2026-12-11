@@ -42,8 +42,8 @@
     },
     {
       "app_id": 8,
-      "idl": "./keyless.idl.json",
-      "name": "keyless"
+      "idl": "./hongbao.idl.json",
+      "name": "hongbao"
     },
     {
       "app_id": 10,
@@ -134,7 +134,7 @@
     },
     {
       "code": 14,
-      "message": "payer signature required for unified gas payment",
+      "message": "default payer signature required",
       "name": "PayerSignatureRequired"
     },
     {
@@ -144,7 +144,7 @@
     },
     {
       "code": 16,
-      "message": "gas payment mode conflict: split billing rejects payer-only signature",
+      "message": "conflicting or unused gas payment authorization",
       "name": "GasPaymentModeConflict"
     },
     {
@@ -208,6 +208,21 @@
       "name": "ValidatorEpochNotReady"
     },
     {
+      "code": 29,
+      "message": "instruction {0} has {1} authorizing accounts, expected {2}",
+      "name": "InvalidIxSignerCount"
+    },
+    {
+      "code": 30,
+      "message": "sponsored instruction {0} allows only one account with one current signature",
+      "name": "InvalidSponsorSignature"
+    },
+    {
+      "code": 31,
+      "message": "transaction requires explicit payment and cannot use a sponsor",
+      "name": "ExplicitPaymentRequired"
+    },
+    {
       "code": 64,
       "message": "context is not bound; call bind_context first",
       "name": "ContextNotBound"
@@ -251,6 +266,16 @@
       "code": 72,
       "message": "current validator set is unavailable",
       "name": "ValidatorSetUnavailable"
+    },
+    {
+      "code": 73,
+      "message": "signatures do not meet the account threshold: {0:?}",
+      "name": "SignerThresholdRequired"
+    },
+    {
+      "code": 74,
+      "message": "a current member signature is required: {0:?}",
+      "name": "MemberSignatureRequired"
     }
   ]
 }

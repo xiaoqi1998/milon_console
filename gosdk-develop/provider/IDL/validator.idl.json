@@ -553,7 +553,7 @@
     {
       "name": "_RegisteredValidators",
       "type": "vec<B256>",
-      "typeTag": 7359110152451899916
+      "typeTag": 4791731291309498411
     }
   ],
   "constants": [

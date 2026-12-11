@@ -25,17 +25,13 @@ const ContractAppID uint8 = 0xFF
 // NewAddressFromPublicKey derives an ordinary account address from a public key
 // and guarantees IsAppReserved() is false.
 //
-// KeylessDerived keys use the dedicated KeylessAddressDomainBytes domain. The
-// first candidate is the domain-separated Blake3 hash truncated to AddressRawLen
-// bytes; when a candidate hits the reserved space it is re-hashed with
-// PkAddressRetryDomainBytes, the original domain, the public key bytes and a
-// big-endian u64 counter starting from 1. Retrying never changes the private
+// The first candidate is the domain-separated Blake3 hash truncated to
+// AddressRawLen bytes; when a candidate hits the reserved space it is re-hashed
+// with PkAddressRetryDomainBytes, the original domain, the public key bytes and
+// a big-endian u64 counter starting from 1. Retrying never changes the private
 // key, mnemonic or public key.
 func NewAddressFromPublicKey(pk *PublicKey) (*Address, error) {
 	domain := PkAddressDomainBytes
-	if pk.Variant == PublicKeyTypeKeylessDerived {
-		domain = KeylessAddressDomainBytes
-	}
 	keyBytes := pk.Bytes
 
 	address := firstAccountCandidate(func(counter uint64) *Address {

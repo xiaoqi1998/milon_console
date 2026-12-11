@@ -191,15 +191,6 @@ func TestAddressPublicKeyRetry(t *testing.T) {
 				return &crypto.PublicKey{Variant: crypto.PublicKeyTypeEd25519, Bytes: seed}
 			},
 		},
-		{
-			name:   "KeylessDerived",
-			domain: crypto.KeylessAddressDomainBytes,
-			build: func(seed []byte) *crypto.PublicKey {
-				var arr [32]byte
-				copy(arr[:], seed)
-				return crypto.NewKeylessDerivedPublicKey(arr)
-			},
-		},
 	}
 
 	for _, tc := range testCases {
@@ -254,17 +245,11 @@ func TestAddressAllPublicKeyTypesDeriveOnlyOrdinary(t *testing.T) {
 	_, fnDsaPk, err := crypto.NewFnDsa512SecretKey()
 	assert.NoError(t, err)
 
-	var keylessSeed [32]byte
-	for i := range keylessSeed {
-		keylessSeed[i] = 7
-	}
-
 	publicKeys := []*crypto.PublicKey{
 		secpPk,
 		classical.Ed25519Public(),
 		classical.BLS12381Public(),
 		fnDsaPk,
-		crypto.NewKeylessDerivedPublicKey(keylessSeed),
 	}
 
 	for _, pk := range publicKeys {
@@ -276,25 +261,6 @@ func TestAddressAllPublicKeyTypesDeriveOnlyOrdinary(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, *address, *again)
 	}
-}
-
-func TestAddressKeylessDerivedDisjointFromEd25519(t *testing.T) {
-	var seedBytes [32]byte
-	for i := range seedBytes {
-		seedBytes[i] = 7
-	}
-
-	keyless, err := crypto.NewAddressFromPublicKey(crypto.NewKeylessDerivedPublicKey(seedBytes))
-	assert.NoError(t, err)
-
-	ed25519Addr, err := crypto.NewAddressFromPublicKey(&crypto.PublicKey{Variant: crypto.PublicKeyTypeEd25519, Bytes: seedBytes[:]})
-	assert.NoError(t, err)
-
-	assert.NotEqual(t, *ed25519Addr, *keyless)
-
-	keylessAgain, err := crypto.NewAddressFromPublicKey(crypto.NewKeylessDerivedPublicKey(seedBytes))
-	assert.NoError(t, err)
-	assert.Equal(t, *keyless, *keylessAgain)
 }
 
 func TestAddressFromAppSeedDeterministicAndScoped(t *testing.T) {

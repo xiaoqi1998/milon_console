@@ -75,9 +75,9 @@ var seedCoverageMap = map[string][]string{
 	"tok.metadata":         {"token.SetIcon", "token.SetUri", "token.Metadata"},
 	"tok.owner_transfer":   {"token.TransferOwner", "token.AbandonOwner", "token.TransferFreezer", "token.AbandonFreezer"},
 	"tok.compliance_admin": {"token.RemoveComplianceRequirement", "token.ClearComplianceRequirements", "token.Compliance"},
-	"tok.hongbao_create":   {}, // Blocker: hongbao 独立 app(app_id=8)的 IDL 未进 SDK
-	"tok.hongbao_life":     {}, // 同上
-	"tok.readback_rest":    {"token.TotalSupply", "token.Metadata", "token.Compliance", "token.ApprovalOf", "token.FaucetCooldownRemaining"},
+	"tok.hongbao_create":   {"hongbao.CreateEqualHongbao", "hongbao.CreateLuckyHongbao"},
+	"tok.hongbao_life":     {"hongbao.ClaimHongbao", "hongbao.RefundHongbao", "hongbao.ScheduleHongbaoRefund", "hongbao.RunHongbaoRefund", "hongbao.RunHongbaoCleanup"},
+	"tok.readback_rest":    {"token.TotalSupply", "token.Metadata", "token.Compliance", "token.ApprovalOf", "token.FaucetCooldownRemaining", "hongbao.HongbaoInfo", "hongbao.HongbaoSettlement", "hongbao.HongbaoMessage"},
 
 	// ===== 批2 sftoken 补全 =====
 	"sft.split":              {"sftoken.Merge", "sftoken.Split"},
@@ -179,18 +179,7 @@ var seedCoverageBlockers = map[string]string{
 	"commission.ClaimMerchant": "env_not_supported",
 	"commission.ClaimPromoter": "env_not_supported",
 	"commission.PayCollection": "env_not_supported",
-	// token:红包在链端是独立 hongbao app(app_id=8),SDK 的 gen.DefaultIDLs
-	// 与 provider/IDL 目录均无定义——等 SDK 补 hongbao.idl.json
-	"token.CreateEqualHongbao":    "sdk_idl_missing",
-	"token.CreateLuckyHongbao":    "sdk_idl_missing",
-	"token.ClaimHongbao":          "sdk_idl_missing",
-	"token.RefundHongbao":         "sdk_idl_missing",
-	"token.ScheduleHongbaoRefund": "sdk_idl_missing",
-	"token.RunHongbaoRefund":      "sdk_idl_missing",
-	"token.RunHongbaoCleanup":     "sdk_idl_missing",
-	"token.HongbaoInfo":           "sdk_idl_missing",
-	"token.HongbaoSettlement":     "sdk_idl_missing",
-	"token.HongbaoMessage":        "sdk_idl_missing",
+	// token:红包方法已随 2026-12-11 gosdk 同步迁到独立 hongbao app
 	// token:未实现(需持证人或 SFT 前置,批4)
 	"token.CreateWithCompliance":       "not_implemented",
 	"token.DiscloseTokenVcAttestation": "not_implemented",
@@ -204,6 +193,12 @@ var seedCoverageBlockers = map[string]string{
 	"sftoken.Unfreeze":            "not_implemented",
 	"sftoken.ApprovalOf":          "not_implemented",
 	"sftoken.CreateSlot":          "not_implemented",
+	// social:复数移除方法(IDL 改名,批4);红包 view 挂 hongbao app
+	"social.RemoveCommunityMembers": "not_implemented",
+	// hongbao:凭证/SFT 红包与资格查询(批4)
+	"hongbao.CreateCredentialHongbao": "not_implemented",
+	"hongbao.CreateSftHongbao":        "not_implemented",
+	"hongbao.CanClaimHongbao":         "not_implemented",
 	// ===== 批4 未实现动作的方法归因(规格书 7.1:每个方法必须有归属) =====
 	"dex.AddLiquidity":                  "not_implemented",
 	"dex.BatchCancel":                   "not_implemented",

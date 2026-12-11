@@ -349,7 +349,7 @@ func TestAuthVoteIxes(t *testing.T) {
 	})
 }
 
-func TestVoteBatchHash(t *testing.T) {
+func TestVoteProposalHash(t *testing.T) {
 	hashOf := func(seed byte) api.TxHash {
 		var h api.TxHash
 		for i := range h {
@@ -363,19 +363,19 @@ func TestVoteBatchHash(t *testing.T) {
 
 		auth01, err := lib.AuthIxes([]uint8{0, 1})
 		assert.NoError(t, err)
-		batch := lib.VoteBatchHash(auth01, []api.TxHash{h0, h1})
-		assert.NotEqual(t, api.TxHash{}, batch)
-		// fewer ix hashes -> different intent
-		assert.NotEqual(t, batch, lib.VoteBatchHash(auth01, []api.TxHash{h0}))
-		// extra ix hash -> different intent
-		assert.NotEqual(t, batch, lib.VoteBatchHash(auth01, []api.TxHash{h0, h1, h2}))
-		// different auth subset -> different intent
+		proposal := lib.VoteProposalHash(auth01, []api.TxHash{h0, h1})
+		assert.NotEqual(t, api.TxHash{}, proposal)
+		// fewer ix hashes -> different proposal hash
+		assert.NotEqual(t, proposal, lib.VoteProposalHash(auth01, []api.TxHash{h0}))
+		// extra ix hash -> different proposal hash
+		assert.NotEqual(t, proposal, lib.VoteProposalHash(auth01, []api.TxHash{h0, h1, h2}))
+		// different auth subset -> different proposal hash
 		auth0, err := lib.AuthIx(0)
 		assert.NoError(t, err)
-		assert.NotEqual(t, batch, lib.VoteBatchHash(auth0, []api.TxHash{h0, h1}))
+		assert.NotEqual(t, proposal, lib.VoteProposalHash(auth0, []api.TxHash{h0, h1}))
 	})
 
-	t.Run("vote flag bit does not change the intent", func(t *testing.T) {
+	t.Run("vote flag bit does not change the proposal hash", func(t *testing.T) {
 		h0, h1 := hashOf(0x11), hashOf(0x22)
 
 		authIx, err := lib.AuthIxes([]uint8{0, 1})
@@ -383,7 +383,7 @@ func TestVoteBatchHash(t *testing.T) {
 		authVote, err := lib.AuthVoteIxes([]uint8{0, 1})
 		assert.NoError(t, err)
 
-		assert.Equal(t, lib.VoteBatchHash(authIx, []api.TxHash{h0, h1}), lib.VoteBatchHash(authVote, []api.TxHash{h0, h1}))
+		assert.Equal(t, lib.VoteProposalHash(authIx, []api.TxHash{h0, h1}), lib.VoteProposalHash(authVote, []api.TxHash{h0, h1}))
 	})
 
 	t.Run("matches the canonical hashing order", func(t *testing.T) {
@@ -392,7 +392,7 @@ func TestVoteBatchHash(t *testing.T) {
 		// auth subset {1,2}: all ix hashes (h0,h1,h2) then the subset (h1,h2)
 		auth12, err := lib.AuthIxes([]uint8{1, 2})
 		assert.NoError(t, err)
-		got := lib.VoteBatchHash(auth12, []api.TxHash{h0, h1, h2})
+		got := lib.VoteProposalHash(auth12, []api.TxHash{h0, h1, h2})
 
 		want := crypto.Hash32(crypto.VoteBatchHashDomainBytes, h0[:], h1[:], h2[:], h1[:], h2[:])
 		assert.Equal(t, api.TxHash(want), got)

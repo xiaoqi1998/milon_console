@@ -1,0 +1,806 @@
+{
+  "metadata": {
+    "app_id": 8,
+    "name": "hongbao",
+    "description": "Milon hongbao app IDL"
+  },
+  "instructions": [
+    {
+      "args": [
+        {
+          "name": "claimant",
+          "role": "any_signer",
+          "type": "AnySigner"
+        },
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 19390,
+      "handler": "claim_hongbao",
+      "kind": "entry",
+      "name": "ClaimHongbao",
+      "sponsor": true
+    },
+    {
+      "args": [
+        {
+          "name": "creator",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "prize",
+          "role": "input",
+          "type": "HongbaoPrize"
+        },
+        {
+          "name": "total_amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "claim_count",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "rules",
+          "role": "input",
+          "type": "HongbaoRules"
+        },
+        {
+          "name": "message",
+          "role": "input",
+          "type": "option<String>"
+        }
+      ],
+      "discriminator": 18087,
+      "handler": "create_equal_hongbao",
+      "kind": "entry",
+      "name": "CreateEqualHongbao"
+    },
+    {
+      "args": [
+        {
+          "name": "creator",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "prize",
+          "role": "input",
+          "type": "HongbaoPrize"
+        },
+        {
+          "name": "total_amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "claim_count",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "rules",
+          "role": "input",
+          "type": "HongbaoRules"
+        },
+        {
+          "name": "message",
+          "role": "input",
+          "type": "option<String>"
+        }
+      ],
+      "discriminator": 58535,
+      "handler": "create_lucky_hongbao",
+      "kind": "entry",
+      "name": "CreateLuckyHongbao"
+    },
+    {
+      "args": [
+        {
+          "name": "creator",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "prize",
+          "role": "input",
+          "type": "HongbaoPrize"
+        },
+        {
+          "name": "total_amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "claim_count",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "allocation",
+          "role": "input",
+          "type": "HongbaoAllocation"
+        },
+        {
+          "name": "credential_ids",
+          "role": "input",
+          "type": "vec<String>"
+        },
+        {
+          "name": "expires_at_ms",
+          "role": "input",
+          "type": "option<u64>"
+        },
+        {
+          "name": "message",
+          "role": "input",
+          "type": "option<String>"
+        }
+      ],
+      "discriminator": 58422,
+      "handler": "create_credential_hongbao",
+      "kind": "entry",
+      "name": "CreateCredentialHongbao"
+    },
+    {
+      "args": [
+        {
+          "name": "creator",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "prize",
+          "role": "input",
+          "type": "HongbaoPrize"
+        },
+        {
+          "name": "total_amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "claim_count",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "allocation",
+          "role": "input",
+          "type": "HongbaoAllocation"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "min_amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at_ms",
+          "role": "input",
+          "type": "option<u64>"
+        },
+        {
+          "name": "message",
+          "role": "input",
+          "type": "option<String>"
+        }
+      ],
+      "discriminator": 7544,
+      "handler": "create_sft_hongbao",
+      "kind": "entry",
+      "name": "CreateSftHongbao"
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 7348,
+      "handler": "schedule_hongbao_refund",
+      "kind": "entry",
+      "name": "ScheduleHongbaoRefund"
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 48002,
+      "handler": "run_hongbao_refund",
+      "kind": "entry",
+      "name": "RunHongbaoRefund",
+      "sponsor": true
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 34188,
+      "handler": "run_hongbao_cleanup",
+      "kind": "entry",
+      "name": "RunHongbaoCleanup",
+      "sponsor": true
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 27610,
+      "handler": "refund_hongbao",
+      "kind": "entry",
+      "name": "RefundHongbao"
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 6673,
+      "handler": "hongbao_message",
+      "kind": "view",
+      "name": "HongbaoMessage",
+      "returns": {
+        "type": "String"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 49362,
+      "handler": "hongbao_info",
+      "kind": "view",
+      "name": "HongbaoInfo",
+      "returns": {
+        "type": "HongbaoState"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 23341,
+      "handler": "hongbao_settlement",
+      "kind": "view",
+      "name": "HongbaoSettlement",
+      "returns": {
+        "type": "HongbaoSettlement"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "claimant",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 39103,
+      "handler": "can_claim_hongbao",
+      "kind": "view",
+      "name": "CanClaimHongbao",
+      "returns": {
+        "type": "bool"
+      }
+    }
+  ],
+  "types": [
+    {
+      "kind": "enum",
+      "name": "HongbaoAllocation",
+      "typeTag": 15274201522340999007,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Equal"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Lucky"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "HongbaoEligibility",
+      "typeTag": 4430621075439712518,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "credential_id",
+              "type": "String"
+            }
+          ],
+          "kind": "struct",
+          "name": "Credential"
+        },
+        {
+          "fields": [
+            {
+              "name": "addresses",
+              "type": "vec<Address>"
+            }
+          ],
+          "kind": "struct",
+          "name": "Recipients"
+        },
+        {
+          "fields": [
+            {
+              "name": "sft",
+              "type": "Address"
+            },
+            {
+              "name": "min_amount",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "SftHolding"
+        },
+        {
+          "fields": [
+            {
+              "name": "credential_ids",
+              "type": "vec<String>"
+            }
+          ],
+          "kind": "struct",
+          "name": "Credentials"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "credential_id",
+          "type": "option<String>"
+        },
+        {
+          "name": "recipients",
+          "type": "vec<Address>"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "option<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoRules",
+      "typeTag": 15233837739232145944
+    },
+    {
+      "kind": "enum",
+      "name": "HongbaoPrize",
+      "typeTag": 1808264402603946323,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "asset",
+              "type": "Address"
+            }
+          ],
+          "kind": "struct",
+          "name": "Token"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "head",
+          "type": "Address"
+        },
+        {
+          "name": "tail",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoCleanupQueueState",
+      "typeTag": 15368332371917600846
+    },
+    {
+      "fields": [
+        {
+          "name": "due",
+          "type": "u64"
+        },
+        {
+          "name": "hongbao_id",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoRefundTask",
+      "typeTag": 6446521873242842029
+    },
+    {
+      "fields": [
+        {
+          "name": "creator",
+          "type": "Address"
+        },
+        {
+          "name": "hongbao_id",
+          "type": "Address"
+        },
+        {
+          "name": "prize",
+          "type": "HongbaoPrize"
+        },
+        {
+          "name": "total_amount",
+          "type": "u64"
+        },
+        {
+          "name": "remaining_amount",
+          "type": "u64"
+        },
+        {
+          "name": "claim_count",
+          "type": "u64"
+        },
+        {
+          "name": "claimed_count",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "allocation",
+          "type": "HongbaoAllocation"
+        },
+        {
+          "name": "eligibility",
+          "type": "HongbaoEligibility"
+        },
+        {
+          "name": "claimed_recipients",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoState",
+      "typeTag": 2670100776839009147
+    },
+    {
+      "fields": [
+        {
+          "name": "creator",
+          "type": "Address"
+        },
+        {
+          "name": "status",
+          "type": "u8"
+        },
+        {
+          "name": "claim_records",
+          "type": "u64"
+        },
+        {
+          "name": "cleanup_cursor",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoSettlement",
+      "typeTag": 5588666060635835217
+    },
+    {
+      "kind": "builtin",
+      "name": "Address",
+      "typeTag": 17438174819379414968
+    },
+    {
+      "kind": "builtin",
+      "name": "String",
+      "typeTag": 8566531010829758022
+    },
+    {
+      "kind": "builtin",
+      "name": "bool",
+      "typeTag": 14785269867199075517
+    },
+    {
+      "kind": "builtin",
+      "name": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "kind": "builtin",
+      "name": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "kind": "builtin",
+      "name": "u8",
+      "typeTag": 631772817358541784
+    },
+    {
+      "kind": "builtin",
+      "name": "B256",
+      "typeTag": 12016729314829497160
+    }
+  ],
+  "resources": [
+    {
+      "name": "_HongbaoCleanupQueue",
+      "type": "HongbaoCleanupQueueState",
+      "typeTag": 15368332371917600846
+    },
+    {
+      "name": "_HongbaoCleanupNext",
+      "type": "Address",
+      "typeTag": 17438174819379414968
+    },
+    {
+      "name": "_HongbaoRefundHeapSize",
+      "type": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "name": "_HongbaoRefundTask",
+      "type": "HongbaoRefundTask",
+      "typeTag": 6446521873242842029
+    },
+    {
+      "name": "_HongbaoRefundSlot",
+      "type": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "name": "_HongbaoCleanupDue",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_HongbaoMessage",
+      "type": "String",
+      "typeTag": 8566531010829758022
+    },
+    {
+      "name": "_Hongbao",
+      "type": "HongbaoState",
+      "typeTag": 2670100776839009147
+    },
+    {
+      "name": "_HongbaoUsed",
+      "type": "B256",
+      "typeTag": 12016729314829497160
+    },
+    {
+      "name": "_HongbaoClaimed",
+      "type": "bool",
+      "typeTag": 14785269867199075517
+    },
+    {
+      "name": "_HongbaoClaimIndex",
+      "type": "Address",
+      "typeTag": 17438174819379414968
+    },
+    {
+      "name": "_HongbaoSettlement",
+      "type": "HongbaoSettlement",
+      "typeTag": 5588666060635835217
+    },
+    {
+      "name": "_HongbaoClaimApp",
+      "type": "u8",
+      "typeTag": 631772817358541784
+    }
+  ],
+  "constants": [
+    {
+      "name": "HONGBAO_CLEANUP_INTERVAL_MS",
+      "type": "u64",
+      "value": 1000
+    },
+    {
+      "name": "MAX_HONGBAO_CLAIMS",
+      "type": "u64",
+      "value": 1024
+    },
+    {
+      "name": "HONGBAO_FEE_PER_CLAIM",
+      "type": "u64",
+      "value": 100000
+    },
+    {
+      "name": "MAX_HONGBAO_RECIPIENTS",
+      "type": "usize",
+      "value": 32
+    },
+    {
+      "name": "MAX_HONGBAO_CREDENTIALS",
+      "type": "usize",
+      "value": 8
+    },
+    {
+      "name": "DEFAULT_HONGBAO_EXPIRATION_MS",
+      "type": "u64",
+      "value": 86400000
+    },
+    {
+      "name": "HONGBAO_CLEANUP_BATCH",
+      "type": "u64",
+      "value": 64
+    },
+    {
+      "name": "MAX_HONGBAO_MESSAGE_BYTES",
+      "type": "usize",
+      "value": 64
+    }
+  ],
+  "events": [
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "hongbao_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "creator",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "prize",
+          "type": "HongbaoPrize"
+        }
+      ],
+      "name": "HongbaoCreated",
+      "typeTag": 4232758973818914431
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "hongbao_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "creator",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "prize",
+          "type": "HongbaoPrize"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "HongbaoRefunded",
+      "typeTag": 13317221899170056034
+    }
+  ],
+  "errors": [
+    {
+      "code": 2048,
+      "message": "hongbao not found: {0:?}",
+      "name": "HongbaoNotFound"
+    },
+    {
+      "code": 2049,
+      "message": "hongbao id already used: {0:?}",
+      "name": "HongbaoAlreadyExists"
+    },
+    {
+      "code": 2050,
+      "message": "hongbao expired: {0:?}",
+      "name": "HongbaoExpired"
+    },
+    {
+      "code": 2051,
+      "message": "hongbao is not expired: {0:?}",
+      "name": "HongbaoNotExpired"
+    },
+    {
+      "code": 2052,
+      "message": "hongbao is still active: {0:?}",
+      "name": "HongbaoStillActive"
+    },
+    {
+      "code": 2053,
+      "message": "invalid hongbao definition: {0}",
+      "name": "InvalidHongbaoDefinition"
+    },
+    {
+      "code": 2054,
+      "message": "hongbao claimant is not eligible: {0:?}",
+      "name": "HongbaoNotEligible"
+    },
+    {
+      "code": 2055,
+      "message": "hongbao already claimed by: {0:?}",
+      "name": "HongbaoAlreadyClaimed"
+    },
+    {
+      "code": 2056,
+      "message": "hongbao escrow invariant violated: {0:?}",
+      "name": "HongbaoEscrowInvariantViolation"
+    },
+    {
+      "code": 2057,
+      "message": "secure randomness unavailable: {0}",
+      "name": "HongbaoRandomnessUnavailable"
+    },
+    {
+      "code": 2058,
+      "message": "hongbao cleanup wake rejected",
+      "name": "HongbaoCleanupWakeRejected"
+    },
+    {
+      "code": 2059,
+      "message": "Transparent TokenError",
+      "name": "TokenError",
+      "transparent": true
+    },
+    {
+      "code": 2060,
+      "message": "Transparent IdentityError",
+      "name": "IdentityError",
+      "transparent": true
+    },
+    {
+      "code": 2061,
+      "message": "Transparent SftError",
+      "name": "SftError",
+      "transparent": true
+    }
+  ]
+}

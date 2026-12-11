@@ -13,6 +13,10 @@ import (
 
 // ==================== token 补全(批2):compliance/hongbao/readback ====================
 
+// seedHongbaoApp 红包独立 app(2026-12-11 gosdk 同步:provider/IDL 新增
+// hongbao.idl.json,app_id=8 替代原 keyless——tok.hongbao_* 的 Blocker 解锁)。
+const seedHongbaoApp = "hongbao"
+
 // actTokComplianceAdmin 合规配置管理实测:RemoveRequirement→Clear→Disclose。
 // 只对牺牲合规代币执行(默认 SCUSD2;清空后该代币不再有合规门槛,不可自动复原)。
 func actTokComplianceAdmin(x *seedActCtx) seedStepOutcome {
@@ -94,16 +98,6 @@ func seedHongbaoIdFromEvents(events []api.EventEntry) string {
 // actTokHongbaoCreate 创建均分+拼手气红包(admin 出资,金额按余额自适应)。
 // expires 默认 2s:给 hongbao_life 的 claim→过期→清算链路留时间。
 func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
-	// Blocker(批2 四轮冒烟实证 2026-12-10):链端红包是独立 app(app_id=8
-	// "hongbao",AvailableMethods 实证 create_equal_hongbao disc=18087 等 13
-	// 方法),不在 token 域;而 SDK 的 gen.DefaultIDLs 与 provider/IDL 目录均无
-	// hongbao 定义,LoadIDLsFromData 无米下锅——本地 IDL 的 disc 56849 链端报
-	// unknown method discriminator。等 SDK 补 hongbao.idl.json 后把本文件
-	// seedTokenApp 的红包调用切 "hongbao" app 即可恢复。
-	return x.skip("Blocker:链端 hongbao 独立 app(app_id=8)的 IDL 未进 SDK(gen.DefaultIDLs 缺),编码不可达;等 SDK 补 hongbao.idl.json")
-}
-
-func actTokHongbaoCreateBlocked(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	victim := x.params.Str("token", "")
 	if victim == "" {
@@ -144,8 +138,10 @@ func actTokHongbaoCreateBlocked(x *seedActCtx) seedStepOutcome {
 		if kind == "Lucky" {
 			method = "CreateLuckyHongbao"
 		}
-		txHash, err := seedSendSingle(r.mc, seedTokenApp, method, provider.Args{
-			"creator": admin.Address, "token": tok.Address,
+		// prize 是带字段枚举 HongbaoPrize.Token{asset}(gosdk 同步 2026-12-11)
+		txHash, err := seedSendSingle(r.mc, seedHongbaoApp, method, provider.Args{
+			"creator": admin.Address,
+			"prize":   map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
 			"total_amount": total, "claim_count": uint64(2),
 			"rules": rules, "message": msg,
 		}, admin)
@@ -174,11 +170,6 @@ func actTokHongbaoCreateBlocked(x *seedActCtx) seedStepOutcome {
 // actTokHongbaoLife 领取→等过期→清算→退款调度/执行。
 // 全程容错:资格不符(530)/重复领取(531)按容忍处理;过期类(527/528)重试语义。
 func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
-	// 同 tok.hongbao_create 的 Blocker:hongbao app IDL 未进 SDK
-	return x.skip("Blocker:链端 hongbao 独立 app 的 IDL 未进 SDK,见 tok.hongbao_create")
-}
-
-func actTokHongbaoLifeBlocked(x *seedActCtx) seedStepOutcome {
 	r := x.r
 	claimant := r.seedPickUser(x.params.Str("claimant", ""), 0)
 	if claimant == nil {
@@ -203,7 +194,7 @@ func actTokHongbaoLifeBlocked(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return x.skip("红包 ID 非法: " + ids["equal"])
 	}
-	txHash, err := seedSendSingle(r.mc, seedTokenApp, "ClaimHongbao", provider.Args{
+	txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "ClaimHongbao", provider.Args{
 		"claimant": claimant.Address, "hongbao_id": hb,
 	}, claimant)
 	if err != nil {
@@ -216,7 +207,7 @@ func actTokHongbaoLifeBlocked(x *seedActCtx) seedStepOutcome {
 	// 等过期(expires 2s,最多等 15s)
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
-		info, verr := flowCallView(r.mc, seedTokenApp, "HongbaoInfo", provider.Args{"hongbao_id": hb})
+		info, verr := flowCallView(r.mc, seedHongbaoApp, "HongbaoInfo", provider.Args{"hongbao_id": hb})
 		if verr == nil {
 			if m, ok := info.(map[string]any); ok {
 				if exp, ok := seedCoerceInt(m["expires_at_ms"]); ok && exp > 0 && int64(seedNowMillis()) > exp {
@@ -228,7 +219,7 @@ func actTokHongbaoLifeBlocked(x *seedActCtx) seedStepOutcome {
 	}
 	detail := []string{"claimed"}
 	// 清算推进(StillActive 528 容忍:还没过期就跳过)
-	if txHash, err = seedSendSingle(r.mc, seedTokenApp, "RunHongbaoCleanup", provider.Args{
+	if txHash, err = seedSendSingle(r.mc, seedHongbaoApp, "RunHongbaoCleanup", provider.Args{
 		"hongbao_id": hb,
 	}, claimant); err == nil {
 		x.pushTx(txHash, "RunHongbaoCleanup")
@@ -237,7 +228,7 @@ func actTokHongbaoLifeBlocked(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("cleanup: %w", err)}
 	}
 	// 退款:直接 Refund 或 Schedule+Run(已在 claim 内过期,通常 Refund 可直接成)
-	if txHash, err = seedSendSingle(r.mc, seedTokenApp, "RefundHongbao", provider.Args{
+	if txHash, err = seedSendSingle(r.mc, seedHongbaoApp, "RefundHongbao", provider.Args{
 		"hongbao_id": hb,
 	}, claimant); err == nil {
 		x.pushTx(txHash, "RefundHongbao")
@@ -307,13 +298,13 @@ func actTokReadbackRest(x *seedActCtx) seedStepOutcome {
 			}
 		}
 	}
-	if false { // 红包 view 在 hongbao app(IDL 未进 SDK),见 tok.hongbao_create 的 Blocker
+	if hbID != "" { // 红包 view 在 hongbao app(gosdk 同步 2026-12-11 解锁)
 		for _, name := range []string{"HongbaoInfo", "HongbaoSettlement", "HongbaoMessage"} {
 			a := provider.Args{"hongbao_id": hbID}
 			if name == "HongbaoMessage" {
 				a = provider.Args{"hongbao_id": hbID}
 			}
-			if _, err := flowCallView(r.mc, seedTokenApp, name, a); err == nil {
+			if _, err := flowCallView(r.mc, seedHongbaoApp, name, a); err == nil {
 				okViews++
 			} else {
 				failViews++

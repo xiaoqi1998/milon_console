@@ -1,6 +1,7 @@
 package test
 
 import (
+	"bytes"
 	"testing"
 
 	"github.com/milon-labs/milon-go-sdk/api"
@@ -28,9 +29,12 @@ func TestBatchGetAccountItem_WireFormat(t *testing.T) {
 
 	t.Run("Ok variant prefixes the AccountView", func(t *testing.T) {
 		item := api.BatchGetAccountItem{Value: &api.AccountView{
-			Address:        *addr,
-			Threshold:      1,
-			PublicKeysBs58: []string{"pk1", "pk2"},
+			Address:   *addr,
+			Threshold: 1,
+			Signers: []api.AccountSignerView{
+				{Index: 0, Weight: 1, Identity: api.SignerIdentityView{Variant: api.SignerIdentityEd25519, Bytes: bytes.Repeat([]byte{7}, crypto.PublicKeyEd25519Size)}},
+				{Index: 1, Weight: 2, Identity: api.SignerIdentityView{Variant: api.SignerIdentityBls12381, Bytes: bytes.Repeat([]byte{8}, crypto.PublicKeyBLS12381Size)}},
+			},
 		}}
 
 		data, err := postcard.SerializePostcard(&item)
@@ -45,7 +49,7 @@ func TestBatchGetAccountItem_WireFormat(t *testing.T) {
 		assert.Nil(t, decoded.Failure)
 		require.NotNil(t, decoded.Value)
 		assert.Equal(t, uint8(1), decoded.Value.Threshold)
-		assert.Equal(t, []string{"pk1", "pk2"}, decoded.Value.PublicKeysBs58)
+		assert.Equal(t, item.Value.Signers, decoded.Value.Signers)
 	})
 
 	t.Run("Err variant carries the ApiFailure", func(t *testing.T) {

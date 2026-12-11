@@ -153,10 +153,19 @@ func (tx *Transaction) ValidateWire() error {
 // skip the gas signature check. In UnifiedPayer mode it has no effect.
 //
 // Gas signature check:
-//   - UnifiedPayer (tx.Payer != nil): payer must sign authorizing bit63
-//   - SplitPayer (tx.Payer == nil): each unsponsored ix needs someone
-//     authorizing both bit63 and that ix; authorizing only bit63 is a
-//     gas payment mode conflict
+//   - UnifiedPayer (tx.Payer != nil): payer must sign authorizing bit63.
+//     The payer may additionally authorize ix bits (UnifiedPayerSignAll) or
+//     leave ix signing to other accounts (UnifiedPayerGasOnly /
+//     UnifiedPayerSeparateIx). A non-payer account authorizing bit63 alongside
+//     its ix bits is treated as a self-pay preference and is subject to the
+//     per-ix conflict rule below.
+//   - SplitPayer (tx.Payer == nil): each unsponsored ix needs exactly one
+//     signer authorizing both bit63 and that ix; a signer authorizing only
+//     bit63 without any ix is a gas payment mode conflict.
+//
+// Conflict precheck (f4fc8649 / GasPaymentModeConflict): for each unsponsored
+// ix, at most one signer may authorize both bit63 and that ix bit. Two such
+// signers on the same ix are rejected.
 func (tx *Transaction) ValidateWireWith(sponsorIx []uint8) error {
 	if len(tx.Instructions) == 0 {
 		return fmt.Errorf("empty instructions")
@@ -213,7 +222,7 @@ func (tx *Transaction) ValidateWireWith(sponsorIx []uint8) error {
 			return fmt.Errorf("payer signature required")
 		}
 	} else { // SplitPayerSelfPay
-		// For each ix, check if someone has authorized both bit63 and this ix
+		// For each ix, exactly one signer must authorize both bit63 and this ix.
 		for i := range tx.Instructions {
 			ixIndex := uint8(i)
 			if sponsorSet[ixIndex] {
@@ -237,6 +246,25 @@ func (tx *Transaction) ValidateWireWith(sponsorIx []uint8) error {
 			if hasPayer && !hasIx {
 				return fmt.Errorf("gas payment mode conflict")
 			}
+		}
+	}
+
+	// Per-ix conflict precheck: at most one signer may authorize both bit63 and
+	// the same ix bit. Applies to both payer modes and mirrors the on-chain
+	// GasPaymentModeConflict / InvalidIxSignerCount guard added in f4fc8649.
+	for i := range tx.Instructions {
+		ixIndex := uint8(i)
+		if sponsorSet[ixIndex] {
+			continue
+		}
+		selfPayCount := 0
+		for _, sig := range tx.TxSigs {
+			if sig.AccountSignature.AuthorizesPayer() && sig.AccountSignature.AuthorizesIx(ixIndex) {
+				selfPayCount++
+			}
+		}
+		if selfPayCount > 1 {
+			return fmt.Errorf("conflicting gas payers for ix %d (%d signers authorize ix+payer)", ixIndex, selfPayCount)
 		}
 	}
 

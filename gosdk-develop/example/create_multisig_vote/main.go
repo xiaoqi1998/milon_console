@@ -90,24 +90,28 @@ func example(networkConfig milon.Network) {
 	}
 	transferIxHash := lib.NewTransactionBuilder([]api.PackedInstruction{transferWire}).Tx().IxHashes()[0]
 
-	// 2. Build the intent: ix0 is vote-gated. intent_hash = vote_batch_hash
-	//    (MIP-25) binds the whole execute tx (all ix hashes) plus the gated auth subset, so proposal and execute tx are tamper-proof consistent.
+	// 2. Build the proposal: ix0 is vote-gated. proposal_hash (MIP-25) binds the
+	//    whole execute tx (all ix hashes) plus the gated auth subset, so the
+	//    proposal and the execute tx are tamper-proof consistent. It is derived
+	//    from the proposal contents, so VoteInit only carries the proposal itself.
 	authIx0, err := lib.AuthIx(0)
 	if err != nil {
 		panic("failed to build ix auth bit:" + err.Error())
 	}
-	intentHash := lib.VoteBatchHash(authIx0, []api.TxHash{transferIxHash})
 	proposal := gen.AccountVoteProposal{
 		Instructions: [][]byte{[]byte(transferWire)}, // must equal the execute tx instructions
 		AuthBit:      authIx0.Raw(),                  // proposal auth_bit carries ix bits only (no bit62/63)
 	}
-	fmt.Printf("intent_hash = %s (vote over ix0 of the transfer)\n\n", intentHash)
+	proposalHash := lib.VoteProposalHash(authIx0, []api.TxHash{transferIxHash})
+	fmt.Printf("proposal_hash = %s (vote over ix0 of the transfer)\n\n", proposalHash)
 
 	// 3. First vote (vote_init) by participant signerB (signer index 1, weight 2).
+	//    VoteInit now only takes (owner, proposal); the on-chain proposal_hash is
+	//    derived from the proposal and must match the value used for later Vote/GetVote.
 	//    Split-payer (no WithPayer): signerB authorizes ix0 + gas (bit63) as a
 	//    signer of accountMultiSig (any_signer partial), so gas is charged from
 	//    the multisig wallet. weight 2 < threshold 4 -> not ready yet.
-	voteInitWire, err := gen.Account.VoteInit.Args(accountMultiSig, intentHash, proposal).Encode()
+	voteInitWire, err := gen.Account.VoteInit.Args(accountMultiSig, proposal).Encode()
 	if err != nil {
 		panic("failed to encode VoteInit instruction:" + err.Error())
 	}
@@ -132,7 +136,7 @@ func example(networkConfig milon.Network) {
 
 	// 4. Second vote by participant signerC (signer index 2, weight 3).
 	//    Split-payer again; cumulative weight 2 + 3 >= threshold 4 -> ready.
-	voteWire, err := gen.Account.Vote.Args(accountMultiSig, intentHash).Encode()
+	voteWire, err := gen.Account.Vote.Args(accountMultiSig, proposalHash).Encode()
 	if err != nil {
 		panic("failed to encode Vote instruction:" + err.Error())
 	}
@@ -156,7 +160,7 @@ func example(networkConfig milon.Network) {
 	fmt.Printf("Vote committed: tx %s, gas charged: %d\n\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
 
 	// 5. Query on-chain vote progress: GetVote -> tuple<VoteMeta, sig_bit, ready>.
-	voteView, err := milon.ViewValue(client, gen.Account.GetVote.Args(accountMultiSig, intentHash).Encode, gen.Account.GetVote.DecodeView)
+	voteView, err := milon.ViewValue(client, gen.Account.GetVote.Args(accountMultiSig, proposalHash).Encode, gen.Account.GetVote.DecodeView)
 	if err != nil {
 		panic("failed to query GetVote view:" + err.Error())
 	}

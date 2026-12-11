@@ -95,28 +95,22 @@ func main() {
 		panic("encode EnsureAccount: " + err.Error())
 	}
 
-	// 2. ix hash 与 MIP-25 intent hash
-	ixHash := lib.NewTransactionBuilder([]api.PackedInstruction{innerWire}).Tx().IxHashes()[0]
+	// 2. 编码 VoteInit(新版 SDK:链端从 proposal 自动派生 intent hash)
 	gateBit, err := lib.AuthIx(0)
 	if err != nil {
 		panic("auth bit: " + err.Error())
 	}
-	intentHash := lib.VoteBatchHash(gateBit, []api.TxHash{ixHash})
-
-	// 3. 编码 VoteInit
 	proposal := gen.AccountVoteProposal{
 		Instructions: [][]byte{innerWire},
 		AuthBit:      gateBit.Raw(),
 	}
-	voteInitWire, err := gen.Account.VoteInit.Args(owner, intentHash, proposal).Encode()
+	voteInitWire, err := gen.Account.VoteInit.Args(owner, proposal).Encode()
 	if err != nil {
 		panic("encode VoteInit: " + err.Error())
 	}
 
 	fmt.Printf("owner=%s\n", owner)
 	fmt.Printf("inner_wire=%s\n", hex.EncodeToString(innerWire))
-	fmt.Printf("ix_hash=%s\n", hex.EncodeToString(ixHash[:]))
-	fmt.Printf("intent_hash=%s\n", hex.EncodeToString(intentHash[:]))
 	fmt.Printf("vote_init_wire=%s\n", hex.EncodeToString(voteInitWire))
 
 	// 4. 组交易：payer = 多签账户（gas 从该账户扣）
@@ -128,13 +122,11 @@ func main() {
 	if err != nil {
 		panic("auth ix+payer: " + err.Error())
 	}
-	ixPart := []lib.IxHashItem{{Index: 0, Hash: ixHash}}
-
 	var sigs []*lib.AccountSignature
 	for idx, m := range members {
 		derived := m.sk.Ed25519Public()
 		fmt.Printf("member[%d] pk_b58=%s derived_b58=%s\n", idx, m.pk.ToBase58(), derived.ToBase58())
-		sig, err := lib.Sign(*owner, &m.sk, authBit, txHash, ixPart,
+		sig, err := lib.Sign(*owner, &m.sk, authBit, txHash, nil,
 			lib.MultisigKeySignatureMode{Index: uint8(idx), PublicKey: m.pk})
 		if err != nil {
 			panic(fmt.Sprintf("sign slot %d: %v", idx, err))

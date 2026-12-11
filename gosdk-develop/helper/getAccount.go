@@ -15,8 +15,14 @@ func DisplayGetAccount(client *milon.Client, accountRelaxed any) error {
 	}
 
 	fmt.Printf("Address : %v \n", getAccountResult.BodyAccountView.Address)
-	fmt.Printf("PublicKeysBs58 : %v \n", getAccountResult.BodyAccountView.PublicKeysBs58)
 	fmt.Printf("Threshold : %v \n", getAccountResult.BodyAccountView.Threshold)
+	for _, signer := range getAccountResult.BodyAccountView.Signers {
+		pk, err := signer.Identity.ToPublicKey()
+		if err != nil {
+			return fmt.Errorf("failed to decode identity of signer %d: %w", signer.Index, err)
+		}
+		fmt.Printf("Signer : index=%d weight=%d identity=%s(%v) \n", signer.Index, signer.Weight, signer.Identity.Variant, pk.ToBase58())
+	}
 
 	fmt.Printf("\n================ Display GetAccount ================\n")
 	return nil

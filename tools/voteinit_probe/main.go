@@ -11,7 +11,6 @@ import (
 	"os"
 
 	milon "github.com/milon-labs/milon-go-sdk"
-	"github.com/milon-labs/milon-go-sdk/api"
 	"github.com/milon-labs/milon-go-sdk/crypto"
 	"github.com/milon-labs/milon-go-sdk/gen"
 	"github.com/milon-labs/milon-go-sdk/lib"
@@ -57,29 +56,23 @@ func main() {
 	}
 
 	// 2. 取 ix hash（= blake3(root||IX_HASH_DOMAIN||chainId||wire)）
-	ixHash := lib.NewTransactionBuilder([]api.PackedInstruction{innerWire}).Tx().IxHashes()[0]
-
-	// 3. 门控位图：只签 ix0
+	// 3. 门控位图：只签 ix0(新版 SDK:链端自动派生 intent hash)
 	authBit, err := lib.AuthIx(0)
 	if err != nil {
 		panic("build auth bit: " + err.Error())
 	}
-	intentHash := lib.VoteBatchHash(authBit, []api.TxHash{ixHash})
-
 	proposal := gen.AccountVoteProposal{
 		Instructions: [][]byte{innerWire},
 		AuthBit:      authBit.Raw(),
 	}
-	voteInitWire, err := gen.Account.VoteInit.Args(owner, intentHash, proposal).Encode()
+	voteInitWire, err := gen.Account.VoteInit.Args(owner, proposal).Encode()
 	if err != nil {
 		panic("encode VoteInit: " + err.Error())
 	}
 
 	fmt.Printf("owner=%s\n", owner)
 	fmt.Printf("inner_wire=%s\n", hex.EncodeToString(innerWire))
-	fmt.Printf("ix_hash=%s\n", hex.EncodeToString(ixHash[:]))
 	fmt.Printf("auth_bit=%d\n", authBit.Raw())
-	fmt.Printf("intent_hash=%s\n", hex.EncodeToString(intentHash[:]))
 	fmt.Printf("vote_init_wire=%s\n", hex.EncodeToString(voteInitWire))
 	fmt.Printf("proposal_bytes=%d\n", len(innerWire)+9)
 }

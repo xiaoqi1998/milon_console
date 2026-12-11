@@ -12,6 +12,7 @@ import (
 	"math/big"
 	"os"
 	"reflect"
+	"strconv"
 	"strings"
 )
 
@@ -259,6 +260,31 @@ func (p *Provider) serializeValue(serializer *postcard.Serializer, argName strin
 
 		for i, itemType := range tupleTypes {
 			if err = p.serializeValue(serializer, itemType, tuple[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	// array<T;N>: N elements in declaration order, no length prefix
+	if elemType, size, ok, err := parseArrayType(argName); err != nil {
+		return err
+	} else if ok {
+		// A byte array is one fixed-size blob on the wire, like B256.
+		if elemType == "u8" {
+			return serializeFixedBytesValue(serializer, value, size, argName)
+		}
+
+		items, err := sliceValues(value)
+		if err != nil {
+			return fmt.Errorf("%s expects an array", argName)
+		}
+		if len(items) != size {
+			return fmt.Errorf("%s expects %d elements, got %d", argName, size, len(items))
+		}
+
+		for _, item := range items {
+			if err = p.serializeValue(serializer, elemType, item); err != nil {
 				return err
 			}
 		}
@@ -566,6 +592,34 @@ func (p *Provider) deserializeValue(idlTypeName string, body []byte, offset *int
 		items := make([]any, len(tupleTypes))
 		for i, itemType := range tupleTypes {
 			item, err := p.deserializeValue(itemType, body, offset)
+			if err != nil {
+				return nil, err
+			}
+			items[i] = item
+		}
+
+		return items, nil
+	}
+
+	// array<T;N>: N elements in declaration order, no length prefix
+	if elemType, size, ok, err := parseArrayType(idlTypeName); err != nil {
+		return nil, err
+	} else if ok {
+		// A byte array is one fixed-size blob, decoded as []byte rather than a
+		// Go array because the IDL lengths (33/48/897) have no fixed type here.
+		if elemType == "u8" {
+			if *offset+size > len(body) {
+				return nil, fmt.Errorf("insufficient data for %s", idlTypeName)
+			}
+			buf := make([]byte, size)
+			copy(buf, body[*offset:*offset+size])
+			*offset += size
+			return buf, nil
+		}
+
+		items := make([]any, size)
+		for i := 0; i < size; i++ {
+			item, err := p.deserializeValue(elemType, body, offset)
 			if err != nil {
 				return nil, err
 			}
@@ -1194,6 +1248,34 @@ func parseTupleType(argName string) ([]string, bool, error) {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 	return parts, true, nil
+}
+
+// parseArrayType parses a Rust fixed-size array type and extracts the element
+// type and the element count. Unlike vec<T>, the wire form carries no length
+// prefix; exactly N elements follow.
+//
+// Examples:
+//
+//	parseArrayType("array<u8;33>") → ("u8", 33, true, nil)
+//	parseArrayType("u64")           → ("", 0, false, nil)  // not array type
+//	parseArrayType("array<u8>")    → ("", 0, false, err)  // missing length
+func parseArrayType(argName string) (string, int, bool, error) {
+	inner, ok := parseWrappedType(argName, "array")
+	if !ok {
+		return "", 0, false, nil
+	}
+
+	parts := splitTopLevel(inner, ';')
+	if len(parts) != 2 {
+		return "", 0, false, fmt.Errorf("invalid array type: %s", argName)
+	}
+
+	size, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil || size < 0 {
+		return "", 0, false, fmt.Errorf("invalid array length in %s", argName)
+	}
+
+	return strings.TrimSpace(parts[0]), size, true, nil
 }
 
 func splitTopLevel(value string, separator rune) []string {
