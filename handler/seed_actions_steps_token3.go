@@ -76,17 +76,21 @@ func actTokComplianceAdmin(x *seedActCtx) seedStepOutcome {
 	return x.ok(detail, x.txData(map[string]any{"victim": victim}))
 }
 
-// seedHongbaoIdFromEvents 从创建交易事件提取红包地址(HongbaoCreated 的
-// Address 字段)。校准假设(批2 实跑再验):红包创建事件的 value 以 20B 地址
-// 开头;GasCharged(typeTag 15206978723640898879)排除——它的 32B token 字段
-// 曾被误当实体 ID(staking poolId 教训)。
+// seedHongbaoHongbaoCreatedTag hongbao.HongbaoCreated 事件
+// (IDL 实证 2026-12-11:字段 hongbao_id/creator/prize 均 Indexed,
+// value 前 20B 即 hongbao_id)。
+const seedHongbaoCreatedTag = 4232758973818914431
+
+// seedHongbaoIdFromEvents 按 HongbaoCreated typeTag 精确提取红包地址。
+// 前实现「取第一个非 GasCharged 事件的 20B」实跑翻车:托管转入事件
+// (token.Transfer 型)排在前头,其前 20B 是 creator 地址——两个红包提取出
+// 同一个值(都是 admin)。精确匹配 typeTag 后不会再吃错事件。
 func seedHongbaoIdFromEvents(events []api.EventEntry) string {
 	for _, ev := range events {
-		if ev.Data.TypeTag == 15206978723640898879 { // GasCharged
+		if ev.Data.TypeTag != seedHongbaoCreatedTag {
 			continue
 		}
 		if len(ev.Data.Value) >= 20 {
-			// 20B Address 直接解码(base58);非法字节跳过
 			if addr, err := crypto.NewAddressFromBytes(ev.Data.Value[:20]); err == nil {
 				return addr.ToBase58()
 			}
@@ -198,10 +202,7 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 		return x.skip("无可用红包 ID(创建步未提取到,见 tok.hongbao_create 的 Blocker 说明)")
 	}
 	// Claim(均分红包,claimant 签;hongbao_id 是 Address=base58)
-	hb, err := cryptoAddrFromResourceID(ids["equal"])
-	if err != nil {
-		return x.skip("红包 ID 非法: " + ids["equal"])
-	}
+	hb := ids["equal"] // seedHongbaoIdFromEvents 产物已是 base58 地址
 	txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "ClaimHongbao", provider.Args{
 		"claimant": claimant.Address, "hongbao_id": hb,
 	}, claimant)
@@ -250,20 +251,6 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 	return x.ok(strings.Join(detail, " → "), x.txData(map[string]any{
 		"claimant": claimant.Name, "hongbaoId": ids["equal"],
 	}))
-}
-
-// cryptoAddrFromResourceID 资源 ID(20B hex)→ base58 地址字符串。
-func cryptoAddrFromResourceID(hexID string) (string, error) {
-	if len(hexID) != 40 {
-		return "", fmt.Errorf("resource id len=%d, want 40 hex", len(hexID))
-	}
-	// 交给 provider 编码层做 Address 语义校验(hex 解码 20B 合法即可)
-	for _, c := range hexID {
-		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
-			return "", fmt.Errorf("non-hex char %q", c)
-		}
-	}
-	return hexID, nil
 }
 
 // actTokReadbackRest token 域剩余 view 回读。
