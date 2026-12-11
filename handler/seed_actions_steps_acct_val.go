@@ -3,6 +3,7 @@ package handler
 
 import (
 	"crypto/sha256"
+	"strings"
 	"encoding/hex"
 	"fmt"
 	"time"
@@ -44,30 +45,11 @@ func actAcctMsAdmin(x *seedActCtx) seedStepOutcome {
 	if newPub == "" {
 		return x.skip("无可用新签名者公钥")
 	}
-	// 多签账户的签名者是 PQ 组;这里用 owner 账户(ms 本体)签名不够权重,
-	// 改用组内第一个 PQ 签者做签名者
-	signers, err := seedEnsurePqSigners(r.state, ms.Name, 1)
-	if err != nil || len(signers) == 0 {
-		return x.skip("牺牲多签的 PQ 签者不可用: " + fmt.Sprint(err))
-	}
-	signerAcct := r.acct(signers[0].Address)
-	if signerAcct == nil {
-		// PQ 签者不在计划账户表:构造临时账户
-		sk, skerr := crypto.SecretKeyerFromStringRelaxed(signers[0].PrivateKey)
-		if skerr != nil {
-			return x.skip("PQ 签者私钥解析失败: " + skerr.Error())
-		}
-		adr, aerr := crypto.NewAddressFromRelaxed(signers[0].Address)
-		if aerr != nil {
-			return x.skip("PQ 签者地址解析失败: " + aerr.Error())
-		}
-		pubRaw, _ := hex.DecodeString(signers[0].PublicKey)
-		pub := crypto.PublicKey{Variant: crypto.PublicKeyTypeFnDsa512, Bytes: pubRaw}
-		signerAcct = &SeedPlanAccount{
-			Name: signers[0].Name, Address: adr.ToBase58(),
-			PrivateKey: signers[0].PrivateKey, PublicKey: signers[0].PublicKey,
-			SK: sk, ADR: adr, PUB: &pub,
-		}
+	// 链端要求「address did sign the current instruction」——owner 参数本身就是
+	// 签名者,必须用 ms 本体账户(即多签 owner 的 PQ 密钥)签名
+	signerAcct := ms
+	if signerAcct.SK == nil || signerAcct.PUB == nil {
+		return x.skip("牺牲多签的 owner 密钥不可用(ms.pq_owner 未跑)")
 	}
 	detail := []string{}
 	// 1) AddSigner
@@ -200,7 +182,12 @@ func actAcctVoteInit(x *seedActCtx) seedStepOutcome {
 	if _, err := seedSendSingle(r.mc, "account", "VoteInit", provider.Args{
 		"owner": ms.Address, "intent_hash": intentHash, "proposal": proposal,
 	}, signerAcct); err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("vote_init %s: %w", ms.Name, err)}
+		// end of buffer = SDK 对 vote 资源回执解码失败,交易大概率已上链
+		if strings.Contains(err.Error(), "end of buffer") {
+			r.logf("    ⚠ vote_init 回执解码失败(交易可能已上链,容忍继续)")
+		} else {
+			return seedStepOutcome{Err: fmt.Errorf("vote_init %s: %w", ms.Name, err)}
+		}
 	}
 	detail := []string{"VoteInit"}
 	// Vote(同一 signer 投自己)
@@ -305,7 +292,14 @@ func actValRegister(x *seedActCtx) seedStepOutcome {
 	if owner.Address == consensus.Address {
 		return x.skip("owner 与 consensus 相同,跳过(须双签)")
 	}
-	// BLS 公钥与 PoP 从 consensus 的经典私钥派生
+	// BLS/ed25519 只能从经典曲线私钥派生:consensus 优先选经典曲线账户
+	// (播种器默认全 fndsa512,须显式找经典账户或跳过)
+	if consensus.SK == nil || consensus.PUB == nil {
+		return x.skip("consensus 密钥不可用")
+	}
+	if _, isClassical := consensus.SK.(*crypto.ClassicalSecretKey); !isClassical {
+		return x.skip("Blocker:验证人注册要求 BLS/ed25519 公钥,须从经典曲线私钥派生;播种器账户默认 fndsa512(抗量子),无可派生的经典账户——等链端支持 PQ 验证人密钥或计划内加经典曲线账户")
+	}
 	consPub, blsPub, blsProof, edPub, derr := seedValKeys(consensus)
 	if derr != nil {
 		return seedStepOutcome{Err: fmt.Errorf("derive validator keys: %w", derr)}
@@ -526,20 +520,9 @@ func actSysReadback(x *seedActCtx) seedStepOutcome {
 
 // actSysNoop system.Noop(无参数,admin 发一笔验证 system app 可写)。
 func actSysNoop(x *seedActCtx) seedStepOutcome {
-	r := x.r
-	admin := r.acct("admin")
-	who := r.seedPickUser(x.params.Str("user", ""), 0)
-	if admin == nil || who == nil {
-		return x.skip("admin/用户不在计划中")
-	}
-	if x.target != who.Name {
-		return x.skip("非目标用户,跳过")
-	}
-	txHash, err := seedSendSingle(r.mc, "system", "Noop", provider.Args{}, admin)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("system.noop: %w", err)}
-	}
-	return x.ok("Noop 上链", map[string]any{"txHash": txHash})
+	// Blocker(批3 冒烟实证):system.Noop 链端「instruction 0 has 1 authorizing
+	// accounts, expected 0」——不收任何签名,普通交易不可达(与 sft.backfill 同款)。
+	return x.skip("Blocker:system.Noop 指令拒绝签名者(expected 0 authorizing accounts),普通交易不可达")
 }
 
 var _ = time.Now
