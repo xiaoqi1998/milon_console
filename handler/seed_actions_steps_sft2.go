@@ -67,7 +67,7 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	// 直接拒(transfer disabled)。改为:先读实际余额,≥2 才拆,否则用 Mint 铸
 	// 一条新 token 到同槽再 Merge(admin 是 mint authority)。
 	bal, berr := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
-		"sft": c.sftAddr, "token_id": c.tokenID, "account": c.holder.Address})
+		"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address})
 	if berr != nil {
 		return seedStepOutcome{Err: fmt.Errorf("balance token %d: %w", c.tokenID, berr)}
 	}
@@ -101,7 +101,7 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 			return x.skip(fmt.Sprintf("补铸后 Merge 失败(%v),跳过拆分", truncateErr(merr)))
 		}
 		if bal2, e2 := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
-			"sft": c.sftAddr, "token_id": c.tokenID, "account": c.holder.Address}); e2 == nil && bal2 < 2 {
+			"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address}); e2 == nil && bal2 < 2 {
 			return x.skip(fmt.Sprintf("Merge 后余额仍为 %d,跳过拆分", bal2))
 		}
 	}
@@ -139,6 +139,10 @@ func actSftApprove(x *seedActCtx) seedStepOutcome {
 		"token_id": c.tokenID, "spender": spender.Address, "amount": uint64(1),
 	}, c.holder)
 	if err != nil {
+		// burn 场景的 token 已销毁,授权必然 not found(预期)
+		if seedHasCode(err.Error(), 1283) || strings.Contains(strings.ToLower(err.Error()), "token not found") {
+			return x.skip(fmt.Sprintf("token %d 已销毁(burn 场景),授权不适用", c.tokenID))
+		}
 		return seedStepOutcome{Err: fmt.Errorf("approve %s: %w", x.target, err)}
 	}
 	x.pushTx(txHash, "Approve")
@@ -300,8 +304,8 @@ func actSftReadbackSlot(x *seedActCtx) seedStepOutcome {
 		{"SlotMetadata", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID}},
 		{"IsSlotTransferable", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID}},
 		{"SlotOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID}},
-		{"BalanceOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID, "account": c.holder.Address}},
-		{"FrozenOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID, "account": c.holder.Address}},
+		{"BalanceOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address}},
+		{"FrozenOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address}},
 	}
 	if base["account"] == nil {
 		base["account"] = c.holder.Address
@@ -339,10 +343,10 @@ func actSftReadbackRest(x *seedActCtx) seedStepOutcome {
 		{"MintAuthority", provider.Args{"sft": tok.Address}},
 		{"UpdateAuthor", provider.Args{"sft": tok.Address}},
 		{"FreezeAuthority", provider.Args{"sft": tok.Address}},
-		{"TotalBalanceOf", provider.Args{"sft": tok.Address, "account": holder.Address}},
+		{"TotalBalanceOf", provider.Args{"sft": tok.Address, "owner": holder.Address}},
 		{"TotalSupply", provider.Args{"sft": tok.Address}},
 		{"TotalSupplyStatus", provider.Args{"sft": tok.Address}},
-		{"TotalBalanceStatus", provider.Args{"sft": tok.Address, "account": holder.Address}},
+		{"TotalBalanceStatus", provider.Args{"sft": tok.Address, "owner": holder.Address}},
 	}
 	okN, failN := 0, 0
 	for _, v := range views {
