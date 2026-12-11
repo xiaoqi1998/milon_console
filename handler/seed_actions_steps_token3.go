@@ -240,8 +240,12 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 	}, claimant); err == nil {
 		x.pushTx(txHash, "RunHongbaoCleanup")
 		detail = append(detail, "cleanup")
-	} else if !seedHasCode(err.Error(), 528, 524) {
+	} else if !seedHasCode(err.Error(), 528, 524) && !strings.Contains(err.Error(), "queue head") {
+		// queue head = 清算队列时序(必须从最早过期的红包清起,前面轮次的
+		// 过期红包排队中)——链端队列约束,不是缺陷,容忍
 		return seedStepOutcome{Err: fmt.Errorf("cleanup: %w", err)}
+	} else {
+		detail = append(detail, "cleanup 容忍(未到队列头/已清算)")
 	}
 	// 退款:直接 Refund 或 Schedule+Run(已在 claim 内过期,通常 Refund 可直接成)
 	if txHash, err = seedSendPayerOnly(r.mc, seedHongbaoApp, "RefundHongbao", provider.Args{
