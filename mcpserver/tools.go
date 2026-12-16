@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"reflect"
 	"os"
+	"reflect"
 	"strings"
 	"sync"
 
@@ -101,14 +101,14 @@ type accountSummaryArgs struct {
 
 // transferMilArgs 镜像 transferMilRequest（POST /api/tool/transfer-mil 纯 body）。
 type transferMilArgs struct {
-	To          string `json:"to" jsonschema:"必填：接收方地址（base58）"`
-	Amount      uint64 `json:"amount" jsonschema:"必填：转账数量（最小单位，6 位精度下 1 MIL = 10^6）"`
-	PrivateKey  string `json:"privateKey,omitempty" jsonschema:"与 fromAddress 二选一：转出方私钥（hex 或 base58）"`
-	FromAddress string `json:"fromAddress,omitempty" jsonschema:"可选：转出方地址（已配置操作账户时免传 privateKey）"`
-	KeyType     string `json:"keyType,omitempty" jsonschema:"可选：私钥曲线 secp256k1(缺省)/ed25519/bls12381/fndsa512"`
-	PublicKey   string `json:"publicKey,omitempty" jsonschema:"fndsa512 时必填（897 字节公钥，Go 无法从私钥派生；account_generate 的返回里有）"`
-	Wait        bool   `json:"wait,omitempty" jsonschema:"可选：MCP 侧缺省 true（同请求等确认，响应带 confirmed——省一轮 tx_track）；不等待显式传 false"`
-	WaitTimeoutSecs int `json:"waitTimeoutSecs,omitempty" jsonschema:"可选：wait 等待超时秒数，缺省 60"`
+	To              string `json:"to" jsonschema:"必填：接收方地址（base58）"`
+	Amount          uint64 `json:"amount" jsonschema:"必填：转账数量（最小单位，6 位精度下 1 MIL = 10^6）"`
+	PrivateKey      string `json:"privateKey,omitempty" jsonschema:"与 fromAddress 二选一：转出方私钥（hex 或 base58）"`
+	FromAddress     string `json:"fromAddress,omitempty" jsonschema:"可选：转出方地址（已配置操作账户时免传 privateKey）"`
+	KeyType         string `json:"keyType,omitempty" jsonschema:"可选：私钥曲线 secp256k1(缺省)/ed25519/bls12381/fndsa512"`
+	PublicKey       string `json:"publicKey,omitempty" jsonschema:"fndsa512 时必填（897 字节公钥，Go 无法从私钥派生；account_generate 的返回里有）"`
+	Wait            bool   `json:"wait,omitempty" jsonschema:"可选：MCP 侧缺省 true（同请求等确认，响应带 confirmed——省一轮 tx_track）；不等待显式传 false"`
+	WaitTimeoutSecs int    `json:"waitTimeoutSecs,omitempty" jsonschema:"可选：wait 等待超时秒数，缺省 60"`
 }
 
 // idlMetadataArgs 镜像 GetIDLMetadata 的 query 参数（apps 过滤，2026-10 AI 提速）。
@@ -243,9 +243,9 @@ type contractWriteArgs struct {
 	KeyType         string             `json:"keyType,omitempty" jsonschema:"可选：各私钥的曲线 secp256k1(缺省)/ed25519/bls12381/fndsa512，用于派生地址/签名模式；fndsa512 无法派生公钥，缺 signatureMode 时回查链上"`
 	// Safe 缺省 true（2026-11 刀5c 用户确认的防呆翻转）：先模拟再上链，
 	// 模拟失败不上链只耗一次模拟；显式 false 直接提交。
-	Safe            *bool             `json:"safe,omitempty" jsonschema:"可选：缺省 true 先模拟再上链（失败不上链，stage=simulate_failed）；显式 false 直接提交"`
-	Wait            *bool              `json:"wait,omitempty" jsonschema:"可选：MCP 侧缺省 true（同请求等确认，响应带 confirmed——省一轮 tx_track）；不等待显式传 false"`
-	WaitTimeoutSecs int                `json:"waitTimeoutSecs,omitempty" jsonschema:"可选：wait 等待超时秒数，缺省 60"`
+	Safe            *bool `json:"safe,omitempty" jsonschema:"可选：缺省 true 先模拟再上链（失败不上链，stage=simulate_failed）；显式 false 直接提交"`
+	Wait            *bool `json:"wait,omitempty" jsonschema:"可选：MCP 侧缺省 true（同请求等确认，响应带 confirmed——省一轮 tx_track）；不等待显式传 false"`
+	WaitTimeoutSecs int   `json:"waitTimeoutSecs,omitempty" jsonschema:"可选：wait 等待超时秒数，缺省 60"`
 }
 
 // txRawArgs 三合一（2026-11 六刀刀5c）：action 路由 simulate/submit/inspect，
@@ -331,22 +331,22 @@ func contractMultiRoute(a contractMultiActionArgs) (RESTMapping, map[string]any,
 // （先模拟再上链），显式 false 走 /api/write。body 剥路由键 safe。
 func contractWriteRoute(a contractWriteArgs) (RESTMapping, map[string]any, error) {
 	body := map[string]any{
-		"appName":          a.AppName,
-		"methodName":       a.MethodName,
-		"args":             a.Args,
-		"paymentMode":      a.PaymentMode,
-		"payerPrivateKey":  a.PayerPrivateKey,
-		"payerAddress":     a.PayerAddress,
-		"signatureMode":    a.SignatureMode,
-		"ixAddress":        a.IxAddress,
-		"ixPrivateKey":     a.IxPrivateKey,
-		"ixSignatureMode":  a.IxSignatureMode,
-		"ownerPrivateKey":  a.OwnerPrivateKey,
-		"ownerAddress":     a.OwnerAddress,
-		"signers":          a.Signers,
-		"gasPayer":         a.GasPayer,
-		"keyType":          a.KeyType,
-		"wait":             a.Wait,
+		"appName":         a.AppName,
+		"methodName":      a.MethodName,
+		"args":            a.Args,
+		"paymentMode":     a.PaymentMode,
+		"payerPrivateKey": a.PayerPrivateKey,
+		"payerAddress":    a.PayerAddress,
+		"signatureMode":   a.SignatureMode,
+		"ixAddress":       a.IxAddress,
+		"ixPrivateKey":    a.IxPrivateKey,
+		"ixSignatureMode": a.IxSignatureMode,
+		"ownerPrivateKey": a.OwnerPrivateKey,
+		"ownerAddress":    a.OwnerAddress,
+		"signers":         a.Signers,
+		"gasPayer":        a.GasPayer,
+		"keyType":         a.KeyType,
+		"wait":            a.Wait,
 	}
 	if a.WaitTimeoutSecs > 0 {
 		body["waitTimeoutSecs"] = a.WaitTimeoutSecs
@@ -813,6 +813,8 @@ func toolGroupOf(name string) string {
 	switch {
 	case name == "guide":
 		return "快速手册"
+	case strings.HasPrefix(name, "explorer_"):
+		return "链上浏览"
 	case name == "vc_flow", name == "sft_flow", strings.HasPrefix(name, "bulk_transfer"):
 		return "高层编排"
 	case name == "error_lookup" || strings.HasPrefix(name, "error_"):
@@ -872,7 +874,7 @@ var postButReadOnly = map[string]bool{
 	"contract_read": true, "contract_read_multi": true,
 	"contract_simulate": true,
 	// tx_raw 含 submit（写），按最危险 action 计不入；simulate/inspect 无副作用在描述注明
-	"view_call": true, // 2026-11 刀5c：view_single/view_multi 合并，纯只读
+	"view_call":           true, // 2026-11 刀5c：view_single/view_multi 合并，纯只读
 	"util_derive_address": true, "util_derive_public_key": true,
 	"util_sign": true, "util_verify": true,
 	"vc_attestation": true,
@@ -898,7 +900,8 @@ var destructiveWrites = map[string]bool{
 // POST → 只读 + 幂等；写类默认增量写（destructiveHint=false），白名单覆盖幂等
 // 与破坏性两维。效果域封闭于 milon 单链（openWorldHint=false）。
 func toolAnnotationsFor(name string, m RESTMapping) *mcp.ToolAnnotations {
-	readOnly := m.Method == "GET" || m.Method == "LOCAL" || postButReadOnly[name]
+	// SCAN 方法 = 直连 scan 索引的只读查询（explorer.go），同样视为只读+幂等。
+	readOnly := m.Method == "GET" || m.Method == "LOCAL" || m.Method == "SCAN" || postButReadOnly[name]
 	idempotent := readOnly || idempotentWrites[name]
 	if name == "account_generate" {
 		// 本地生成密钥对无状态副作用（只读成立），但每次产出新密钥，非幂等。
@@ -967,12 +970,12 @@ func registerTool[In any](srv *mcp.Server, exec *Executor, name, desc string, m 
 		})
 	}
 	mcp.AddTool[In, any](srv, &mcp.Tool{
-			Name:         name,
-			Title:        toolTitleOf(name, desc),
-			Description:  desc,
-			Annotations:  toolAnnotationsFor(name, m),
-			OutputSchema: envelopeOutputSchema,
-		},
+		Name:         name,
+		Title:        toolTitleOf(name, desc),
+		Description:  desc,
+		Annotations:  toolAnnotationsFor(name, m),
+		OutputSchema: envelopeOutputSchema,
+	},
 		func(ctx context.Context, req *mcp.CallToolRequest, args In) (*mcp.CallToolResult, any, error) {
 			raw, err := json.Marshal(args)
 			if err != nil {
@@ -1047,8 +1050,8 @@ func registerRoutedTool[In any](srv *mcp.Server, exec *Executor, name, desc stri
 				structured = json.RawMessage(out.Body)
 			}
 			return &mcp.CallToolResult{
-				IsError:  isError,
-				Content:  []mcp.Content{&mcp.TextContent{Text: string(out.Body)}},
+				IsError: isError,
+				Content: []mcp.Content{&mcp.TextContent{Text: string(out.Body)}},
 			}, structured, nil
 		})
 }
@@ -1061,6 +1064,7 @@ const serverInstructions = `本服务（milon-api-server）完全开源，源代
 转账 = transfer_mil（自动等确认，confirmed=true 即到账）；
 写合约 = contract_write（safe 缺省开：先模拟再上链；wait 缺省开：同请求等确认）。
 拿不准用法先调 guide 取主题页（overview/chain/workflows/limits/performance/keys），
+看链上公开数据（区块/地址画像/代币/SFT/验证者/DID/搜索）用 explorer_* 只读工具组；
 多数链端错误已内联对照提示，错误码查询用 error_lookup；
 手册或工具描述仍没讲清的（参数语义/链上行为/错误成因），可到上述仓库读源码对照——
 REST 端点在 handler/、MCP 壳与手册在 mcpserver/、链 SDK 在 gosdk-develop/`
@@ -1129,7 +1133,7 @@ func bearerAuth(token string, next http.Handler) http.Handler {
 	})
 }
 
-// RegisterTools 注册全部工具（共 50 个，2026-11 六刀刀5 合并后）。
+// RegisterTools 注册全部工具（共 59 个：REST 映射 50 个 + scan 索引只读 explorer 9 个）。
 // 2026-10 瘦身：multi_agent/multisig 两壳并入 contract_write 的 paymentMode。
 // 2026-11 刀5：DID 细粒度 8→1（did_update）、saved_instruction 6→4、
 // raw 3→1 + view 2→1 + simulate_multi/write_multi 2→1、write_safe 并入
@@ -1305,4 +1309,7 @@ func RegisterTools(srv *mcp.Server, exec *Executor) {
 	registerTool[bulkTransferStatusArgs](srv, exec, "bulk_transfer_status",
 		"查询批量转账任务进度与结果（含 done/success/failed 计数、归集总额与逐账户明细；jobId 来自 bulk_transfer 的返回）",
 		RESTMapping{Method: "GET", PathTemplate: "/api/tool/bulk-transfer/{id}", PathParams: []string{"id"}})
+
+	// ---- 链上浏览（scan 索引只读工具组，9 个，2026-12；explorer.go）----
+	registerExplorerTools(srv)
 }

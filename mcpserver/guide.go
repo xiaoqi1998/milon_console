@@ -19,7 +19,8 @@ import (
 // guideDocVersion 手册内容版本（内容变更时递增，每页首行携带）。
 // 2026.10.14：新增「客户端配置账户（地址即引用）」——keys/workflows 页。
 // 2026.11.25：水龙头单次降为 1 MIL；bulk_transfer 改按余额百分比归集（缺省 98%）。
-const guideDocVersion = "2026.11.25"
+// 2026.12.16：新增「链上浏览」scan 索引只读工具组（explorer_* 9 个）。
+const guideDocVersion = "2026.12.16"
 
 // sourceRepoURL 本服务开源仓库地址（2026-10-13：告知 AI「不懂可看源码」）。
 // 与 handler 包 buildRepoURL（/api/version 的 repoURL）同值同源——那边可被
@@ -71,13 +72,13 @@ func registerLocalTool[In any](srv *mcp.Server, name, desc string, fn func(args 
 		})
 	}
 	mcp.AddTool[In, any](srv, &mcp.Tool{
-			Name:        name,
-			Title:       toolTitleOf(name, desc),
-			Description: desc,
-			// 本地手册：LOCAL 方法 → 只读 + 幂等；返回 markdown 文本，不带
-			// outputSchema / structuredContent（无 JSON 出参）。
-			Annotations: toolAnnotationsFor(name, RESTMapping{Method: "LOCAL"}),
-		},
+		Name:        name,
+		Title:       toolTitleOf(name, desc),
+		Description: desc,
+		// 本地手册：LOCAL 方法 → 只读 + 幂等；返回 markdown 文本，不带
+		// outputSchema / structuredContent（无 JSON 出参）。
+		Annotations: toolAnnotationsFor(name, RESTMapping{Method: "LOCAL"}),
+	},
 		func(ctx context.Context, req *mcp.CallToolRequest, args In) (*mcp.CallToolResult, any, error) {
 			text, isErr := fn(args)
 			return &mcp.CallToolResult{
@@ -130,6 +131,15 @@ util_derive_address（地址派生唯一正道）/ util_derive_public_key / util
 network_list / network_current / network_switch ·
 rpc_block / rpc_resource / rpc_resource_path / rpc_access_value ·
 view_call（预构建 wire，mode=single/multi）· tx_raw（postcard 原始通道，action=simulate/submit/inspect）
+
+## 链上浏览（scan 索引，只读 9 个 explorer_*）
+explorer_overview 统计总览（part=home/tps/token/sft/tx/account/validator/did/*_daily）·
+explorer_search 全局搜索 · explorer_block 区块详情 · explorer_list 全局列表（tx/onchain_accounts/mil_holders）·
+explorer_account 账户画像（view=info/token_list/owned_token_list/holder_sft_list/owned_sft_list/token_allocation_list/tx_list/sft_holder_tokens）·
+explorer_token 代币（view=list/info/holders/transfers/txs）·
+explorer_sft SFT（view=list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities）·
+explorer_validators 验证者（view=overview/active/pending）· explorer_did DID/VC 组织（view=overview/vc_orgs）
+这批工具直连 scan 索引（MILON_SCAN_API_BASE 可覆盖基址），只读、零链上副作用
 
 ## 源代码
 本服务完全开源：` + sourceRepoURL + `

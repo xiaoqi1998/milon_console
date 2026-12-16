@@ -54,10 +54,12 @@ func TestMeasureToolsListSize(t *testing.T) {
 	_ = n
 }
 
-// TestToolsListBudget：tools/list 红线（2026-11 六刀防回弹护栏）——工具数 ≤52、
-// 总字节 ≤92000。超线即失败：新增工具必须先合并瘦身或压描述。
-// 红线依据：六刀合并后实测 50 个 / 89,547B（+3% 余量）；spec 原估 80KB 过于
-// 激进——再压需牺牲 schema 自足性（AI 不调 guide 也能懂参数），不值。
+// TestToolsListBudget：tools/list 红线（2026-11 六刀防回弹护栏；2026-12 新增
+// 链上浏览 explorer_* 9 个只读工具后上调）——工具数 ≤62、总字节 ≤110000。
+// 超线即失败：新增工具必须先合并瘦身或压描述。
+// 红线依据：2026-12 实测 59 个 / 105,582B（含 9 个 explorer_* 的分组视图描述），
+// 留 ~4% 余量；spec 原估 80KB 过于激进——再压需牺牲 schema 自足性（AI 不调 guide
+// 也能懂参数），不值。
 func TestToolsListBudget(t *testing.T) {
 	front := httptest.NewServer(NewMCPHandler(""))
 	t.Cleanup(front.Close)
@@ -75,15 +77,15 @@ func TestToolsListBudget(t *testing.T) {
 	var out map[string]any
 	_ = json.Unmarshal(buf.Bytes(), &out)
 	tools, _ := out["result"].(map[string]any)["tools"].([]any)
-	if len(tools) > 52 {
-		t.Errorf("工具数 %d 超红线 52——新工具需先合并瘦身（参照 2026-11 六刀）", len(tools))
+	if len(tools) > 62 {
+		t.Errorf("工具数 %d 超红线 62——新工具需先合并瘦身（参照 2026-11 六刀）", len(tools))
 	}
 	total := 0
 	for _, tl := range tools {
 		b, _ := json.Marshal(tl)
 		total += len(b)
 	}
-	if total > 92000 {
-		t.Errorf("tools/list %d 字节超红线 92000——schema 描述需瘦身", total)
+	if total > 110000 {
+		t.Errorf("tools/list %d 字节超红线 110000——schema 描述需瘦身", total)
 	}
 }

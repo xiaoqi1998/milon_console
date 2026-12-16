@@ -586,6 +586,10 @@ function switchView(viewName) {
   if (viewName === 'idl' && !state.idlLoaded) {
     loadIDLMetadata();
   }
+  // 切到「链上浏览」Tab 时进入 explorer 路由（hash 路由见 explorer_shell.js）
+  if (viewName === 'explorer' && typeof explorerEnter === 'function') {
+    explorerEnter();
+  }
 }
 
 function renderEndpoints(filter) {
@@ -662,6 +666,7 @@ function selectEndpoint(id) {
   $('currentPath').textContent = ep.path;
   $('currentSummary').textContent = ep.summary;
   renderParams(ep);
+  if (typeof explorerSyncResponseJump === 'function') explorerSyncResponseJump();
   if (window.innerWidth <= 768) $('endpointSidebar').classList.remove('open');
 }
 
@@ -1212,6 +1217,7 @@ function displayResponse(data, statusCode, duration, headers, rawText, size) {
     cp.appendChild(el('pre', { class: 'raw-viewer', text: curlCmd }));
   }
   state.lastResponse = { data: data, rawText: rawText, statusCode: statusCode };
+  if (typeof explorerSyncResponseJump === 'function') explorerSyncResponseJump();
 }
 
 function displayError(err, duration) {

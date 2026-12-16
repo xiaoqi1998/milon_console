@@ -67,6 +67,12 @@
         </span>
         <span class="nav-label">测试数据</span>
       </button>
+      <button class="nav-tab" data-view="explorer">
+        <span class="nav-icon">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3z"/></svg>
+        </span>
+        <span class="nav-label">链上浏览</span>
+      </button>
     </nav>
     <div class="topbar-right">
       <button class="account-btn" id="accountBtn" title="账户管理">
@@ -199,6 +205,7 @@
             </div>
           </div>
           <div class="panel-footer response-footer">
+            <button class="btn btn-ghost" id="openInExplorerBtn" style="display:none">在链上浏览打开</button>
             <button class="btn btn-ghost" id="copyRespBtn">
               <span class="btn-icon">
                 <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -614,6 +621,16 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
             </div>
             <div class="seed-warn" id="seedPhraseWarn" style="display:none"></div>
             <div id="seedOverviewCards"></div>
+            <!-- 链上索引核对：当前种子数据集 vs scan 索引（直连、只读） -->
+            <section class="seed-sec" id="explorerCheckBox">
+              <div class="seed-sec-head">
+                <h3>链上索引核对</h3>
+                <span class="muted">把当前种子数据集与 scan 索引逐项比对（只读，直连 scan）</span>
+                <button type="button" class="btn btn-sm" id="explorerCheckRunBtn" style="margin-left:auto">核对</button>
+                <button type="button" class="btn btn-sm btn-ghost" id="explorerCheckClearBtn" style="display:none">清除结果</button>
+              </div>
+              <div id="explorerCheckBody"></div>
+            </section>
             <section class="seed-sec" id="accountBookBox">
               <div class="seed-sec-head">
                 <h3>自定义账号</h3>
@@ -815,6 +832,74 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
 
       </div>
     </section>
+
+    <!-- ==================== 链上浏览（scan 索引直连） ==================== -->
+    <section class="view" id="view-explorer">
+      <div class="seed-shell explorer-shell">
+        <!-- 左栏：子导航 + 搜索 + 数据源状态 -->
+        <nav class="seed-rail explorer-rail" id="explorerRail">
+          <div class="seed-rail-title">链上浏览</div>
+          <div class="explorer-search-box">
+            <input type="text" id="explorerSearchInput" class="seed-search explorer-search-input" placeholder="地址 / 别名 / 代币 / SFT / 交易 / 区块" spellcheck="false" autocomplete="off" />
+            <button type="button" class="btn btn-sm" id="explorerSearchBtn" title="搜索（回车）">搜索</button>
+          </div>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="overview"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>概览</button>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="block"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2 3 7l9 5 9-5-9-5z"/><path d="M3 12l9 5 9-5"/><path d="M3 17l9 5 9-5"/></svg>区块</button>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="account"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>账户</button>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="tokens"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M9 10h6"/><path d="M9 14h6"/></svg>代币</button>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="sfts"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.5"/></svg>SFT</button>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="validators"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><polyline points="9 12 11 14 15 10"/></svg>验证者</button>
+          <button class="seed-nav explorer-nav" type="button" data-exnav="did"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><circle cx="8" cy="10.5" r="2"/><path d="M5 16c.6-1.3 1.7-2 3-2s2.4.7 3 2"/><line x1="14" y1="9" x2="19" y2="9"/><line x1="14" y1="13" x2="18" y2="13"/></svg>DID / VC</button>
+          <div class="seed-rail-sep"></div>
+          <div class="seed-rail-foot explorer-src">
+            <label>数据来源<span class="hint">scan 索引直连（只读，非当前 RPC 节点）</span></label>
+            <div class="explorer-src-line"><span id="explorerSourceState" class="small muted">scan.milonlabs.com/scan-api</span></div>
+            <div class="explorer-src-line">
+              <span id="explorerUpdatedAt" class="small muted">尚未加载</span>
+              <button class="btn btn-ghost btn-sm" id="explorerRefreshBtn" type="button" title="清空缓存并重新加载当前页面">刷新</button>
+            </div>
+          </div>
+        </nav>
+
+        <!-- 中栏：当前子视图 -->
+        <main class="seed-main" id="explorerMain">
+          <div class="seed-inner">
+            <div class="explorer-netbanner" id="explorerNetBanner" style="display:none"></div>
+            <div id="explorerView"></div>
+          </div>
+        </main>
+
+        <!-- 右栏：快捷入口 -->
+        <aside class="seed-aside explorer-aside">
+          <div class="explorer-aside-card">
+            <h4>按高度查区块</h4>
+            <div class="explorer-quick-row">
+              <input type="text" id="explorerQuickBlock" class="seed-search" placeholder="如 12345" spellcheck="false" autocomplete="off" />
+              <button type="button" class="btn btn-sm" id="explorerQuickBlockBtn">查看</button>
+            </div>
+          </div>
+          <div class="explorer-aside-card">
+            <h4>按地址查账户</h4>
+            <div class="explorer-quick-row">
+              <input type="text" id="explorerQuickAccount" class="seed-search" placeholder="base58 地址" spellcheck="false" autocomplete="off" />
+              <button type="button" class="btn btn-sm" id="explorerQuickAccountBtn">查看</button>
+            </div>
+          </div>
+          <div class="explorer-aside-card">
+            <h4>按哈希看交易</h4>
+            <div class="explorer-quick-row">
+              <input type="text" id="explorerQuickTx" class="seed-search" placeholder="交易哈希" spellcheck="false" autocomplete="off" />
+              <button type="button" class="btn btn-sm" id="explorerQuickTxBtn">打开</button>
+            </div>
+            <p class="hint">交易详情由本地节点 /api/transactions 拉取，可一键转到控制台继续跟踪、解析。</p>
+          </div>
+          <div class="explorer-aside-card">
+            <h4>数据说明</h4>
+            <p class="hint">本页只读，直接请求 scan 索引服务（scan.milonlabs.com/scan-api），不经本地 API。索引有秒级延迟；索引服务偶发异常时会显示降级提示，可点重试。</p>
+          </div>
+        </aside>
+      </div>
+    </section>
   </main>
 
   <footer class="oss-footer" id="ossFooter">
@@ -930,6 +1015,16 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
     </div>
   </div>
 
+  <!-- 链上浏览：交易抽屉 -->
+  <div class="explorer-drawer-mask" id="explorerDrawerMask"></div>
+  <aside class="explorer-drawer" id="explorerDrawer" aria-hidden="true">
+    <div class="explorer-drawer-head">
+      <h3>交易详情</h3>
+      <button class="btn btn-ghost btn-sm" id="explorerDrawerClose" type="button" aria-label="关闭">✕</button>
+    </div>
+    <div class="explorer-drawer-body" id="explorerDrawerBody"></div>
+  </aside>
+
   <div class="toast-container" id="toastContainer"></div>
 </div>
 <script src="/static/js/app.js?v=20261015a"></script>
@@ -943,5 +1038,14 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
 <script src="/static/js/seed_overview.js?v=20261210"></script>
 <script src="/static/js/seed_overview_v4.js?v=20261210"></script>
 <script src="/static/js/account_book.js?v=20261210"></script>
+<script src="/static/js/explorer_shell.js?v=20261216a"></script>
+<script src="/static/js/explorer_overview.js?v=20261216a"></script>
+<script src="/static/js/explorer_block.js?v=20261216a"></script>
+<script src="/static/js/explorer_account.js?v=20261216a"></script>
+<script src="/static/js/explorer_token.js?v=20261216a"></script>
+<script src="/static/js/explorer_sft.js?v=20261216a"></script>
+<script src="/static/js/explorer_search.js?v=20261216a"></script>
+<script src="/static/js/explorer_validator.js?v=20261216a"></script>
+<script src="/static/js/explorer_check.js?v=20261216a"></script>
 </body>
 </html>

@@ -103,6 +103,8 @@ func TestToolDeclarationsModern(t *testing.T) {
 		"view_call",
 		"util_derive_address", "util_sign", "util_verify", "vc_attestation",
 		"guide",
+		// scan 索引直连只读工具（SCAN 方法 → readOnly+idempotent）
+		"explorer_overview", "explorer_block",
 	}
 	for _, n := range readOnlyWant {
 		ann := annOf(t, tools, n)

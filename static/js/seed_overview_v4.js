@@ -469,6 +469,7 @@ function seedRenderDatasetEntities(datasets) {
     seedOv4.model = seedOverviewModel(null, [], [], null);
     box.innerHTML = seedOverviewHtml(seedOv4.model);
     seedRailCount('seedRailCntAccounts', 0);
+    if (typeof explorerCheckOnSeedDataset === 'function') explorerCheckOnSeedDataset();
     return;
   }
   var paint = function (rows) {
@@ -484,6 +485,7 @@ function seedRenderDatasetEntities(datasets) {
     seedRailCount('seedRailCntAccounts', model.accounts.length);
     if (typeof seedApplyFilter === 'function') seedApplyFilter(box);
     if (typeof seedLoadOverviewBalances === 'function') seedLoadOverviewBalances(model.accounts);
+    if (typeof explorerCheckOnSeedDataset === 'function') explorerCheckOnSeedDataset();
   };
   var snap = seedOv4.snapshots[ds.datasetId];
   if (snap) { paint(snap); return; }

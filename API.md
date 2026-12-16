@@ -3263,7 +3263,7 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 
 ## MCP 端点（/mcp）
 
-除 REST API 外，服务在同一端口内置 MCP（Model Context Protocol）端点，把 REST 能力全量映射为 **64 个 MCP 工具**，供 ZCode、Claude 等 AI 编程代理直接调用。
+除 REST API 外，服务在同一端口内置 MCP（Model Context Protocol）端点，共 **59 个 MCP 工具**（50 个 REST 能力映射 + 9 个「链上浏览」scan 索引只读工具），供 ZCode、Claude 等 AI 编程代理直接调用。
 
 - **端点**: `http://127.0.0.1:8080/mcp`（端口随 `SERVER_PORT`）
 - **传输**: Streamable HTTP（`POST /mcp`，JSON-RPC），stateless 无会话状态，JSON 响应模式
@@ -3274,6 +3274,7 @@ curl -X POST http://localhost:8080/api/tool/seed -H 'Content-Type: application/j
 - **排除**: `mock`（前端调试辅助）与 `health` / `chain-head`（运维探活）4 个端点不映射
 - **工具清单**: `GET /api/mcp/tools` 返回全部工具的名称/描述/分组/REST 映射（与注册表同源），供程序化发现与前端展示
 - **网络选择**: 请求携带 X-Milon-Network 头即按该网络执行全部工具回环（缺省走服务端默认网络），与 REST 同构
+- **链上浏览（explorer_\* 9 个，2026-12）**: 直连 scan 索引服务（缺省 `https://scan.milonlabs.com/scan-api`，可用环境变量 `MILON_SCAN_API_BASE` 覆盖），只读零副作用；回包同样是统一信封（`data` 为 scan 原始 JSON 字节透传），scan 业务错误（`code != 0`）与传输失败返回 `success=false` + `isError=true`，传输错误/5xx 自动重试 1 次
 
 ### AI 易用性约定（2026-10）
 
@@ -3327,7 +3328,7 @@ ZCode / Claude 通用片段：
 
 > **日志风险**：`ENABLE_BODY_LOG=true` 时 `/mcp` 的工具入参会进入请求日志，且脱敏只覆盖裸 `privateKey` 等字段名——`payerPrivateKey` 等带前缀私钥参数会明文落日志，仅供 devNet 调试，生产勿开。`X-Milon-Accounts` 头本身不进任何日志（零持久化、逐请求过境）。
 
-### 工具对照表（64 个）
+### 工具对照表（59 个：50 REST 映射 + 9 链上浏览）
 
 #### 网络（3）
 
@@ -3451,6 +3452,22 @@ ZCode / Claude 通用片段：
 |---|---|
 | `view_single` | POST /api/view/single |
 | `view_multi` | POST /api/view/multi |
+
+#### 链上浏览（scan 索引只读，9）
+
+数据源为 scan 索引服务（`MILON_SCAN_API_BASE` 可覆盖基址），不映射本服务 REST，全部只读+幂等（annotations `readOnlyHint=true`、`idempotentHint=true`）。
+
+| 工具 | scan 端点（`/scan-api` 下） | 说明 |
+|---|---|---|
+| `explorer_overview` | `/index/home_overview` 等 | 统计总览：part=home（缺省）/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_slot_daily |
+| `explorer_search` | `GET /index/search/{search}` | 全局搜索（地址/别名/代币/SFT/交易哈希/区块高度） |
+| `explorer_block` | `GET /index/block/{block}` | 区块详情（交易数/成功失败/转账/gas + 区块头） |
+| `explorer_account` | `GET /index/account/{account}` 及子列表 | 账户画像：view=info（缺省）/token_list/owned_token_list/holder_sft_list/owned_sft_list/token_allocation_list/tx_list/sft_holder_tokens |
+| `explorer_token` | `GET /index/token_list` 等 | 代币浏览：view=list/info/holders/transfers/txs（传 token 缺省 info，不传缺省 list） |
+| `explorer_sft` | `GET /index/sft_list` 等 | SFT 浏览：view=list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities |
+| `explorer_validators` | `GET /index/validator/*` | 验证者：view=overview（缺省）/active/pending |
+| `explorer_did` | `GET /index/did/*` | DID 概览（view=overview）与 VC 组织列表（view=vc_orgs） |
+| `explorer_list` | `GET /index/tx_list` 等 | 全局列表：type=tx（缺省，可按 block_height）/onchain_accounts/mil_holders |
 
 #### 本地工具（1）
 

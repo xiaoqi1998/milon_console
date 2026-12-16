@@ -63,7 +63,8 @@ func rpcCallWithHeaders(t *testing.T, url, method string, params any, headers ma
 // 的 want 列表补名。2026-10 变动：+guide=65；contract_write_multi_agent 与
 // contract_write_multisig 两个壳并入 contract_write 显式 paymentMode（-2）=63；
 // +account_config_list（配置账户脱敏回显）=64。
-const wantToolCount = 50
+// 2026-12：+explorer_* 链上浏览 9 个（scan 索引只读工具组）=59。
+const wantToolCount = 59
 
 func TestToolsListBasics(t *testing.T) {
 	srv := mcpHTTPServer(t, "")
@@ -97,7 +98,11 @@ func TestToolsListBasics(t *testing.T) {
 		// Task 6：高层 flow 工具（4 个）
 		"vc_flow", "sft_flow", "bulk_transfer", "bulk_transfer_status", "transfer_mil", "error_lookup",
 		// Task 8：配置账户脱敏回显（1 个）
-		"account_config_list"}
+		"account_config_list",
+		// 链上浏览：scan 索引只读工具组（9 个，2026-12）
+		"explorer_overview", "explorer_search", "explorer_block",
+		"explorer_account", "explorer_token", "explorer_sft",
+		"explorer_validators", "explorer_did", "explorer_list"}
 	for _, w := range want {
 		found := false
 		for _, n := range names {
@@ -637,13 +642,13 @@ func TestSchemaRequiredMatchesREST(t *testing.T) {
 		// Task 3：contract.go appName/methodName/paymentMode/instructions 均
 		// binding:"required"；transaction_handler.go/view_handler.go postcard
 		// binding:"required"
-		"contract_read":           {"appName", "methodName"},
-		"contract_read_multi":     {"instructions"},
-		"contract_simulate":       {"appName", "methodName", "paymentMode"},
-		"contract_multi":            {"action", "instructions", "paymentMode"},
-		"tx_raw":                    {"action", "transactionPostcard"},
-		"view_call":                 {"mode", "transactionPostcard"},
-		"contract_write":          {"appName", "methodName", "paymentMode"},
+		"contract_read":       {"appName", "methodName"},
+		"contract_read_multi": {"instructions"},
+		"contract_simulate":   {"appName", "methodName", "paymentMode"},
+		"contract_multi":      {"action", "instructions", "paymentMode"},
+		"tx_raw":              {"action", "transactionPostcard"},
+		"view_call":           {"mode", "transactionPostcard"},
+		"contract_write":      {"appName", "methodName", "paymentMode"},
 		// multi-agent/multisig 两个 MCP 壳已移除（2026-10 瘦身）：REST 端点保留，
 		// MCP 侧统一走 contract_write 显式 paymentMode
 		// Task 4：util.go 四 handler 均空值 400；vc_attestation_handler.go
@@ -657,11 +662,11 @@ func TestSchemaRequiredMatchesREST(t *testing.T) {
 		// 细粒度端点 alias/label/serviceEndpoint/id/avatarUri/newPublicKey 空 400；
 		// saved_instruction_handler.go name/appName/methodName binding required，
 		// id 为路由 param
-		"did_create":               {"privateKey", "address"},
-		"did_update":               {"action", "privateKey", "address"},
+		"did_create": {"privateKey", "address"},
+		"did_update": {"action", "privateKey", "address"},
 		// upsert 必填性按模式分流（新建 name/appName/methodName 由 handler 校验）
-		"saved_instruction_upsert":  {},
-		"saved_instruction_query":   {},
+		"saved_instruction_upsert": {},
+		"saved_instruction_query":  {},
 		"did_deactivate":           {"privateKey", "address"},
 		"did_name_binding":         {"name"},
 		"did_document":             {"address"},
@@ -678,13 +683,24 @@ func TestSchemaRequiredMatchesREST(t *testing.T) {
 		"bulk_transfer_status": {"id"},
 		// Task 5：privateKey 放开 required——fromAddress 命中已配置操作账户时免传
 		// （transfer_mil_handler.go 显式校验），故必填集只剩 to/amount
-		"transfer_mil":         {"to", "amount"},
-		"error_lookup":         {"query"},
+		"transfer_mil": {"to", "amount"},
+		"error_lookup": {"query"},
 		// guide 为本地工具（guide.go）：topic 必填六选一，q 可选
 		"guide": {"topic"},
 		// Task 8：accounts_config_handler.go List 无任何必填参数
 		// （middleware 解析账户头/env，空集走提示文案分支），emptyArgs 镜像。
 		"account_config_list": {},
+		// 链上浏览 explorer_*（scan 索引只读工具组）：schema 只锁路径级必填，
+		// 视图必填项（如 token/sft/slot）由 explorer.go 回调按 view 校验后回错误信封。
+		"explorer_overview":   {},
+		"explorer_search":     {"q"},
+		"explorer_block":      {"height"},
+		"explorer_account":    {"address"},
+		"explorer_token":      {},
+		"explorer_sft":        {},
+		"explorer_validators": {},
+		"explorer_did":        {},
+		"explorer_list":       {},
 	}
 	if len(want) != wantToolCount {
 		t.Fatalf("用例表=%d, want %d（新工具须回 handler 事实源核对后补行）", len(want), wantToolCount)
@@ -814,19 +830,21 @@ func TestToolInventory(t *testing.T) {
 
 	// 分组抽查
 	spot := map[string]string{
-		"network_list":           "网络",
-		"tx_get":                 "交易查询",
-		"tx_raw":                 "原始交易",
-		"contract_write":         "合约调用",
-		"view_call":              "合约调用",
-		"util_sign":              "密钥与签名",
-		"vc_attestation":         "VC 凭证",
-		"did_document":           "DID",
+		"network_list":             "网络",
+		"tx_get":                   "交易查询",
+		"tx_raw":                   "原始交易",
+		"contract_write":           "合约调用",
+		"view_call":                "合约调用",
+		"util_sign":                "密钥与签名",
+		"vc_attestation":           "VC 凭证",
+		"did_document":             "DID",
 		"saved_instruction_upsert": "保存指令",
-		"vc_flow":                "高层编排",
-		"sft_flow":               "高层编排",
-		"bulk_transfer_status":   "高层编排",
-		"guide":                  "快速手册",
+		"vc_flow":                  "高层编排",
+		"sft_flow":                 "高层编排",
+		"bulk_transfer_status":     "高层编排",
+		"guide":                    "快速手册",
+		"explorer_overview":        "链上浏览",
+		"explorer_sft":             "链上浏览",
 	}
 	for name, want := range spot {
 		if got := groupOf[name]; got != want {
@@ -1157,7 +1175,6 @@ func TestVcAttestationStructuredOutput(t *testing.T) {
 		t.Errorf("structured.data 应为披露文档: %v", sc["data"])
 	}
 }
-
 
 // TestContractReadMultiViewQuery：view 必须作为 query 参数透传（2026-11-30 批三）。
 //

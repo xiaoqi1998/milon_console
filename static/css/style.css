@@ -4437,3 +4437,88 @@ body {
 .seed-run-st.seed-st-ok, .seed-run-st.seed-st-expected { color: var(--success); }
 .seed-run-all { margin-top: 8px; }
 .seed-run-all > summary { cursor: pointer; font-size: 12px; color: var(--text-muted); }
+
+/* ==================== 链上浏览（scan 索引直连） ==================== */
+.explorer-search-box { display: flex; gap: 6px; margin: 4px 0 10px; }
+.explorer-search-input { min-width: 0; flex: 1; width: 100%; }
+.explorer-src-line { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 4px; }
+.explorer-netbanner { display: flex; gap: 8px; align-items: center; padding: 8px 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid rgba(217, 193, 92, 0.4); background: rgba(217, 193, 92, 0.08); color: var(--warning); font-size: 12px; }
+.explorer-aside-card { border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); padding: 10px 12px; }
+.explorer-aside-card h4 { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.explorer-quick-row { display: flex; gap: 6px; }
+.explorer-quick-row .seed-search { min-width: 0; flex: 1; width: 100%; }
+.explorer-link { color: var(--accent); text-decoration: none; }
+.explorer-link:hover { text-decoration: underline; }
+.explorer-linkbtn { background: none; border: none; padding: 0; color: var(--accent); cursor: pointer; font-family: inherit; font-size: inherit; text-align: left; }
+.explorer-linkbtn:hover { text-decoration: underline; }
+.explorer-addr { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; }
+.explorer-addr .explorer-link { word-break: break-all; }
+.explorer-copy { background: none; border: none; padding: 0 2px; color: var(--text-muted); font-size: 10.5px; cursor: pointer; flex: none; }
+.explorer-copy:hover { color: var(--accent); }
+.explorer-alias { font-weight: 600; }
+.explorer-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); margin-bottom: 16px; overflow: hidden; }
+.explorer-kpi { padding: 12px 14px; border-right: 1px solid var(--border-color); }
+.explorer-kpi:last-child { border-right: none; }
+.explorer-kpi .v { font: 600 18px/1.3 var(--mono-font, monospace); color: var(--text-primary); word-break: break-all; }
+.explorer-kpi .l { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.explorer-kpi .s { font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+.explorer-empty { padding: 28px 16px; text-align: center; border: 1px dashed var(--border-light); border-radius: var(--radius-lg); color: var(--text-muted); font-size: 13px; display: flex; flex-direction: column; gap: 4px; margin-bottom: 14px; }
+.explorer-empty b { color: var(--text-secondary); font-weight: 600; }
+.explorer-degraded { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 12px; border-radius: 8px; border: 1px solid rgba(217, 126, 110, 0.4); background: rgba(217, 126, 110, 0.08); color: var(--error); font-size: 12.5px; }
+.explorer-degraded-msg { flex: 1; min-width: 180px; }
+.explorer-skel { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+.explorer-skel-row { height: 28px; border-radius: 6px; background: linear-gradient(90deg, var(--bg-tertiary) 25%, var(--bg-secondary) 37%, var(--bg-tertiary) 63%); background-size: 400% 100%; animation: explorerSkel 1.3s ease infinite; }
+@keyframes explorerSkel { 0% { background-position: 100% 0; } 100% { background-position: 0 0; } }
+.explorer-pager { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.explorer-pager .btn[disabled] { opacity: 0.45; cursor: default; }
+.explorer-tbl { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.explorer-tbl th, .explorer-tbl td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border-color); vertical-align: top; }
+.explorer-tbl th { font-size: 11px; font-weight: 600; color: var(--text-muted); white-space: nowrap; background: var(--bg-tertiary); }
+.explorer-tbl td { word-break: break-word; }
+.explorer-tbl tr:last-child td { border-bottom: none; }
+.explorer-tbl .num { text-align: right; font-family: var(--mono-font, monospace); white-space: nowrap; }
+.explorer-tbl-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-lg); background: var(--bg-secondary); margin-bottom: 14px; }
+.explorer-tbl-wrap .explorer-tbl th:first-child, .explorer-tbl-wrap .explorer-tbl td:first-child { padding-left: 12px; }
+.explorer-chart { width: 100%; height: 150px; display: block; }
+.explorer-chart-legend { display: flex; gap: 12px; align-items: center; font-size: 11.5px; color: var(--text-muted); margin-top: 4px; flex-wrap: wrap; }
+.explorer-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.explorer-subtab { padding: 3px 10px; border-radius: 12px; border: 1px solid var(--border-color); background: var(--bg-secondary); color: var(--text-secondary); font-size: 12px; cursor: pointer; }
+.explorer-subtab.active { color: var(--accent); border-color: var(--accent-line); background: var(--accent-dim); }
+.explorer-kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 12.5px; margin: 0; }
+.explorer-kv dt { color: var(--text-muted); }
+.explorer-kv dd { margin: 0; word-break: break-all; }
+.explorer-mono { font-family: var(--mono-font, monospace); font-size: 12px; }
+.explorer-sub { color: var(--text-muted); font-size: 11.5px; }
+.explorer-hex { font-family: var(--mono-font, monospace); font-size: 11px; word-break: break-all; }
+.explorer-grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 900px) { .explorer-grid2 { grid-template-columns: 1fr; } }
+/* 交易抽屉 */
+.explorer-drawer-mask { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); opacity: 0; pointer-events: none; transition: opacity 0.18s; z-index: 90; }
+.explorer-drawer-mask.open { opacity: 1; pointer-events: auto; }
+.explorer-drawer { position: fixed; top: 0; right: 0; height: 100%; width: min(460px, 94vw); background: var(--bg-primary); border-left: 1px solid var(--border-color); z-index: 91; transform: translateX(100%); transition: transform 0.2s ease; display: flex; flex-direction: column; }
+.explorer-drawer.open { transform: translateX(0); box-shadow: -12px 0 32px rgba(0, 0, 0, 0.35); }
+.explorer-drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 16px; border-bottom: 1px solid var(--border-color); flex: none; }
+.explorer-drawer-head h3 { font-size: 14px; font-weight: 600; }
+.explorer-drawer-body { padding: 14px 16px 24px; overflow: auto; }
+.explorer-tx-headline { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 10px; word-break: break-all; }
+.explorer-tx-headline .mono { flex: 1; min-width: 0; }
+.explorer-tx-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.explorer-tx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 12px; }
+.explorer-tx-grid > div { display: flex; flex-direction: column; gap: 2px; }
+.explorer-tx-grid .k { font-size: 11px; color: var(--text-muted); }
+.explorer-tx-grid .v { font-size: 12.5px; word-break: break-word; }
+.explorer-tx-sec { margin-bottom: 12px; }
+.explorer-tx-sec h4 { font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.explorer-tx-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12px; }
+.explorer-tx-list li { word-break: break-all; }
+/* 测试数据 · 链上索引核对 */
+.explorer-check-sum { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; font-size: 12px; align-items: center; }
+.explorer-check-tbl td.ok { color: var(--success); }
+.explorer-check-tbl td.warn { color: var(--warning); }
+.explorer-check-tbl td.err { color: var(--error); }
+.explorer-check-tbl td.miss { color: var(--text-muted); }
+.explorer-toolbar-row { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; max-width: 520px; }
+.explorer-toolbar-row .seed-search { flex: 1; min-width: 0; }
+.explorer-quick-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.explorer-bar { flex: 1; height: 6px; background: var(--bg-tertiary); border-radius: 3px; overflow: hidden; min-width: 80px; margin-top: 5px; }
+.explorer-bar i { display: block; height: 100%; background: var(--accent); }
