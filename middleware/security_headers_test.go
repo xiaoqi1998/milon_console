@@ -34,6 +34,11 @@ func TestSecurityHeaders(t *testing.T) {
 		if !strings.Contains(csp, "script-src 'self'") {
 			t.Fatalf("%s: CSP missing script-src 'self': %q", path, csp)
 		}
+		// 「链上浏览」前端直连 scan 索引：connect-src 必须放行该固定源，否则
+		// 浏览器 fetch 被 CSP 拦成 Failed to fetch
+		if !strings.Contains(csp, "connect-src 'self' https://scan.milonlabs.com") {
+			t.Fatalf("%s: CSP connect-src must allow scan index: %q", path, csp)
+		}
 		if got := resp.Header().Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Fatalf("%s: X-Content-Type-Options = %q, want nosniff", path, got)
 		}
