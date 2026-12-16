@@ -502,7 +502,17 @@
   function explorerGo(hash) {
     var h = String(hash || '#explorer/overview');
     if (typeof location === 'undefined') return;
-    if (location.hash === h) { explorerRoute(); return; }
+    if (location.hash === h) {
+      // 同 hash 不会再触发 hashchange：若当前不在「链上浏览」视图（例如控制台
+      // 响应面板点「在链上浏览打开账户/区块」回到先前看过的同一目标），必须先
+      // 切视图，否则只在隐藏的 explorer 容器里渲染，表现为按钮点击无效。
+      if (typeof state !== 'undefined' && state && state.currentView && state.currentView !== 'explorer' && typeof switchView === 'function') {
+        switchView('explorer');
+      } else {
+        explorerRoute();
+      }
+      return;
+    }
     location.hash = h;
   }
 

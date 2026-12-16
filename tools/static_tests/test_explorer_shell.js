@@ -137,6 +137,9 @@ check('所有 explorer 脚本已引入', ['explorer_shell.js', 'explorer_overvie
   'explorer_validator.js', 'explorer_check.js'].every(n => htmlSrc.indexOf('/static/js/' + n) >= 0));
 check('app.js switchView 调 explorerEnter', appSrc.indexOf("viewName === 'explorer' && typeof explorerEnter === 'function'") >= 0);
 check('style.css 含 explorer 样式', cssSrc.indexOf('.explorer-kpis') >= 0 && cssSrc.indexOf('.explorer-drawer') >= 0);
+const goRegion = jsSrc.slice(jsSrc.indexOf('function explorerGo'), jsSrc.indexOf('function explorerNavTarget'));
+check('explorerGo 同 hash 且非 explorer 视图时先切视图（修复控制台回跳按钮无效）',
+  goRegion.indexOf('location.hash === h') >= 0 && goRegion.indexOf("currentView !== 'explorer'") >= 0 && goRegion.indexOf("switchView('explorer')") >= 0);
 const scanRegion = jsSrc.slice(jsSrc.indexOf('function explorerFetchOnce'), jsSrc.indexOf('function explorerTouchUpdated'));
 check('scan 直连区域不经过 apiFetch', scanRegion.indexOf('apiFetch') < 0 && scanRegion.indexOf('explorerFetchOnce(') >= 0 && scanRegion.indexOf('explorerBuildUrl(') >= 0);
 
