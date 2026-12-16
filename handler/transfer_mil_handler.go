@@ -57,15 +57,17 @@ func (h *ContractHandler) TransferMil(c *gin.Context) {
 		return
 	}
 
-	keyType := req.KeyType
-	if keyType == "" {
-		keyType = "secp256k1" // 与 account_generate 缺省一致
-	}
 	sk, err := crypto.SecretKeyerFromStringRelaxed(req.PrivateKey)
 	if err != nil {
 		logSDKError(c, "TransferMil", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid privateKey: "+err.Error(), nil))
 		return
+	}
+	// 抗量子兜底：keyType 缺省且私钥为 1281 字节 FN-DSA-512 时自动识别为 fndsa512；
+	// 经典 32 字节缺省 secp256k1（与 account_generate 缺省一致）。
+	keyType := types.NormalizeKeyTypeForKey(sk, req.KeyType)
+	if keyType == "" {
+		keyType = "secp256k1"
 	}
 	// fndsa512：Go SDK 无法从私钥派生公钥（FnDsa512Public 为 TODO not
 	// implemented），必须显式传 publicKey（account_generate 已返回）；
@@ -104,6 +106,7 @@ func (h *ContractHandler) TransferMil(c *gin.Context) {
 		PayerPrivateKey: req.PrivateKey,
 		PayerAddress:    fromAddr,
 		SignatureMode:   json.RawMessage(`{"type":"pubkey","publicKey":"` + pk.ToHex() + `"}`),
+		KeyType:         keyType,
 	}
 
 	mc := middleware.ClientFrom(c)

@@ -223,9 +223,11 @@ func ParseSignerList(signers []SignerEntry, requirePrivateKey bool) ([]crypto.Ad
 }
 
 // derivePubKeyByType 按曲线名从私钥派生公钥；keyType 空串缺省 secp256k1
-// （与全服务端约定一致：32 字节经典私钥的曲线由调用方声明）。
+// （与全服务端约定一致：32 字节经典私钥的曲线由调用方声明；1281 字节抗量子
+// 私钥则自动识别为 fndsa512）。
 // fndsa512 无法从私钥派生（Go SDK 未实现），返回明确指引。
 func derivePubKeyByType(sk crypto.SecretKeyer, keyType string) (*crypto.PublicKey, error) {
+	keyType = NormalizeKeyTypeForKey(sk, keyType)
 	if keyType == "" {
 		keyType = "secp256k1"
 	}
@@ -243,4 +245,14 @@ func derivePubKeyByType(sk crypto.SecretKeyer, keyType string) (*crypto.PublicKe
 	default:
 		return nil, fmt.Errorf("unsupported keyType: %s (supported: secp256k1, ed25519, bls12381, fndsa512)", keyType)
 	}
+}
+
+// NormalizeKeyTypeForKey 结合已解析私钥形态推断/归一曲线声明：
+//   - keyType 缺省且私钥为 FN-DSA-512（1281 字节抗量子完整私钥）→ 自动识别为 fndsa512；
+//   - 其余原样返回（空串缺省由调用方按 secp256k1 处理，32 字节经典曲线由调用方声明）。
+func NormalizeKeyTypeForKey(sk crypto.SecretKeyer, keyType string) string {
+	if keyType == "" && sk != nil && crypto.AsFnDsa512SecretKey(sk) != nil {
+		return "fndsa512"
+	}
+	return keyType
 }

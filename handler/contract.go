@@ -625,6 +625,8 @@ func (h *ContractHandler) dispatchSimulate(mc *milon.Client, req *simulateContra
 //     明确指引显式传公钥）；无私钥时账户已上链且唯一签名者 → 缺省签名者列表模式，
 //     否则返回附示例的可自纠错误。
 func (h *ContractHandler) parsePayerAndMode(mc *milon.Client, addrStr string, sigModeRaw json.RawMessage, sk crypto.SecretKeyer, keyType string) (crypto.Address, lib.AccountSignatureMode, error) {
+	// 抗量子兜底：keyType 缺省且私钥为 1281 字节 FN-DSA-512 时自动识别为 fndsa512
+	keyType = types.NormalizeKeyTypeForKey(sk, keyType)
 	modeType, pkBase58, msIndex, err := types.ParseSignatureModeParts(sigModeRaw)
 	if err != nil {
 		return crypto.Address{}, nil, err
@@ -653,7 +655,7 @@ func (h *ContractHandler) parsePayerAndMode(mc *milon.Client, addrStr string, si
 			}
 			addr = *derived
 		case sk != nil:
-			pk, derr := derivePublicKeyByType(sk, keyTypeOrDefault(keyType))
+			pk, derr := derivePublicKeyByType(sk, keyType)
 			if derr != nil {
 				// 2026-11-30 批一：fndsa512 无法派生时不能只说「无法派生」，
 				// 要指出正确出路（显式传 publicKey），且不暗示「私钥可自动派生」。

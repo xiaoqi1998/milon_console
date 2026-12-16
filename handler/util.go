@@ -106,12 +106,6 @@ func (h *UtilHandler) DerivePublicKey(c *gin.Context) {
 		return
 	}
 
-	if req.KeyType == "" {
-		logParamError(c, "DerivePublicKey", fmt.Errorf("keyType is required"))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "keyType is required", nil))
-		return
-	}
-
 	sk, err := crypto.SecretKeyerFromStringRelaxed(req.PrivateKey)
 	if err != nil {
 		logSDKError(c, "DerivePublicKey", err)
@@ -119,7 +113,15 @@ func (h *UtilHandler) DerivePublicKey(c *gin.Context) {
 		return
 	}
 
-	pk, err := derivePublicKeyByType(sk, req.KeyType)
+	// 抗量子兜底：keyType 缺省且私钥为 1281 字节 FN-DSA-512 时自动识别为 fndsa512
+	keyType := types.NormalizeKeyTypeForKey(sk, req.KeyType)
+	if keyType == "" {
+		logParamError(c, "DerivePublicKey", fmt.Errorf("keyType is required"))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "keyType is required", nil))
+		return
+	}
+
+	pk, err := derivePublicKeyByType(sk, keyType)
 	if err != nil {
 		logParamError(c, "DerivePublicKey", err)
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, err.Error(), nil))
@@ -128,7 +130,7 @@ func (h *UtilHandler) DerivePublicKey(c *gin.Context) {
 
 	resp := derivePublicKeyResponse{
 		PublicKey:  pk.ToHex(),
-		KeyType:    req.KeyType,
+		KeyType:    keyType,
 		PrivateKey: sk.ToHex(),
 	}
 
@@ -175,12 +177,6 @@ func (h *UtilHandler) SignMessage(c *gin.Context) {
 		return
 	}
 
-	if req.KeyType == "" {
-		logParamError(c, "SignMessage", fmt.Errorf("keyType is required"))
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "keyType is required", nil))
-		return
-	}
-
 	msg := decodeMessageFlexible(req.Message)
 
 	sk, err := crypto.SecretKeyerFromStringRelaxed(req.PrivateKey)
@@ -190,9 +186,17 @@ func (h *UtilHandler) SignMessage(c *gin.Context) {
 		return
 	}
 
+	// 抗量子兜底：keyType 缺省且私钥为 1281 字节 FN-DSA-512 时自动识别为 fndsa512
+	keyType := types.NormalizeKeyTypeForKey(sk, req.KeyType)
+	if keyType == "" {
+		logParamError(c, "SignMessage", fmt.Errorf("keyType is required"))
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "keyType is required", nil))
+		return
+	}
+
 	// fndsa512：Go 无法从私钥派生公钥，须显式传 publicKey（SignFor 需要）
 	var pk *crypto.PublicKey
-	if req.KeyType == "fndsa512" {
+	if keyType == "fndsa512" {
 		if req.PublicKey == "" {
 			c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
 				"keyType fndsa512 需显式传 publicKey（Go 无法从私钥派生公钥；account_generate 返回里有）", nil))
@@ -200,7 +204,7 @@ func (h *UtilHandler) SignMessage(c *gin.Context) {
 		}
 		pk, err = crypto.NewPublicKeyFromStringRelaxed(req.PublicKey)
 	} else {
-		pk, err = derivePublicKeyByType(sk, req.KeyType)
+		pk, err = derivePublicKeyByType(sk, keyType)
 	}
 	if err != nil {
 		logParamError(c, "SignMessage", err)
@@ -331,7 +335,8 @@ func hexEncodeRaw(b []byte) string {
 // 错误文案纪律：绝不出现「可自动派生」这类会误导的措辞——fndsa512 恰恰
 // 派生不出来，正是评测者被引向错误方向的原因。
 func deriveOrLookupPublicKey(mc *milon.Client, sk crypto.SecretKeyer, keyType string, addr crypto.Address) (*crypto.PublicKey, error) {
-	keyType = keyTypeOrDefault(keyType)
+	// 抗量子兜底：keyType 缺省且私钥为 1281 字节 FN-DSA-512 时自动识别为 fndsa512
+	keyType = keyTypeOrDefault(types.NormalizeKeyTypeForKey(sk, keyType))
 
 	if keyType != "fndsa512" {
 		return derivePublicKeyByType(sk, keyType)
@@ -378,6 +383,11 @@ func deriveOrLookupPublicKey(mc *milon.Client, sk crypto.SecretKeyer, keyType st
 		addr)
 }
 func derivePublicKeyByType(sk crypto.SecretKeyer, keyType string) (*crypto.PublicKey, error) {
+	// 抗量子兜底：keyType 缺省且私钥为 1281 字节 FN-DSA-512 时自动识别为 fndsa512
+	keyType = types.NormalizeKeyTypeForKey(sk, keyType)
+	if keyType == "" {
+		keyType = "secp256k1"
+	}
 	switch keyType {
 	case "secp256k1":
 		classicalSk := crypto.AsClassicalSecretKey(sk)

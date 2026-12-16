@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -44,6 +45,7 @@ type SavedInstruction struct {
 	PayerAddress    string          `json:"payerAddress,omitempty"`
 	PayerPrivateKey string          `json:"payerPrivateKey,omitempty"`
 	SignatureMode   json.RawMessage `json:"signatureMode,omitempty"`
+	KeyType         string          `json:"keyType,omitempty"`
 
 	// For unified_dual_sign
 	IxAddress       string          `json:"ixAddress,omitempty"`
@@ -227,6 +229,7 @@ type createSavedInstructionRequest struct {
 	PayerAddress    string              `json:"payerAddress"`
 	PayerPrivateKey string              `json:"payerPrivateKey"`
 	SignatureMode   json.RawMessage     `json:"signatureMode"`
+	KeyType         string              `json:"keyType"`
 	IxAddress       string              `json:"ixAddress"`
 	IxPrivateKey    string              `json:"ixPrivateKey"`
 	IxSignatureMode json.RawMessage     `json:"ixSignatureMode"`
@@ -244,6 +247,7 @@ type updateSavedInstructionRequest struct {
 	PayerAddress    *string             `json:"payerAddress"`
 	PayerPrivateKey *string             `json:"payerPrivateKey"`
 	SignatureMode   json.RawMessage     `json:"signatureMode"`
+	KeyType         *string             `json:"keyType"`
 	IxAddress       *string             `json:"ixAddress"`
 	IxPrivateKey    *string             `json:"ixPrivateKey"`
 	IxSignatureMode json.RawMessage     `json:"ixSignatureMode"`
@@ -296,6 +300,7 @@ func (h *SavedInstructionHandler) CreateSavedInstruction(c *gin.Context) {
 		PayerAddress:    req.PayerAddress,
 		PayerPrivateKey: req.PayerPrivateKey,
 		SignatureMode:   req.SignatureMode,
+		KeyType:         req.KeyType,
 		IxAddress:       req.IxAddress,
 		IxPrivateKey:    req.IxPrivateKey,
 		IxSignatureMode: req.IxSignatureMode,
@@ -377,6 +382,9 @@ func (h *SavedInstructionHandler) UpdateSavedInstruction(c *gin.Context) {
 	if req.SignatureMode != nil {
 		item.SignatureMode = req.SignatureMode
 	}
+	if req.KeyType != nil {
+		item.KeyType = *req.KeyType
+	}
 	if req.IxAddress != nil {
 		item.IxAddress = *req.IxAddress
 	}
@@ -433,8 +441,41 @@ type executeSavedInstructionRequest struct {
 	PayerPrivateKey string              `json:"payerPrivateKey"`
 	IxPrivateKey    string              `json:"ixPrivateKey"`
 	OwnerPrivateKey string              `json:"ownerPrivateKey"`
+	KeyType         string              `json:"keyType"`
+	PublicKey       string              `json:"publicKey"`
 	Signers         []types.SignerEntry `json:"signers"`
 	GasPayer        *types.SignerEntry  `json:"gasPayer"`
+}
+
+// injectSigModePublicKey 把 send 请求体临时提供的 publicKey 补进 signatureMode。
+// fndsa512 抗量子私钥无法从私钥派生公钥，执行方可在请求里显式带 publicKey；
+// 已有有效 publicKey（非空且非 UI 占位串）时不覆盖；signatureMode 为空时按
+// pubkey 模式生成。
+func injectSigModePublicKey(raw json.RawMessage, publicKey string) json.RawMessage {
+	publicKey = strings.TrimSpace(publicKey)
+	if publicKey == "" {
+		return raw
+	}
+	if len(raw) == 0 || strings.TrimSpace(string(raw)) == "null" {
+		return json.RawMessage(fmt.Sprintf(`{"type":"pubkey","publicKey":%q}`, publicKey))
+	}
+	var m map[string]any
+	if err := json.Unmarshal(raw, &m); err != nil || m == nil {
+		return raw
+	}
+	cur, _ := m["publicKey"].(string)
+	if cur != "" && cur != "base58公钥" && cur != "<base58公钥>" {
+		return raw
+	}
+	m["publicKey"] = publicKey
+	if _, ok := m["type"]; !ok {
+		m["type"] = "pubkey"
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return raw
+	}
+	return out
 }
 
 // mergeSigners 把请求方临时提供的签名密钥按地址合并进存储的 signer 配置
@@ -634,6 +675,9 @@ func (h *SavedInstructionHandler) executeSend(c *gin.Context, mc *milon.Client, 
 	work.PayerPrivateKey = req.PayerPrivateKey
 	work.IxPrivateKey = req.IxPrivateKey
 	work.OwnerPrivateKey = req.OwnerPrivateKey
+	if req.KeyType != "" {
+		work.KeyType = req.KeyType
+	}
 	work.Signers = mergeSigners(item.Signers, req.Signers)
 	if req.GasPayer != nil {
 		if item.GasPayer != nil && item.GasPayer.Address != "" && item.GasPayer.Address == req.GasPayer.Address {
@@ -666,9 +710,9 @@ func (h *SavedInstructionHandler) executeSend(c *gin.Context, mc *milon.Client, 
 	// 地址即引用：存储侧只绑地址无密钥（scrubSecrets 不变量），send 时按地址
 	// 从本请求配置账户回填一次性私钥——仍过境即焚，不落盘。
 	fillFromConfiguredAccounts(c,
-		accountRole{Addr: &work.PayerAddress, Priv: &work.PayerPrivateKey, SigMode: &work.SignatureMode},
-		accountRole{Addr: &work.IxAddress, Priv: &work.IxPrivateKey, SigMode: &work.IxSignatureMode},
-		accountRole{Addr: &work.OwnerAddress, Priv: &work.OwnerPrivateKey},
+		accountRole{Addr: &work.PayerAddress, Priv: &work.PayerPrivateKey, SigMode: &work.SignatureMode, KeyType: &work.KeyType},
+		accountRole{Addr: &work.IxAddress, Priv: &work.IxPrivateKey, SigMode: &work.IxSignatureMode, KeyType: &work.KeyType},
+		accountRole{Addr: &work.OwnerAddress, Priv: &work.OwnerPrivateKey, KeyType: &work.KeyType},
 	)
 	for i := range work.Signers {
 		s := &work.Signers[i]
@@ -677,6 +721,18 @@ func (h *SavedInstructionHandler) executeSend(c *gin.Context, mc *milon.Client, 
 	if work.GasPayer != nil {
 		g := work.GasPayer
 		fillFromConfiguredAccounts(c, accountRole{Addr: &g.Address, Priv: &g.PrivateKey, SigMode: &g.SignatureMode, KeyType: &g.KeyType})
+	}
+
+	// fndsa512 抗量子私钥：send 请求体可临时提供 publicKey，补齐签名模式里缺失的公钥。
+	if req.PublicKey != "" {
+		work.SignatureMode = injectSigModePublicKey(work.SignatureMode, req.PublicKey)
+		work.IxSignatureMode = injectSigModePublicKey(work.IxSignatureMode, req.PublicKey)
+		for i := range work.Signers {
+			work.Signers[i].SignatureMode = injectSigModePublicKey(work.Signers[i].SignatureMode, req.PublicKey)
+		}
+		if work.GasPayer != nil {
+			work.GasPayer.SignatureMode = injectSigModePublicKey(work.GasPayer.SignatureMode, req.PublicKey)
+		}
 	}
 
 	if err := requireSendKeys(&work); err != nil {

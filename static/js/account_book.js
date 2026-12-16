@@ -31,9 +31,13 @@ function bookNormalizeImport(parsed) {
   return flat.map(function (e) {
     if (!e || !e.name) throw new Error('条目缺 name(name 即 ID,同名覆盖)');
     if (!e.privateKey && !e.address) throw new Error(e.name + ': 私钥与地址至少给一');
+    var kt = e.keyType || accountBookGuessKeyType(e.privateKey) || 'secp256k1';
+    if (kt === 'fndsa512' && e.privateKey && !e.publicKey) {
+      throw new Error(e.name + ': fndsa512 抗量子私钥必须同时提供 publicKey(897 字节,account_generate 返回里有)');
+    }
     return {
       name: e.name, address: e.address || '', privateKey: e.privateKey || '',
-      publicKey: e.publicKey || '', keyType: e.keyType || 'secp256k1',
+      publicKey: e.publicKey || '', keyType: kt,
       note: e.note || '',
     };
   });
@@ -182,11 +186,10 @@ function accountBookFormPanel() {
   return p;
 }
 
-// keyType 启发:私钥形状 → 缺省曲线(可改)。2562 hex = fndsa512 完整私钥。
+// keyType 启发:私钥形状 → 缺省曲线(可改)。复用手写识别助手:
+// 2562 位 hex 或 base58 解码后 1281 字节 = fndsa512 完整私钥。
 function accountBookGuessKeyType(priv) {
-  var s = String(priv || '').trim();
-  if (/^[0-9a-fA-F]{2562}$/.test(s)) return 'fndsa512';
-  if (/^[1-9A-HJ-NP-Za-km-z]{340,400}$/.test(s)) return 'fndsa512'; // base58 长串
+  if (typeof guessPrivateKeyType === 'function') return guessPrivateKeyType(priv) || 'secp256k1';
   return 'secp256k1';
 }
 
@@ -210,6 +213,7 @@ function renderAccountBookForm() {
     keySel.appendChild(o);
   });
   var privIn = el('textarea', { placeholder: '私钥(hex/base58);fndsa512 完整私钥 2562 位 hex 也可直接粘贴;留空则只建地址簿条目', style: 'min-height:60px;width:100%;font-family:monospace' });
+  var pkIn = el('input', { type: 'text', placeholder: '公钥(hex/base58);fndsa512 必填 897 字节(1794 位 hex)', style: 'flex:1' });
   var addrIn = el('input', { type: 'text', placeholder: '地址(选填;留空由服务端从私钥派生)', style: 'flex:1' });
   var noteIn = el('input', { type: 'text', placeholder: '备注(选填)', style: 'flex:1' });
   privIn.addEventListener('input', function () {
@@ -221,19 +225,28 @@ function renderAccountBookForm() {
   panel.appendChild(mk('名称', nameIn));
   panel.appendChild(mk('曲线', keySel));
   panel.appendChild(mk('私钥', privIn));
+  panel.appendChild(mk('公钥', pkIn));
   panel.appendChild(mk('地址', addrIn));
   panel.appendChild(mk('备注', noteIn));
   var submit = el('button', { class: 'btn btn-sm', text: '保存到账号本' });
   submit.addEventListener('click', function () {
+    var keyType = keySel.value;
+    var privateKey = String(privIn.value || '').trim();
+    var publicKey = String(pkIn.value || '').trim();
     var entry = {
       name: String(nameIn.value || '').trim(),
-      keyType: keySel.value,
-      privateKey: String(privIn.value || '').trim(),
+      keyType: keyType,
+      privateKey: privateKey,
+      publicKey: publicKey,
       address: String(addrIn.value || '').trim(),
       note: String(noteIn.value || '').trim(),
     };
     if (!entry.name) { showToast('先填名称', 'warning'); return; }
     if (!entry.privateKey && !entry.address) { showToast('私钥与地址至少填一', 'warning'); return; }
+    if (entry.keyType === 'fndsa512' && entry.privateKey && !entry.publicKey) {
+      showToast('fndsa512 抗量子私钥必须填写公钥（897 字节，account_generate 返回里有）', 'warning');
+      return;
+    }
     apiFetch('/api/tool/account-book', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -275,7 +288,7 @@ function renderAccountBookFromAccounts() {
     row.appendChild(el('span', { class: 'seed-mono', text: a.label || a.address, style: 'min-width:140px' }));
     row.appendChild(el('span', { class: 'seed-mono seed-addr', text: a.address }));
     var ksel = el('select', null);
-    var guess = accountBookGuessKeyType(a.privateKey);
+    var guess = a.keyType || accountBookGuessKeyType(a.privateKey);
     BOOK_KEY_TYPES.forEach(function (k) {
       var o = el('option', { text: k });
       o.value = k;
@@ -304,6 +317,13 @@ function renderAccountBookFromAccounts() {
       });
     });
     if (!entries.length) { showToast('先勾选要导入的账户', 'warning'); return; }
+    for (var ei = 0; ei < entries.length; ei++) {
+      var en = entries[ei];
+      if (en.keyType === 'fndsa512' && en.privateKey && !en.publicKey) {
+        showToast(en.name + ': fndsa512 抗量子私钥必须带公钥(897 字节)', 'warning');
+        return;
+      }
+    }
     apiFetch('/api/tool/account-book', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

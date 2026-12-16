@@ -92,7 +92,7 @@ func (h *FaucetHandler) ClaimFaucet(c *gin.Context) {
 		}
 		mode = lib.PubKeySignatureMode{PublicKey: *pk}
 	case len(req.SignatureMode) == 0:
-		pk, derr := derivePublicKeyByType(sk, keyTypeOrDefault(req.KeyType))
+		pk, derr := derivePublicKeyByType(sk, req.KeyType)
 		if derr != nil {
 			logParamError(c, "ClaimFaucet", derr)
 			// 批一：不再只说「无法派生」，直接给可复制的两条出路。

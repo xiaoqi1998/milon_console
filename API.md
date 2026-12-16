@@ -184,7 +184,7 @@ API returned error status 6: {Message:Account <addr> exists; pubkey mode not all
 | `signers[].address` | string | 是 | 签名者地址（base58） |
 | `signers[].privateKey` | string | 是 | 签名者私钥（hex 或 base58） |
 | `signers[].signatureMode` | object | 否（有 privateKey 时自动派生） | 签名者签名模式 |
-| `signers[].keyType` | string | 否 | 私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `signers[].keyType` | string | 否 | 私钥曲线，缺省 `secp256k1`（1281 字节 fndsa512 私钥缺省时自动识别为 `fndsa512`），仅在自动派生时使用 |
 | `gasPayer` | object | 否 | 独立 gas 付款方，含 `{address, privateKey, signatureMode, keyType?}` |
 | `gasPayer.address` | string | gasPayer 存在时必填 | gas 付款方地址（base58） |
 | `gasPayer.privateKey` | string | gasPayer 存在时必填 | gas 付款方私钥（hex 或 base58） |
@@ -1244,7 +1244,7 @@ curl -X POST "http://localhost:8080/api/read/multi" \
 | `paymentMode` | string | 是 | 支付模式：`unified_payer_all` / `unified_dual_sign` / `unified_payer_only_gas` / `split` / `multi_signer` / `sponsored` |
 | `payerAddress` | string | 有 payerPrivateKey 时可缺省（自动派生） | 付款方地址（base58） |
 | `signatureMode` | object | 可自动派生（见 signatureMode 格式） | 付款方签名模式；缺省时从对应私钥派生公钥模式 |
-| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`；若私钥为 1281 字节 fndsa512（抗量子）且未传则自动识别为 `fndsa512`，仅在自动派生/回查公钥时使用（fndsa512 无法派生公钥，须显式传 `signatureMode.publicKey`） |
 | `ixAddress` | object | dual_sign 模式必填 | 指令账户地址（base58） |
 | `ixSignatureMode` | object | dual_sign 模式必填 | 指令账户签名模式 |
 | `ownerAddress` | string | split 模式可选 | 所有者地址（默认同 payerAddress） |
@@ -1303,7 +1303,7 @@ curl -X POST http://localhost:8080/api/simulate \
 | `payerPrivateKey` | string | 除 split/multi_signer 外必填 | 付款方私钥（hex 或 base58） |
 | `payerAddress` | string | 有 payerPrivateKey 时可缺省（自动派生） | 付款方地址（base58） |
 | `signatureMode` | object | 可自动派生（见 signatureMode 格式） | 付款方签名模式；缺省时从对应私钥派生公钥模式 |
-| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`；若私钥为 1281 字节 fndsa512（抗量子）且未传则自动识别为 `fndsa512`，仅在自动派生/回查公钥时使用（fndsa512 无法派生公钥，须显式传 `signatureMode.publicKey`） |
 | `ixPrivateKey` | string | dual_sign 模式必填 | 指令账户私钥 |
 | `ixAddress` | string | dual_sign 模式必填 | 指令账户地址 |
 | `ixSignatureMode` | object | dual_sign 模式必填 | 指令账户签名模式 |
@@ -1367,7 +1367,7 @@ curl -X POST http://localhost:8080/api/write \
 | `ixPrivateKey` | string | 是 | 指令账户私钥 |
 | `ixAddress` | string | 否（从私钥自动派生） | 指令账户地址（base58） |
 | `ixSignatureMode` | object | 否（从私钥自动派生） | 指令账户签名模式 |
-| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`；若私钥为 1281 字节 fndsa512（抗量子）且未传则自动识别为 `fndsa512`，仅在自动派生/回查公钥时使用（fndsa512 无法派生公钥，须显式传 `signatureMode.publicKey`） |
 
 **请求示例**
 
@@ -1472,7 +1472,7 @@ curl -X POST http://localhost:8080/api/write/multisig \
 | `paymentMode` | string | 是 | 支付模式：`unified_payer_all` / `unified_dual_sign` / `unified_payer_only_gas` / `split` / `multi_signer` / `sponsored` |
 | `payerAddress` | string | 有 payerPrivateKey 时可缺省（自动派生） | 付款方地址（base58） |
 | `signatureMode` | object | 可自动派生（见 signatureMode 格式） | 付款方签名模式；缺省时从对应私钥派生公钥模式 |
-| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`；若私钥为 1281 字节 fndsa512（抗量子）且未传则自动识别为 `fndsa512`，仅在自动派生/回查公钥时使用（fndsa512 无法派生公钥，须显式传 `signatureMode.publicKey`） |
 | `ixAddress` | object | dual_sign 模式必填 | 指令账户地址（base58） |
 | `ixSignatureMode` | object | dual_sign 模式必填 | 指令账户签名模式 |
 | `ownerAddress` | string | split 模式可选 | 所有者地址（默认同 payerAddress） |
@@ -1518,7 +1518,7 @@ curl -X POST http://localhost:8080/api/simulate/multi \
 | `payerPrivateKey` | string | 除 split/multi_signer 外必填 | 付款方私钥（hex 或 base58） |
 | `payerAddress` | string | 有 payerPrivateKey 时可缺省（自动派生） | 付款方地址（base58） |
 | `signatureMode` | object | 可自动派生（见 signatureMode 格式） | 付款方签名模式；缺省时从对应私钥派生公钥模式 |
-| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `keyType` | string | 否 | 各私钥曲线，缺省 `secp256k1`；若私钥为 1281 字节 fndsa512（抗量子）且未传则自动识别为 `fndsa512`，仅在自动派生/回查公钥时使用（fndsa512 无法派生公钥，须显式传 `signatureMode.publicKey`） |
 | `ixPrivateKey` | string | dual_sign 模式必填 | 指令账户私钥 |
 | `ixAddress` | string | dual_sign 模式必填 | 指令账户地址 |
 | `ixSignatureMode` | object | dual_sign 模式必填 | 指令账户签名模式 |
@@ -1801,7 +1801,7 @@ curl http://localhost:8080/api/rpc/resource-paths/a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3
 | `privateKey` | string | 是 | 领取方私钥（hex 或 base58） |
 | `address` | string | 是 | 领取方地址（base58） |
 | `signatureMode` | object | 否（缺省从 privateKey 自动派生） | 签名模式 |
-| `keyType` | string | 否 | 私钥曲线，缺省 `secp256k1`，仅在自动派生时使用 |
+| `keyType` | string | 否 | 私钥曲线，缺省 `secp256k1`（1281 字节 fndsa512 私钥缺省时自动识别为 `fndsa512`），仅在自动派生时使用 |
 
 **请求示例**
 
@@ -1940,7 +1940,7 @@ curl -X POST http://localhost:8080/api/util/address/derive \
 | 字段 | 类型 | 是否必填 | 说明 |
 | --- | --- | --- | --- |
 | `privateKey` | string | 是 | 私钥（hex 或 base58） |
-| `keyType` | string | 是 | 密钥类型：`secp256k1`、`ed25519`、`bls12381`、`fndsa512` |
+| `keyType` | string | 条件必填 | 密钥类型：`secp256k1`、`ed25519`、`bls12381`、`fndsa512`；fndsa512 私钥缺省时自动识别（该曲线无法从私钥派生公钥，返回明确指引） |
 
 **请求示例**
 
@@ -1980,7 +1980,7 @@ curl -X POST http://localhost:8080/api/util/key/derive-public \
 | --- | --- | --- | --- |
 | `privateKey` | string | 是 | 私钥（hex 或 base58） |
 | `message` | string | 是 | 待签名消息：优先按 hex 解码；若 hex 解析失败则按 UTF-8 明文处理（支持中文等非 ASCII 文本） |
-| `keyType` | string | 是 | 密钥类型：`secp256k1`、`ed25519`、`bls12381`、`fndsa512` |
+| `keyType` | string | 条件必填 | 密钥类型：`secp256k1`、`ed25519`、`bls12381`、`fndsa512`；fndsa512 私钥缺省时自动识别（该曲线无法从私钥派生公钥，返回明确指引） |
 
 > **注意**：`message` 同时支持 **hex 编码** 与 **明文** 两种形式。服务端先尝试 hex 解码，失败则回退为 UTF-8 字节直接签名。因此纯 hex 字符组成的明文（如 `"deadbeef"`）存在歧义，会被当作 hex 处理。
 
@@ -3094,7 +3094,7 @@ curl http://localhost:8080/api/tool/seed/dataset
 | `POST` | 批量/单条 upsert（name 为 ID，同名覆盖），返回全量。body 四种形态：平铺数组 / `{accounts:[…]}` / `{owner,users,newUsers}`（sft_1000_testdata.json 三段式可直接粘）/ 单对象 |
 | `DELETE /:name` | 删除单条，返回剩余全量；不存在返回 404 |
 
-条目字段：`{name(必填), address?, privateKey?, publicKey?, keyType?(缺省 secp256k1), note?}`。校验：name 缺失、私钥与地址均缺、私钥无法解析 → 400（错误信息带条目名）。fndsa512 条目公钥无法从私钥派生——自带 `publicKey+address` 直接收录；仅给私钥则 400 提示须带公钥/地址。控制台「账号本」页提供表单逐条录入（曲线缺省 fndsa512,私钥形状自动启发）与「从账户管理导入」勾选,粘贴 JSON 通道保留。
+条目字段：`{name(必填), address?, privateKey?, publicKey?, keyType?(缺省 secp256k1), note?}`。校验：name 缺失、私钥与地址均缺、私钥无法解析 → 400（错误信息带条目名）。fndsa512 条目公钥无法从私钥派生——自带 `publicKey+address` 直接收录；仅给私钥则 400 提示须带公钥/地址。控制台「账号本」页提供表单逐条录入（含公钥输入框，fndsa512 必填；曲线缺省 fndsa512，私钥形状自动启发）与「从账户管理导入」勾选,粘贴 JSON 通道保留。
 
 ```bash
 # 导入 sft_1000_testdata.json 三段式(owner/users/newUsers 一次进)
@@ -3428,6 +3428,8 @@ ZCode / Claude 通用片段：
 | `saved_instruction_update` | PUT /api/saved-instructions/{id}（部分更新：只改传入字段） |
 | `saved_instruction_delete` | DELETE /api/saved-instructions/{id} |
 | `saved_instruction_execute` | POST /api/saved-instructions/{id}/execute |
+
+> send 模式请求体除 `payerPrivateKey` / `ixPrivateKey` / `ownerPrivateKey` 外，还接受 `keyType` 与 `publicKey`（fndsa512 抗量子私钥无法从私钥派生公钥，可由执行方临时提供 `publicKey` 补齐 `signatureMode` 中缺失的公钥；已有有效公钥不覆盖）；保存指令的 `keyType` 字段随配置持久化（不含任何私钥）。
 
 #### Faucet（2）
 

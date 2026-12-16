@@ -172,8 +172,11 @@ async function runSaved(item, mode, ctx, opts) {
     var init = { method: 'POST' };
     // send 模式：签名密钥随请求体临时提供（过境即焚，服务器不存）
     if (mode === 'send' && opts && opts.payerPrivateKey) {
+      var sendBody = { payerPrivateKey: opts.payerPrivateKey };
+      if (opts.keyType) sendBody.keyType = opts.keyType;
+      if (opts.publicKey) sendBody.publicKey = opts.publicKey;
       init.headers = { 'Content-Type': 'application/json' };
-      init.body = JSON.stringify({ payerPrivateKey: opts.payerPrivateKey });
+      init.body = JSON.stringify(sendBody);
     }
     var resp = await apiFetch('/api/saved-instructions/' + item.id + '/execute?mode=' + encodeURIComponent(mode), init);
     var dur = Math.round(performance.now() - start);
@@ -193,13 +196,26 @@ async function runSaved(item, mode, ctx, opts) {
   }
 }
 
+// 已保存指令的 signatureMode 是否已携带有效 publicKey（非 placeholder）
+function savedSigModeHasPublicKey(item) {
+  var sm = item && item.signatureMode;
+  if (typeof sm === 'string') { try { sm = JSON.parse(sm); } catch (e) { sm = null; } }
+  return !!(sm && typeof sm === 'object' && typeof sm.publicKey === 'string' && sm.publicKey && sm.publicKey !== 'base58公钥');
+}
+
+// 活跃账户的签名材料（send 时随请求体临时提供）：privateKey + keyType + publicKey
+function activeAccountSendOpts(acc) {
+  if (!acc) return { payerPrivateKey: '' };
+  var kt = (typeof accountKeyType === 'function') ? accountKeyType(acc) : '';
+  return { payerPrivateKey: acc.privateKey || '', keyType: kt, publicKey: acc.publicKey || '' };
+}
+
 // confirmAndSendSaved：send 上链前的确认弹窗。
 // 服务器不存密钥——签名使用本地当前活跃账户（请求体临时提供，过境即焚）。
 // 弹窗明示将执行的完整参数（尤其转账 to 地址），防"诱导一键签名"：
 // 任何人都能存一条 to=自己地址的指令，靠他人一键执行获利。
 function confirmAndSendSaved(item, ctx) {
   var acc = (typeof getCurrentAccount === 'function') ? getCurrentAccount() : null;
-  var key = (acc && acc.privateKey) ? acc.privateKey : '';
   var pm = item.paymentMode || '';
   var needsMore = (pm === 'unified_dual_sign' || pm === 'multi_signer');
   var modal = buildModalShell('确认上链执行');
@@ -213,12 +229,17 @@ function confirmAndSendSaved(item, ctx) {
   if (needsMore) {
     modal.body.appendChild(el('div', { class: 'si-modal-hint', text: '该指令需要多方签名材料（' + pm + '）：建议「载入表单」后在表单中执行，以提供完整签名配置' }));
   }
+  var needPK = !!(acc && typeof keyTypeNeedsPublicKey === 'function' && keyTypeNeedsPublicKey(accountKeyType(acc)) && !acc.publicKey && !savedSigModeHasPublicKey(item));
+  if (needPK) {
+    modal.body.appendChild(el('div', { class: 'si-modal-hint', text: '当前活跃账户是 fndsa512 抗量子私钥，但缺少公钥（897 字节）：请先在账户管理补 publicKey，或在指令 signatureMode 里填写 publicKey 后再发送' }));
+  }
   modal.footer.appendChild(el('button', {
     class: 'btn btn-danger',
     text: '确认上链',
     onclick: function () {
+      if (needPK) { showToast('fndsa512 抗量子私钥发送需要公钥：请先补 publicKey', 'warning'); return; }
       modal.close();
-      runSaved(item, 'send', ctx, { payerPrivateKey: key });
+      runSaved(item, 'send', ctx, activeAccountSendOpts(acc));
     },
   }));
   modal.open();
@@ -293,7 +314,11 @@ function openSavedExecModal(id) {
       if (picked === 'send') {
         // 服务器不存密钥——send 时用本地活跃账户的密钥临时签名（过境即焚）
         var acc = (typeof getCurrentAccount === 'function') ? getCurrentAccount() : null;
-        runSaved(item, picked, 'console', { payerPrivateKey: (acc && acc.privateKey) || '' });
+        if (acc && typeof keyTypeNeedsPublicKey === 'function' && keyTypeNeedsPublicKey(accountKeyType(acc)) && !acc.publicKey && !savedSigModeHasPublicKey(item)) {
+          showToast('fndsa512 抗量子私钥发送需要公钥：请先在账户管理补 publicKey，或在 signatureMode 填 publicKey', 'warning');
+          return;
+        }
+        runSaved(item, picked, 'console', activeAccountSendOpts(acc));
       } else {
         runSaved(item, picked, 'console');
       }
@@ -349,6 +374,21 @@ function loadSavedIntoIDLForm(item) {
       setPayField('ixPrivateKey', item.ixPrivateKey);
       if (item.signatureMode) setPayField('signatureMode', typeof item.signatureMode === 'string' ? item.signatureMode : JSON.stringify(item.signatureMode, null, 2));
       if (item.ixSignatureMode) setPayField('ixSignatureMode', typeof item.ixSignatureMode === 'string' ? item.ixSignatureMode : JSON.stringify(item.ixSignatureMode, null, 2));
+      // 公钥回填：fndsa512 抗量子私钥无法从私钥派生公钥，从 signatureMode.publicKey 带入表单公钥输入
+      var pkFromMode = '';
+      if (item.signatureMode) {
+        var smObj = item.signatureMode;
+        if (typeof smObj === 'string') { try { smObj = JSON.parse(smObj); } catch (e) { smObj = null; } }
+        if (smObj && typeof smObj.publicKey === 'string' && smObj.publicKey && smObj.publicKey !== 'base58公钥') pkFromMode = smObj.publicKey.trim();
+      }
+      if (pkFromMode) setPayField(item.paymentMode === 'split' ? 'ownerPublicKey' : 'payerPublicKey', pkFromMode);
+      var ixPkFromMode = '';
+      if (item.ixSignatureMode) {
+        var ixSm = item.ixSignatureMode;
+        if (typeof ixSm === 'string') { try { ixSm = JSON.parse(ixSm); } catch (e) { ixSm = null; } }
+        if (ixSm && typeof ixSm.publicKey === 'string' && ixSm.publicKey && ixSm.publicKey !== 'base58公钥') ixPkFromMode = ixSm.publicKey.trim();
+      }
+      if (ixPkFromMode) setPayField('ixPublicKey', ixPkFromMode);
       state.idlPrefill = null;
     }, 20);
   }, 10);
@@ -443,16 +483,17 @@ function openSavedEditor(existing, prefill) {
         payerAddress: payerAddr.value.trim(),
         ownerAddress: ownerAddr.value.trim(),
         signatureMode: parseJSONField(sigTa.value, 'signatureMode'),
+        keyType: src.keyType || '',
       };
       if (payload.args === PARSE_FAIL || payload.signatureMode === PARSE_FAIL) return;
       if (!payload.name) { showToast('名称不能为空', 'error'); return; }
       // 保留编辑器未暴露的字段（signers/gasPayer/ix*，密钥除外）
       if (existing) {
-        ['ixAddress', 'ixSignatureMode', 'signers', 'gasPayer'].forEach(function (k) {
+        ['ixAddress', 'ixSignatureMode', 'signers', 'gasPayer', 'keyType'].forEach(function (k) {
           if (existing[k] !== undefined) payload[k] = existing[k];
         });
       } else {
-        ['ixAddress', 'ixSignatureMode', 'signers', 'gasPayer'].forEach(function (k) {
+        ['ixAddress', 'ixSignatureMode', 'signers', 'gasPayer', 'keyType'].forEach(function (k) {
           if (src[k] !== undefined) payload[k] = src[k];
         });
       }

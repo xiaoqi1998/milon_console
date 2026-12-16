@@ -222,6 +222,8 @@ curl http://localhost:8080/api/idl/metadata
 }
 ```
 
+> 私钥同时支持抗量子 **fndsa512** 格式（1281 字节完整私钥：hex 2562 位或长 base58；`/api/accounts/generate` 缺省即返回该曲线）。`keyType` 缺省时服务端会按私钥形态自动识别为 `fndsa512`；fndsa512 无法从私钥派生公钥，须显式提供 `publicKey`（897 字节，hex 或 base58，通常在 `signatureMode.publicKey` 或控制台表单的「公钥」输入框里填写）。
+
 ## API 列表
 
 ### 网络

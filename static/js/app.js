@@ -761,15 +761,21 @@ function renderParams(ep) {
       if (activeAcc.address) bodyTpl = bodyTpl.split('base58地址').join(activeAcc.address);
       if (activeAcc.privateKey) bodyTpl = bodyTpl.split('hex或base58私钥').join(activeAcc.privateKey);
       if (activeAcc.publicKey) bodyTpl = bodyTpl.split('base58公钥').join(activeAcc.publicKey);
+      // 抗量子账户：模板里缺省的经典曲线占位改为 fndsa512，避免显式 secp256k1 与 1281 字节私钥冲突
+      if (accountKeyType(activeAcc) === 'fndsa512') {
+        bodyTpl = bodyTpl.split('"secp256k1"').join('"fndsa512"');
+      }
     }
     ta.value = bodyTpl;
     // 模板仍需要公钥但活跃账户只有私钥（如手动导入未填公钥）时，异步派生公钥并回填
-    if (activeAcc && activeAcc.privateKey && !activeAcc.publicKey && bodyTpl.indexOf('base58公钥') !== -1) {
+    // （fndsa512 无法从私钥派生公钥，跳过派生，由用户从 account_generate 返回值里补填）
+    var deriveKeyType = activeAcc && activeAcc.privateKey ? (accountKeyType(activeAcc) || 'secp256k1') : '';
+    if (activeAcc && activeAcc.privateKey && !activeAcc.publicKey && bodyTpl.indexOf('base58公钥') !== -1 && !keyTypeNeedsPublicKey(deriveKeyType)) {
       (function (acc, textarea) {
         apiFetch('/api/util/key/derive-public', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ privateKey: acc.privateKey.replace(/\s/g, ''), keyType: 'secp256k1' })
+          body: JSON.stringify({ privateKey: acc.privateKey.replace(/\s/g, ''), keyType: deriveKeyType })
         }).then(function (r) { return r.json(); }).then(function (resp) {
           if (resp && resp.success && resp.data && resp.data.publicKey) {
             acc.publicKey = resp.data.publicKey;
@@ -1066,6 +1072,33 @@ function base58ToHex(b58Str) {
   var hex = val.toString(16);
   if (hex.length % 2) hex = '0' + hex;
   return '0x' + '00'.repeat(leadingOnes) + hex;
+}
+
+// guessPrivateKeyType 从私钥形状推断曲线：fndsa512 完整私钥为 1281 字节
+// （hex 2562 位，可带 0x 前缀；或 base58 解码后 1281 字节），其余按 32 字节经典私钥处理。
+function guessPrivateKeyType(priv) {
+  var s = String(priv || '').replace(/\s/g, '');
+  if (!s) return '';
+  var hexPart = s;
+  if (hexPart.indexOf('0x') === 0 || hexPart.indexOf('0X') === 0) hexPart = hexPart.slice(2);
+  if (/^[0-9a-fA-F]+$/.test(hexPart)) {
+    return hexPart.length === 2562 ? 'fndsa512' : 'secp256k1';
+  }
+  var decoded = base58ToHex(s); // '0x...' 或 ''（非法 base58）
+  if (decoded && decoded.length - 2 === 2562) return 'fndsa512';
+  return 'secp256k1';
+}
+
+// keyTypeNeedsPublicKey 判断该曲线是否必须显式提供公钥（fndsa512 无法从私钥派生）。
+function keyTypeNeedsPublicKey(keyType) {
+  return keyType === 'fndsa512';
+}
+
+// accountKeyType 推断账户曲线：优先已保存 keyType，其次按私钥形状识别。
+function accountKeyType(acc) {
+  if (!acc) return '';
+  if (acc.keyType) return acc.keyType;
+  return guessPrivateKeyType(acc.privateKey) || 'secp256k1';
 }
 
 // looksLikeHex 判断字符串是否像 hex（允许 0x 前缀，其余全为 hex 字符）。
@@ -1906,6 +1939,9 @@ function renderAccountModal() {
         // 公钥行
         detail.appendChild(buildAccountKeyRow('公钥', acc.publicKey || '', false, true, null));
 
+        // 曲线行（fndsa512 = 抗量子）
+        detail.appendChild(buildAccountKeyRow('曲线', accountKeyType(acc), false, true, null));
+
         // 地址行（可复制）
         detail.appendChild(buildAccountKeyRow('地址', acc.address, false, true, null));
 
@@ -1921,13 +1957,13 @@ function renderAccountModal() {
   var importSection = el('div', { class: 'account-import-section' });
   importSection.appendChild(el('div', { class: 'account-form-title', text: '批量导入（粘贴 JSON 数组）' }));
 
-  var importHint = el('div', { class: 'account-import-hint', text: '每项格式：{"address":"...","privateKey":"..."}，label 自动生成，同地址覆盖旧账户' });
+  var importHint = el('div', { class: 'account-import-hint', text: '每项格式：{"address":"...","privateKey":"...","publicKey":"..."}，label 自动生成，同地址覆盖旧账户；fndsa512 抗量子私钥必须同时提供 publicKey（897 字节）' });
   importSection.appendChild(importHint);
 
   var importTa = el('textarea', {
     class: 'body-editor account-import-ta',
     spellcheck: 'false',
-    placeholder: '[\n  {"address":"2Gqw...","privateKey":"..."},\n  {"address":"...","privateKey":"..."}\n]'
+    placeholder: '[\n  {"address":"2Gqw...","privateKey":"..."},\n  {"address":"...","privateKey":"...","publicKey":"..."}\n]'
   });
   importSection.appendChild(importTa);
 
@@ -1974,16 +2010,25 @@ function renderAccountModal() {
   form.appendChild(addrRow);
 
   var skRow = el('div', { class: 'param-row' },
-    el('label', { class: 'param-label', text: '私钥 (hex/base58)' })
+    el('label', { class: 'param-label', text: '私钥 (hex/base58，支持 fndsa512 抗量子)' })
   );
-  var skInput = el('input', { class: 'param-input', type: 'password', placeholder: 'hex 或 base58' });
+  var skInput = el('input', { class: 'param-input', type: 'password', placeholder: 'hex 或 base58（2562 位 hex = fndsa512）' });
   skRow.appendChild(skInput);
   form.appendChild(skRow);
 
+  var keyTypeHint = el('div', { class: 'account-import-hint', text: '识别曲线：secp256k1（填私钥后自动识别）' });
+  form.appendChild(keyTypeHint);
+  var generatedKeyType = '';
+  skInput.addEventListener('input', function () {
+    generatedKeyType = '';
+    var kt = guessPrivateKeyType(skInput.value.replace(/\s/g, '')) || 'secp256k1';
+    keyTypeHint.textContent = '识别曲线：' + kt + (keyTypeNeedsPublicKey(kt) ? '（抗量子，公钥必填）' : '');
+  });
+
   var pkRow = el('div', { class: 'param-row' },
-    el('label', { class: 'param-label', text: '公钥 (可选)' })
+    el('label', { class: 'param-label', text: '公钥 (fndsa512 必填)' })
   );
-  var pkInput = el('input', { class: 'param-input', type: 'text', placeholder: 'base58 公钥' });
+  var pkInput = el('input', { class: 'param-input', type: 'text', placeholder: 'hex 或 base58 公钥（fndsa512 为 897 字节 / 1794 位 hex）' });
   pkRow.appendChild(pkInput);
   form.appendChild(pkRow);
 
@@ -2004,6 +2049,10 @@ function renderAccountModal() {
         if (d.address) addrInput.value = d.address;
         if (d.privateKey) skInput.value = d.privateKey;
         if (d.publicKey) pkInput.value = d.publicKey;
+        generatedKeyType = d.keyType || '';
+        if (generatedKeyType) {
+          keyTypeHint.textContent = '识别曲线：' + generatedKeyType + (keyTypeNeedsPublicKey(generatedKeyType) ? '（抗量子，公钥必填）' : '');
+        }
         if (!labelInput.value) labelInput.value = '生成账户 ' + new Date().toLocaleTimeString();
         showToast('账户已生成，确认后请点保存', 'success');
       } else {
@@ -2026,7 +2075,13 @@ function renderAccountModal() {
     if (!label) { showToast('请填写标签', 'warning'); return; }
     if (!address) { showToast('请填写地址', 'warning'); return; }
     if (!privateKey) { showToast('请填写私钥', 'warning'); return; }
-    addAccount({ label: label, address: address, privateKey: privateKey, publicKey: publicKey });
+    var keyType = guessPrivateKeyType(privateKey) || 'secp256k1';
+    if (keyType === 'secp256k1' && generatedKeyType && generatedKeyType !== 'fndsa512') keyType = generatedKeyType;
+    if (keyTypeNeedsPublicKey(keyType) && !publicKey) {
+      showToast('fndsa512 抗量子私钥必须填写公钥（897 字节，account_generate 返回里有）', 'warning');
+      return;
+    }
+    addAccount({ label: label, address: address, privateKey: privateKey, publicKey: publicKey, keyType: keyType });
   });
   actions.appendChild(saveBtn);
   form.appendChild(actions);
@@ -2090,12 +2145,14 @@ function buildAccountKeyRow(label, value, mask, visible, onToggle) {
 }
 
 function addAccount(data) {
+  var keyType = data.keyType || guessPrivateKeyType(data.privateKey) || '';
   var acc = {
     id: genAccountId(),
     label: data.label,
     address: data.address,
     privateKey: data.privateKey,
     publicKey: data.publicKey || '',
+    keyType: keyType,
     createdAt: Date.now()
   };
   state.accounts.push(acc);
@@ -2118,8 +2175,8 @@ function nextImportLabelSeq() {
 }
 
 // 粘贴 JSON 文本批量导入账户。
-// 每项仅需 {address, privateKey}；label 自动生成，publicKey 留空；同地址覆盖旧账户。
-// 返回 {added, updated, skipped}；解析失败或非数组返回 null。
+// 每项 {address, privateKey}，可选 publicKey/keyType；fndsa512 抗量子私钥必须带 publicKey。
+// label 自动生成；同地址覆盖旧账户。返回 {added, updated, skipped}；解析失败或非数组返回 null。
 function importAccounts(jsonText) {
   var arr;
   try {
@@ -2141,6 +2198,9 @@ function importAccounts(jsonText) {
     var address = String(item.address || '').trim();
     var privateKey = String(item.privateKey || '').replace(/\s/g, '');
     if (!address || !privateKey) { result.skipped++; return; }
+    var publicKey = String(item.publicKey || '').trim();
+    var keyType = String(item.keyType || '').trim() || guessPrivateKeyType(privateKey) || 'secp256k1';
+    if (keyTypeNeedsPublicKey(keyType) && !publicKey) { result.skipped++; return; }
 
     var label = '导入账户' + labelSeq;
     labelSeq++;
@@ -2151,11 +2211,12 @@ function importAccounts(jsonText) {
     }
 
     if (existing) {
-      // 同地址覆盖：保留原 id 与 createdAt，更新 label/address/privateKey，publicKey 清空
+      // 同地址覆盖：保留原 id 与 createdAt，更新 label/address/privateKey/publicKey/keyType
       existing.label = label;
       existing.address = address;
       existing.privateKey = privateKey;
-      existing.publicKey = '';
+      existing.publicKey = publicKey;
+      existing.keyType = keyType;
       result.updated++;
     } else {
       state.accounts.push({
@@ -2163,7 +2224,8 @@ function importAccounts(jsonText) {
         label: label,
         address: address,
         privateKey: privateKey,
-        publicKey: '',
+        publicKey: publicKey,
+        keyType: keyType,
         createdAt: Date.now()
       });
       result.added++;
@@ -5908,17 +5970,20 @@ function idlDebounce(fn, ms) {
   };
 }
 
-// 账户公钥：优先取已保存的；只有私钥时按私钥派生并回填到账户对象。
+// 账户公钥：优先取已保存的；只有私钥时按私钥曲线派生并回填到账户对象。
+// fndsa512 抗量子私钥无法在服务端派生公钥，返回空串（由表单公钥输入/signatureMode 显式提供）。
 function idlAccountPublicKey(acc) {
   if (!acc) return Promise.resolve('');
   if (acc.publicKey) return Promise.resolve(acc.publicKey);
   if (!acc.privateKey) return Promise.resolve('');
-  var cacheKey = acc.address || acc.privateKey;
+  var keyType = acc.keyType || guessPrivateKeyType(acc.privateKey) || 'secp256k1';
+  if (keyTypeNeedsPublicKey(keyType)) return Promise.resolve('');
+  var cacheKey = (acc.address || acc.privateKey) + '|' + keyType;
   if (idlPkDeriveCache[cacheKey]) return idlPkDeriveCache[cacheKey];
   var p = apiFetch('/api/util/key/derive-public', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ privateKey: acc.privateKey.replace(/\s/g, ''), keyType: 'secp256k1' })
+    body: JSON.stringify({ privateKey: acc.privateKey.replace(/\s/g, ''), keyType: keyType })
   }).then(function (r) { return r.json(); }).then(function (resp) {
     if (resp && resp.success && resp.data && resp.data.publicKey) {
       acc.publicKey = resp.data.publicKey;
@@ -6033,6 +6098,16 @@ function buildIDLSigModeRow(fieldName, label, addr, pk) {
     return refresh();
   };
 
+  // idlSetPublicKey：表单公钥输入变化时同步刷新 signatureMode（用户未手改 textarea 时）。
+  row.idlSetPublicKey = function (nextPk) {
+    curPk = (nextPk || '').trim();
+    if (!curAddr) {
+      if (!ta.dataset.userEdited) apply({ type: 'pubkey', publicKey: curPk }, false);
+      return Promise.resolve({ type: 'pubkey', publicKey: curPk });
+    }
+    return refresh();
+  };
+
   if (curAddr) {
     idlAccountPublicKey(getCurrentAccount()).then(function (pkNow) {
       if (pkNow && !curPk) curPk = pkNow;
@@ -6047,8 +6122,10 @@ function buildIDLSigModeRow(fieldName, label, addr, pk) {
 
 // multi_signer 模式下 signers 数组里的单个签名者条目模板。
 function buildIDLSignerEntryTpl(addr, sk, mode, isSubmit) {
+  var kt = sk ? guessPrivateKeyType(sk) : '';
   return '{\n  "address": "' + (addr || 'base58地址') + '",\n'
-    + (isSubmit ? '  "privateKey": "' + (sk || 'hex或base58私钥') + '",\n' : '')
+    + (isSubmit ? '  "privateKey": "' + (sk || 'hex或base58私钥，支持 fndsa512') + '",\n' : '')
+    + (kt === 'fndsa512' ? '  "keyType": "fndsa512",\n' : '')
     + '  "signatureMode": ' + idlSigModeText(mode).replace(/\n/g, '\n  ') + '\n}';
 }
 
@@ -6094,14 +6171,19 @@ function renderIDLPaymentFields() {
     : '付款/所有者地址 (base58)';
   container.appendChild(buildIDLFieldRow('payerAddress', payerLabel, prefilledAddr, 'text', 'data-field', 'payerAddress'));
 
+  var pkFieldName = '';
   if (pm === 'split') {
     // split 模式用 owner 概念，复用 payerAddress 作为 owner 地址
     if (isSubmit) {
-      container.appendChild(buildIDLFieldRow('ownerPrivateKey', 'owner 私钥 (hex/base58)', prefilledSk, 'password', 'data-field', 'ownerPrivateKey'));
+      container.appendChild(buildIDLFieldRow('ownerPrivateKey', 'owner 私钥 (hex/base58，支持 fndsa512 抗量子)', prefilledSk, 'password', 'data-field', 'ownerPrivateKey'));
+      container.appendChild(buildIDLFieldRow('ownerPublicKey', 'owner 公钥 (fndsa512 必填, hex/base58)', prefilledPk, 'text', 'data-field', 'ownerPublicKey'));
+      pkFieldName = 'ownerPublicKey';
     }
   } else {
     if (isSubmit) {
-      container.appendChild(buildIDLFieldRow('payerPrivateKey', 'payer 私钥 (hex/base58)', prefilledSk, 'password', 'data-field', 'payerPrivateKey'));
+      container.appendChild(buildIDLFieldRow('payerPrivateKey', 'payer 私钥 (hex/base58，支持 fndsa512 抗量子)', prefilledSk, 'password', 'data-field', 'payerPrivateKey'));
+      container.appendChild(buildIDLFieldRow('payerPublicKey', 'payer 公钥 (fndsa512 必填, hex/base58)', prefilledPk, 'text', 'data-field', 'payerPublicKey'));
+      pkFieldName = 'payerPublicKey';
     }
   }
 
@@ -6109,7 +6191,8 @@ function renderIDLPaymentFields() {
   if (modeDef && modeDef.needIx) {
     container.appendChild(buildIDLFieldRow('ixAddress', 'ix 签名者地址 (base58)', '', 'text', 'data-field', 'ixAddress'));
     if (isSubmit) {
-      container.appendChild(buildIDLFieldRow('ixPrivateKey', 'ix 私钥 (hex/base58)', '', 'password', 'data-field', 'ixPrivateKey'));
+      container.appendChild(buildIDLFieldRow('ixPrivateKey', 'ix 私钥 (hex/base58，支持 fndsa512 抗量子)', '', 'password', 'data-field', 'ixPrivateKey'));
+      container.appendChild(buildIDLFieldRow('ixPublicKey', 'ix 公钥 (fndsa512 必填, hex/base58)', '', 'text', 'data-field', 'ixPublicKey'));
     }
   }
 
@@ -6120,12 +6203,30 @@ function renderIDLPaymentFields() {
   if (payerNode) {
     payerNode.addEventListener('input', idlDebounce(function () { sigRow.idlSetAddress(payerNode.value.trim()); }, 400));
   }
+  if (pkFieldName) {
+    var pkNode = container.querySelector('[data-field="' + pkFieldName + '"]');
+    if (pkNode) {
+      pkNode.addEventListener('input', idlDebounce(function () { sigRow.idlSetPublicKey(pkNode.value.trim()); }, 300));
+    }
+    if (activeAcc && !prefilledPk && pkNode) {
+      idlAccountPublicKey(activeAcc).then(function (pkNow) {
+        if (pkNow && !pkNode.value.trim()) {
+          pkNode.value = pkNow;
+          sigRow.idlSetPublicKey(pkNow);
+        }
+      }).catch(function () {});
+    }
+  }
   if (modeDef && modeDef.needIx) {
     var ixSigRow = buildIDLSigModeRow('ixSignatureMode', 'ixSignatureMode (JSON)', '', '');
     container.appendChild(ixSigRow);
     var ixAddrNode = container.querySelector('[data-field="ixAddress"]');
     if (ixAddrNode) {
       ixAddrNode.addEventListener('input', idlDebounce(function () { ixSigRow.idlSetAddress(ixAddrNode.value.trim()); }, 400));
+    }
+    var ixPkNode = container.querySelector('[data-field="ixPublicKey"]');
+    if (ixPkNode) {
+      ixPkNode.addEventListener('input', idlDebounce(function () { ixSigRow.idlSetPublicKey(ixPkNode.value.trim()); }, 300));
     }
   }
 }
@@ -6250,6 +6351,7 @@ function buildIDLRequest() {
 function fillIDLPaymentPayload(payload) {
   var pm = payload.paymentMode;
   var isSubmit = state.idlExecMode === 'submit';
+  var suppliedKeyTypes = [];
 
   function readField(field) {
     var node = document.querySelector('#idlPaymentFields [' + 'data-field' + '="' + field + '"]');
@@ -6261,8 +6363,48 @@ function fillIDLPaymentPayload(payload) {
     return node ? node.value.replace(/\s/g, '') : '';
   }
 
+  function parseSigModeField(field) {
+    var raw = readField(field);
+    if (!raw) return null;
+    try {
+      var obj = JSON.parse(raw);
+      payload[field] = obj;
+      return obj;
+    } catch (e) {
+      throw new Error(field + ' JSON 解析失败: ' + e.message);
+    }
+  }
+
   if (pm !== 'multi_signer') {
     payload.payerAddress = readField('payerAddress');
+  }
+
+  // 先解析签名模式，再按私钥曲线补 publicKey / keyType
+  parseSigModeField('signatureMode');
+  var modeDef = IDL_PAYMENT_MODES.find(function (m) { return m.value === pm; });
+  if (modeDef && modeDef.needIx) parseSigModeField('ixSignatureMode');
+
+  // applyPQKey：识别 fndsa512 抗量子私钥 → 设 payload.keyType=fndsa512，
+  // 并把表单公钥写入对应的 signatureMode.publicKey（服务端无法从私钥派生公钥）。
+  function applyPQKey(skField, pkField, label, sigField) {
+    var sk = readKeyField(skField);
+    if (!sk) return;
+    var kt = guessPrivateKeyType(sk);
+    suppliedKeyTypes.push(kt);
+    if (kt !== 'fndsa512') return;
+    var pk = readKeyField(pkField);
+    var existing = (payload[sigField] && typeof payload[sigField] === 'object') ? payload[sigField] : null;
+    if (!pk && existing && typeof existing.publicKey === 'string' && existing.publicKey && existing.publicKey !== 'base58公钥') {
+      pk = existing.publicKey.trim();
+    }
+    if (!pk) {
+      throw new Error(label + ' 私钥为 fndsa512 抗量子格式：请填写「' + label + ' 公钥」(hex/base58，897 字节，account_generate 返回里有；服务端无法从私钥派生)');
+    }
+    if (!existing) {
+      payload[sigField] = { type: 'pubkey', publicKey: pk };
+    } else {
+      existing.publicKey = pk;
+    }
   }
 
   if (pm === 'multi_signer') {
@@ -6271,15 +6413,16 @@ function fillIDLPaymentPayload(payload) {
     if (isSubmit) {
       var ownerSk = readKeyField('ownerPrivateKey');
       if (ownerSk) payload.ownerPrivateKey = ownerSk;
+      applyPQKey('ownerPrivateKey', 'ownerPublicKey', 'owner', 'signatureMode');
     }
   } else {
     if (isSubmit) {
       var payerSk = readKeyField('payerPrivateKey');
       if (payerSk) payload.payerPrivateKey = payerSk;
+      applyPQKey('payerPrivateKey', 'payerPublicKey', 'payer', 'signatureMode');
     }
   }
 
-  var modeDef = IDL_PAYMENT_MODES.find(function (m) { return m.value === pm; });
   if (pm === 'multi_signer') {
     var signersRaw = readField('signers');
     if (!signersRaw) {
@@ -6290,12 +6433,26 @@ function fillIDLPaymentPayload(payload) {
     } catch (e) {
       throw new Error('signers JSON 解析失败: ' + e.message);
     }
+    // signers 里的 fndsa512 私钥：自动补 keyType，并校验 signatureMode.publicKey 已填
+    if (Array.isArray(payload.signers)) {
+      payload.signers.forEach(function (s, i) {
+        if (!s || !s.privateKey || guessPrivateKeyType(s.privateKey) !== 'fndsa512') return;
+        if (!s.keyType) s.keyType = 'fndsa512';
+        var sm = s.signatureMode;
+        if (!sm || typeof sm !== 'object' || !sm.publicKey || sm.publicKey === 'base58公钥') {
+          throw new Error('signers[' + i + '] 私钥为 fndsa512 抗量子格式：需在 signatureMode.publicKey 填公钥(hex/base58，897 字节)');
+        }
+      });
+    }
     var gasPayerRaw = readField('gasPayer');
     if (gasPayerRaw) {
       try {
         payload.gasPayer = JSON.parse(gasPayerRaw);
       } catch (e) {
         throw new Error('gasPayer JSON 解析失败: ' + e.message);
+      }
+      if (payload.gasPayer && payload.gasPayer.privateKey && guessPrivateKeyType(payload.gasPayer.privateKey) === 'fndsa512') {
+        if (!payload.gasPayer.keyType) payload.gasPayer.keyType = 'fndsa512';
       }
     }
   }
@@ -6304,24 +6461,14 @@ function fillIDLPaymentPayload(payload) {
     if (isSubmit) {
       var ixSk = readKeyField('ixPrivateKey');
       if (ixSk) payload.ixPrivateKey = ixSk;
-    }
-    var ixSig = readField('ixSignatureMode');
-    if (ixSig) {
-      try {
-        payload.ixSignatureMode = JSON.parse(ixSig);
-      } catch (e) {
-        throw new Error('ixSignatureMode JSON 解析失败: ' + e.message);
-      }
+      applyPQKey('ixPrivateKey', 'ixPublicKey', 'ix', 'ixSignatureMode');
     }
   }
 
-  var sigMode = readField('signatureMode');
-  if (sigMode) {
-    try {
-      payload.signatureMode = JSON.parse(sigMode);
-    } catch (e) {
-      throw new Error('signatureMode JSON 解析失败: ' + e.message);
-    }
+  // 全局 keyType 仅在本次提供的私钥全部为 fndsa512 时声明；
+  // 混合曲线（如经典 payer + 抗量子 ix）不传全局值，由后端按私钥形态自动识别。
+  if (suppliedKeyTypes.length && suppliedKeyTypes.every(function (kt) { return kt === 'fndsa512'; })) {
+    payload.keyType = 'fndsa512';
   }
 }
 
