@@ -31,6 +31,13 @@ type chainSeenRecord struct {
 	GenesisTimeMs int64  `json:"genesisTimeMs"`
 	FirstSeenAt   int64  `json:"firstSeenAt"`
 	LastSeenAt    int64  `json:"lastSeenAt"`
+	// pending:检测到新创世、但自动生成尚未被触发。落盘而非一次性消费——
+	// 谁先观测(前端 /chain-status 或 watcher)都不会把重置信号弄丢,
+	// 直到自动任务真的起起来才由 consumeChainPending 清掉。
+	// 旧文件无这三个字段 = 无 pending(向后兼容)。
+	PendingReset       bool   `json:"pendingReset,omitempty"`
+	PendingGenesisHash string `json:"pendingGenesisHash,omitempty"`
+	PendingSince       int64  `json:"pendingSince,omitempty"`
 }
 
 func loadChainSeenAll(path string) map[string]chainSeenRecord {
@@ -68,8 +75,9 @@ func loadChainSeen(path string, chainID uint64) (chainSeenRecord, bool) {
 var seedChainSeenMu sync.Mutex
 
 // recordChainSeen 记录一次观测。
-//   - 已存在且哈希相同:保留 FirstSeenAt 与 GenesisTimeMs,只更新 LastSeenAt
-//   - 哈希变化(链重置):FirstSeenAt 重置为 now,GenesisTimeMs 用新链的创世时间
+//   - 已存在且哈希相同:保留 FirstSeenAt 与 GenesisTimeMs,只更新 LastSeenAt(pending 原样保留)
+//   - 哈希变化(链重置):FirstSeenAt 重置为 now,GenesisTimeMs 用新链的创世时间,
+//     并落 pending 标记(自动生成尚未触发)
 func recordChainSeen(path string, chainID uint64, genesisHash string, genesisTimeMs, nowMs int64) error {
 	seedChainSeenMu.Lock()
 	defer seedChainSeenMu.Unlock()
@@ -80,12 +88,60 @@ func recordChainSeen(path string, chainID uint64, genesisHash string, genesisTim
 	if !existed || reset {
 		rec.FirstSeenAt = nowMs
 	}
+	if reset {
+		rec.PendingReset = true
+		rec.PendingGenesisHash = genesisHash
+		rec.PendingSince = nowMs
+	}
 	rec.GenesisHash = genesisHash
 	if genesisTimeMs > 0 {
 		rec.GenesisTimeMs = genesisTimeMs
 	}
 	rec.LastSeenAt = nowMs
 	all[key] = rec
+	return saveChainSeenAll(path, all)
+}
+
+// consumeChainPending 消费 pending:仅当标记的创世哈希与当前一致时才清。
+// 哈希不一致(读到的是另一条链 / 标记已过期)一律保留,避免误消费。
+// 无记录或无 pending 时是幂等空操作。
+func consumeChainPending(path string, chainID uint64, genesisHash string) error {
+	seedChainSeenMu.Lock()
+	defer seedChainSeenMu.Unlock()
+	all := loadChainSeenAll(path)
+	key := chainIDKey(chainID)
+	rec, ok := all[key]
+	if !ok || !rec.PendingReset || rec.PendingGenesisHash != genesisHash {
+		return nil
+	}
+	rec.PendingReset = false
+	rec.PendingGenesisHash = ""
+	rec.PendingSince = 0
+	all[key] = rec
+	return saveChainSeenAll(path, all)
+}
+
+// clearChainPendingAll 清掉全部链的 pending(观测记录本身不动)。
+// 用于「已经有人手动起过造数任务」的场景:否则 watcher 下一轮会因 pending 未消费
+// 再起一个全量任务,造成重复造数。
+func clearChainPendingAll(path string) error {
+	seedChainSeenMu.Lock()
+	defer seedChainSeenMu.Unlock()
+	all := loadChainSeenAll(path)
+	changed := false
+	for k, rec := range all {
+		if !rec.PendingReset && rec.PendingGenesisHash == "" && rec.PendingSince == 0 {
+			continue
+		}
+		rec.PendingReset = false
+		rec.PendingGenesisHash = ""
+		rec.PendingSince = 0
+		all[k] = rec
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
 	return saveChainSeenAll(path, all)
 }
 

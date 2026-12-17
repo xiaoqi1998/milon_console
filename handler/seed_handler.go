@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -282,6 +283,12 @@ func (h *SeedJobHandler) Seed(c *gin.Context) {
 		}
 		c.PureJSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
 		return
+	}
+
+	// 手动造数已起 → 清掉 pending:否则 watcher 下一轮会因 pending 未消费再起一个
+	// 全量任务,造成重复造数。写盘失败只记日志(任务本身已启动,不受影响)。
+	if cerr := clearChainPendingAll(seedChainSeenPath); cerr != nil {
+		slog.Warn("clear pending failed", "requestId", requestID(c), "endpoint", "Seed", "error", cerr.Error())
 	}
 
 	c.PureJSON(http.StatusAccepted, types.SuccessResponse(gin.H{

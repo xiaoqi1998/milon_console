@@ -26,6 +26,8 @@ type seedChainStatus struct {
 	GenesisTimeISO   string `json:"genesisTimeIso,omitempty"`
 	LastSeenHash     string `json:"lastSeenGenesisHash,omitempty"`
 	ResetDetected    bool   `json:"resetDetected"`
+	// PendingReset:已观测到新创世、但自动生成尚未被触发(落盘标记,不会被"看一眼"消费掉)。
+	PendingReset     bool   `json:"pendingReset,omitempty"`
 	FirstSeenAt      int64  `json:"firstSeenAt,omitempty"`
 	HasSeedData      bool   `json:"hasSeedData"`
 	ClearedStages    int    `json:"clearedStages,omitempty"`
@@ -70,11 +72,14 @@ func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 
 	prev, hadPrev := loadChainSeen(seedChainSeenPath, chainID)
 	reset := hadPrev && chainResetDetected(prev, gHash)
+	// pending:已观测到新创世但自动生成尚未触发(本端点只记录、不起任务)。
+	pending := hadPrev && prev.PendingReset && prev.PendingGenesisHash == gHash
 
 	status := seedChainStatus{
 		ChainID: chainID, BlockHeight: height,
 		GenesisHash: gHash, GenesisTimeMs: gTime,
 		ResetDetected: reset,
+		PendingReset:  reset || pending,
 	}
 	if hadPrev {
 		status.LastSeenHash = prev.GenesisHash
@@ -123,6 +128,8 @@ func (h *SeedJobHandler) SeedChainStatus(c *gin.Context) {
 	switch {
 	case reset:
 		status.Suggestion = "检测到链已重置(创世哈希变化),本地旧记录已清空;建议生成全套测试数据"
+	case pending:
+		status.Suggestion = "检测到新创世,自动生成尚未触发(pending 未消费);待自动生成"
 	case !status.HasSeedData:
 		status.Suggestion = "本链尚无测试数据;建议生成"
 	default:

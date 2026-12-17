@@ -3,6 +3,8 @@ package handler
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
 	"sync"
 	"time"
 
@@ -14,12 +16,37 @@ import (
 )
 
 // ==================== 播种器:链重置定时轮询 ====================
-// 每 10 分钟检测一次链头。发现新创世(genesisHash 变化)时:
+// 定时检测链头。发现新创世(genesisHash 变化)时:
 //   1. 清空本地旧数据(链上已不存在)
 //   2. 若自动生成开关打开 → 按预设起一个全量任务
 // 失败只记录,不阻塞下一周期(下周期自然重试)。
 
-const seedChainPollInterval = 10 * time.Minute
+// seedChainPollIntervalDefault 轮询周期默认值。
+// 原为 10 分钟:2026-12-17 实测创世 11:06:13 → 自动起任务 11:15:29,空窗 9 分 16 秒,
+// 且重置信号被前端 /chain-status 抢消费。降到 1 分钟把空窗压到分钟级。
+const seedChainPollIntervalDefault = time.Minute
+
+// seedChainPollInterval 实际轮询周期:默认 1 分钟,可用环境变量
+// SEED_CHAIN_POLL_INTERVAL(time.ParseDuration 语法,如 30s / 2m)覆盖;
+// 未设 / 非法 / 非正数一律回落默认值。
+func seedChainPollInterval() time.Duration {
+	raw := strings.TrimSpace(os.Getenv("SEED_CHAIN_POLL_INTERVAL"))
+	if raw == "" {
+		return seedChainPollIntervalDefault
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return seedChainPollIntervalDefault
+	}
+	return d
+}
+
+// seedAutoNeedFirst 是否需要「首次生成」(而非续跑)。
+// pending 优先于 hasSeedData:新链创世若给 admin 预分了余额,余额兜底会把
+// hasSeedData 判成 true,此时仍须按 pending 造数,否则永远不造。
+func seedAutoNeedFirst(reset, pending, hasSeedData bool) bool {
+	return reset || pending || !hasSeedData
+}
 
 // chainWatcher 轮询器状态(便于前端查询最近一次结果)。
 type chainWatcher struct {
@@ -38,11 +65,12 @@ func (w *chainWatcher) snapshot() gin.H {
 	lastCheck, lastErr, lastStatus := w.lastCheck, w.lastError, w.lastStatus
 	w.mu.Unlock()
 	return gin.H{
-		"lastCheckAt":   lastCheck,
-		"lastError":     lastErr,
-		"lastAutoJobId": lastJob,
-		"status":        lastStatus,
-		"autoJob":       seedAutoJobView(lastJob),
+		"lastCheckAt":     lastCheck,
+		"lastError":       lastErr,
+		"lastAutoJobId":   lastJob,
+		"status":          lastStatus,
+		"autoJob":         seedAutoJobView(lastJob),
+		"pollIntervalSec": int(seedChainPollInterval().Seconds()),
 	}
 }
 
@@ -58,7 +86,7 @@ func StartChainWatch(ctx context.Context, nm *client.NetworkManager, h *SeedJobH
 		}
 		checkOnce(nm, h)
 
-		ticker := time.NewTicker(seedChainPollInterval)
+		ticker := time.NewTicker(seedChainPollInterval())
 		defer ticker.Stop()
 		for {
 			select {
@@ -89,10 +117,18 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 
 	prev, hadPrev := loadChainSeen(seedChainSeenPath, chainID)
 	reset := hadPrev && chainResetDetected(prev, gHash)
+	// pending:上一轮(或前端 /chain-status)已观测到新创世,但自动生成还没起起来。
+	// 必须与当前创世哈希一致才算数,避免把别的链/旧链的标记误消费。
+	pending := hadPrev && prev.PendingReset && prev.PendingGenesisHash == gHash
+	// roundErr:本轮自动生成阶段出的错。原先这些错走 setError,但函数末尾会无条件
+	// 把 lastError 清空,导致「自动生成启动失败」在 /chain-watch 里看不见——排查
+	// 「为什么没自动造数」时最关键的一条信息恰好丢了。改为末尾统一写入。
+	var roundErr string
 
 	status := &seedChainStatus{
 		ChainID: chainID, BlockHeight: height,
 		GenesisHash: gHash, GenesisTimeMs: gTime, ResetDetected: reset,
+		PendingReset: reset || pending,
 	}
 	if hadPrev {
 		status.LastSeenHash = prev.GenesisHash
@@ -123,15 +159,17 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 	switch {
 	case reset:
 		status.Suggestion = "检测到链已重置(创世哈希变化),本地旧记录已清空;建议生成全套测试数据"
+	case pending:
+		status.Suggestion = "检测到新创世,自动生成尚未触发(pending 未消费);待自动生成"
 	case !status.HasSeedData:
 		status.Suggestion = "本链尚无测试数据;建议生成"
 	default:
 		status.Suggestion = "本链数据已就绪,无需重建"
 	}
 
-	// 自动生成:开关打开 + 当前无任务在跑 + (重置 / 无数据 → 首次;否则检测中断续跑)
+	// 自动生成:开关打开 + 当前无任务在跑 + (重置 / pending / 无数据 → 首次;否则检测中断续跑)
 	if auto.Enabled && !h.isAnyRunning() {
-		needFirst := reset || !status.HasSeedData
+		needFirst := seedAutoNeedFirst(reset, pending, status.HasSeedData)
 		snap, found := seedJobSnapshot{}, false
 		if auto.LastJob != nil {
 			snap, found = loadSeedJobSnapshot(auto.LastJob.ID)
@@ -140,7 +178,7 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 		if needFirst || resume {
 			jobID, aerr := h.startAutoSeed(mc, auto.Preset)
 			if aerr != nil {
-				seedChainWatcher.setError("自动生成启动失败: " + aerr.Error())
+				roundErr = "自动生成启动失败: " + aerr.Error()
 			} else {
 				count := 0
 				if resume && auto.LastJob != nil {
@@ -149,7 +187,14 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 				auto.LastJob = &seedAutoJob{ID: jobID, Preset: auto.Preset,
 					GenesisHash: gHash, StartedAt: seedNowMs(), ResumeCount: count}
 				if serr := saveSeedAutoConfig(seedAutoConfigPath, auto); serr != nil {
-					seedChainWatcher.setError("写自动生成记录失败: " + serr.Error())
+					roundErr = "写自动生成记录失败: " + serr.Error()
+				}
+				// 任务已起 → 消费 pending。写盘失败必须记错:任务在跑期间 isAnyRunning
+				// 会挡住重复启动,但任务结束后 pending 仍在会再起一个全量任务。
+				if cerr := consumeChainPending(seedChainSeenPath, chainID, gHash); cerr != nil {
+					roundErr = "消费 pending 标记失败: " + cerr.Error()
+				} else {
+					status.PendingReset = false
 				}
 				seedChainWatcher.mu.Lock()
 				seedChainWatcher.lastAutoJob = jobID
@@ -163,12 +208,15 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 		}
 	} else if auto.Enabled {
 		status.Suggestion += "(有任务在运行,本轮跳过自动生成)"
+		if pending {
+			status.Suggestion += "(pending 保留,任务结束后自动生成)"
+		}
 	}
 
 	seedChainWatcher.mu.Lock()
 	seedChainWatcher.lastCheck = seedNowMs()
 	seedChainWatcher.lastStatus = status
-	seedChainWatcher.lastError = ""
+	seedChainWatcher.lastError = roundErr
 	seedChainWatcher.mu.Unlock()
 }
 
