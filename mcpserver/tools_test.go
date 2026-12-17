@@ -64,7 +64,8 @@ func rpcCallWithHeaders(t *testing.T, url, method string, params any, headers ma
 // contract_write_multisig 两个壳并入 contract_write 显式 paymentMode（-2）=63；
 // +account_config_list（配置账户脱敏回显）=64。
 // 2026-12：+explorer_* 链上浏览 9 个（scan 索引只读工具组）=59。
-const wantToolCount = 59
+// 2026-12-17：+checkup 体检中心路由工具 1 个=60。
+const wantToolCount = 60
 
 func TestToolsListBasics(t *testing.T) {
 	srv := mcpHTTPServer(t, "")
@@ -102,7 +103,9 @@ func TestToolsListBasics(t *testing.T) {
 		// 链上浏览：scan 索引只读工具组（9 个，2026-12）
 		"explorer_overview", "explorer_search", "explorer_block",
 		"explorer_account", "explorer_token", "explorer_sft",
-		"explorer_validators", "explorer_did", "explorer_list"}
+		"explorer_validators", "explorer_did", "explorer_list",
+		// 体检中心路由工具（1 个，2026-12-17）
+		"checkup"}
 	for _, w := range want {
 		found := false
 		for _, n := range names {
@@ -393,7 +396,7 @@ func TestUtilToolCallMapping(t *testing.T) {
 // request struct（json tag 逐字一致）；GET+query 工具（did_name_binding、
 // saved_instruction_execute 的 mode/wait）有带 query 的正向断言；
 // saved_instruction_create 全 13 字段正向传值锁住全部 json tag 拼写
-//（密钥字段不在 create/update 契约——scrubSecrets 安全不变量，私钥只在
+// （密钥字段不在 create/update 契约——scrubSecrets 安全不变量，私钥只在
 // execute 请求体临时出现，见下方 send 用例）；
 // saved_instruction_update 有部分更新（指针语义 body）断言，delete 无 body。
 func TestDidSavedInstructionToolCallMapping(t *testing.T) {
@@ -701,6 +704,8 @@ func TestSchemaRequiredMatchesREST(t *testing.T) {
 		"explorer_validators": {},
 		"explorer_did":        {},
 		"explorer_list":       {},
+		// checkup 体检中心路由工具：action 必填，其余按 action 可选
+		"checkup": {"action"},
 	}
 	if len(want) != wantToolCount {
 		t.Fatalf("用例表=%d, want %d（新工具须回 handler 事实源核对后补行）", len(want), wantToolCount)

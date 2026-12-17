@@ -11,7 +11,8 @@ Milon API Server 将 Milon Go SDK 封装成 RESTful HTTP API，并提供一个�
 - 账户与密钥工具：支持账户生成、公钥派生、地址派生、签名与验签。
 - 多种支付/签名模式：支持 `unified_payer_all`、`unified_dual_sign`、`unified_payer_only_gas`、`split`、`multi_signer`、`sponsored`。
 - Faucet：支持领水和余额查询。
-- MCP 端点：`/mcp` 提供 59 个 MCP 工具（50 个 REST 能力映射 + 9 个 scan 索引只读「链上浏览」工具），供 ZCode / Claude 等 AI 编程代理直连。
+- MCP 端点：`/mcp` 提供 60 个 MCP 工具（50 个 REST 能力映射 + 9 个 scan 索引只读「链上浏览」工具 + 1 个「体检中心」`checkup` 路由工具），供 ZCode / Claude 等 AI 编程代理直连。
+- 体检中心：控制台独立一级页签，六层体检（L0 环境 / L1 接口探测 / L2 链上 vs 索引三方对账 / L3 业务不变量 / L4 时间维回归 / L5 场景用例），支持手动与定时（默认 30 分钟）、历史保留 90 天；写模式须显式 `mode=write` 且仅用体检专用账户。
 - Web 控制台：访问 `http://localhost:8080` 可打开调试页面。
 
 ## 快速开始
@@ -307,9 +308,34 @@ curl http://localhost:8080/api/idl/metadata
 | --- | --- | --- |
 | `GET` | `/api/idl/metadata` | 获取当前 SDK 已加载的 IDL app、方法、参数和返回值 schema |
 
+### 体检中心（Checkup Center）
+
+控制台「体检中心」页签对应的服务端编排接口，结果落盘 `data/checkup/`（runs/snapshots/index/schedule/cases），历史保留 3 个月（90 天），每次运行结束自动清理过期数据。
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| `POST` | `/api/checkup/run` | 触发一次体检 `{mode?, layers?}`；`mode` 缺省 `readonly`，写检查须显式 `write`；并发触发返回 409 及当前 runId |
+| `GET` | `/api/checkup/status/:id` | 查询运行状态（running/done/interrupted）与当前层信息 |
+| `GET` | `/api/checkup/latest` | 最近一次体检完整结果 |
+| `GET` | `/api/checkup/runs` | 历史运行摘要列表（`?limit=20`） |
+| `GET` | `/api/checkup/run/:id` | 指定运行完整结果 |
+| `DELETE` | `/api/checkup/runs?before=<ms>` | 清理指定毫秒时间戳之前的运行与快照 |
+| `GET` / `POST` | `/api/checkup/schedule` | 读取/设置定时体检（默认 30 分钟，只读 L0/L1/L2） |
+| `GET` | `/api/checkup/matrix` | 字段级对账矩阵与盲区声明 |
+| `GET` | `/api/checkup/trend` | 最近 N 次健康度趋势（`?limit=30`） |
+| `GET` | `/api/checkup/snapshots` | 快照列表（`?limit=50`） |
+| `GET` | `/api/checkup/diff` | 两份快照 diff（`?from&to`，缺省取最新两份） |
+| `POST` | `/api/checkup/baseline` | 将某次运行设为基线 `{runId}` |
+| `POST` | `/api/checkup/acceptance` | 一键验收报告 `{datasetId?}`（复用 L2 对账 + L3 不变量 + L1 抽样，返回 `{summary,sections,markdown}`） |
+| `GET` / `POST` | `/api/checkup/cases` | 列出 / 新建场景用例（首次自动种入 5 条模板） |
+| `PUT` / `DELETE` | `/api/checkup/cases/:id` | 更新 / 删除场景用例 |
+| `POST` | `/api/checkup/cases/:id/run` | 单条运行场景用例 `{mode?}` |
+
+六层说明：L0 环境（配置/目录/网络/SDK/时间偏移）、L1 接口（scan 探测表与本地端点/MCP 冒烟）、L2 三方对账（链上 RPC 为准对比 scan 索引，本地为第三参照，不一致等 200ms 重读一次再判脏数据/滞后）、L3 业务不变量（代币守恒、vesting oracle、SFT 聚合、合规、事件状态、授权读取；写模式含幂等重放/负例/边界 simulate，仅用 `data/checkup/accounts.json` 体检专用账户）、L4 时间维回归（快照 diff、趋势、基线、覆盖漂移）、L5 场景用例（声明式 JSON：`setup`/`call`/`assert`，用例文件在 `data/checkup/cases/`）。
+
 ## MCP
 
-服务在同一端口内置 MCP（Model Context Protocol）端点 `/mcp`，共 **59 个 MCP 工具**：50 个把 REST 能力映射为工具，另 9 个 `explorer_*`「链上浏览」只读工具直连 scan 索引（`https://scan.milonlabs.com/scan-api`，可用 `MILON_SCAN_API_BASE` 覆盖），覆盖统计总览、搜索、区块、账户画像、代币、SFT、验证者、DID/VC 与全局列表。供 ZCode、Claude 等 AI 编程代理直接以自然语言驱动链上操作。REST 映射类工具与 REST 端点一一对应，行为完全一致，完整对照表见 [API.md](API.md) 的「MCP 端点」章节；也可经 `GET /api/mcp/tools` 程序化获取工具清单（含名称/描述/分组/REST 映射，与注册表同源），或直接在 Web 控制台的「MCP 接入」页查看配置方法与可搜索的工具总览。全部 REST 类工具调用随 /mcp 请求的 X-Milon-Network 头选择网络（缺省走服务端默认网络），多用户各带各的头互不干扰；REST 侧为同名请求头。
+服务在同一端口内置 MCP（Model Context Protocol）端点 `/mcp`，共 **60 个 MCP 工具**：50 个把 REST 能力映射为工具，9 个 `explorer_*`「链上浏览」只读工具直连 scan 索引（`https://scan.milonlabs.com/scan-api`，可用 `MILON_SCAN_API_BASE` 覆盖），另有 1 个「体检中心」路由工具 `checkup`（`action=run/status/report/matrix/acceptance/diff/cases/trend`，对应本服务 `/api/checkup/*`）。供 ZCode、Claude 等 AI 编程代理直接以自然语言驱动链上操作。REST 映射类工具与 REST 端点一一对应，行为完全一致，完整对照表见 [API.md](API.md) 的「MCP 端点」章节；也可经 `GET /api/mcp/tools` 程序化获取工具清单（含名称/描述/分组/REST 映射，与注册表同源），或直接在 Web 控制台的「MCP 接入」页查看配置方法与可搜索的工具总览。全部 REST 类工具调用随 /mcp 请求的 X-Milon-Network 头选择网络（缺省走服务端默认网络），多用户各带各的头互不干扰；REST 侧为同名请求头。
 
 其中 7 个为面向 AI 高频工作流的高层封装：`tx_track`（交易全链路追踪）、`idl_apps`/`idl_methods`（IDL 分页查询，避免 200KB 上下文爆炸）、`transfer_mil`（转账快捷封装）、`account_summary`（地址全景聚合）、`contract_write_safe`（先模拟再上链）、`error_lookup`（错误码翻译）。
 

@@ -8,6 +8,7 @@
 <meta name="description" content="Milon Chain 区块链 API 调试控制台，提供合约读写、账户查询、交易查询、事件监听等 RESTful 接口的在线测试与 SDK 调用。" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect x='2' y='2' width='28' height='28' rx='4' fill='%23141416' stroke='%23e0a458' stroke-width='2'/><text x='16' y='22' font-size='17' text-anchor='middle' fill='%23e0a458' font-family='monospace' font-weight='700'>∞</text></svg>" type="image/svg+xml" />
 <link rel="stylesheet" href="/static/css/style.css?v=20261210" />
+  <link rel="stylesheet" href="/static/css/checkup.css?v=20261217a" />
 </head>
 <body>
 <div id="app">
@@ -72,6 +73,12 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.8 5.6 3.8 9s-1.3 6.5-3.8 9c-2.5-2.5-3.8-5.6-3.8-9S9.5 5.5 12 3z"/></svg>
         </span>
         <span class="nav-label">链上浏览</span>
+      </button>
+      <button class="nav-tab" data-view="checkup">
+        <span class="nav-icon">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>
+        </span>
+        <span class="nav-label">体检中心</span>
       </button>
     </nav>
     <div class="topbar-right">
@@ -900,6 +907,37 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
         </aside>
       </div>
     </section>
+
+    <!-- ==================== 体检中心（Checkup Center） ==================== -->
+    <section class="view" id="view-checkup">
+      <div class="seed-shell checkup-shell">
+        <nav class="seed-rail checkup-rail" id="checkupRail">
+          <div class="seed-rail-title">体检中心</div>
+          <button class="seed-nav checkup-nav" type="button" data-cknav="overview">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>总览</button>
+          <button class="seed-nav checkup-nav" type="button" data-cknav="probe">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>接口探测</button>
+          <button class="seed-nav checkup-nav" type="button" data-cknav="reconcile">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"/><line x1="4" y1="16" x2="20" y2="16"/><circle cx="9" cy="8" r="2"/><circle cx="15" cy="16" r="2"/></svg>三方对账</button>
+          <button class="seed-nav checkup-nav" type="button" data-cknav="invariant">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><polyline points="9 12 11 14 15 10"/></svg>业务不变量</button>
+          <button class="seed-nav checkup-nav" type="button" data-cknav="history">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 17 9 11 13 15 21 7"/><polyline points="15 7 21 7 21 13"/></svg>回归对比</button>
+          <button class="seed-nav checkup-nav" type="button" data-cknav="cases">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>场景用例</button>
+          <div class="seed-rail-sep"></div>
+          <div class="seed-rail-foot">
+            <label>最近一次体检<span class="hint">只读体检不写链、不动账户</span></label>
+            <div class="small muted" id="checkupRailLast">尚未体检</div>
+          </div>
+        </nav>
+        <main class="seed-main" id="checkupMain">
+          <div class="seed-inner">
+            <div id="checkupView"></div>
+          </div>
+        </main>
+      </div>
+    </section>
   </main>
 
   <footer class="oss-footer" id="ossFooter">
@@ -1025,9 +1063,52 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
     <div class="explorer-drawer-body" id="explorerDrawerBody"></div>
   </aside>
 
+  <!-- 体检中心：定时设置弹窗 -->
+  <div class="account-modal" id="checkupScheduleModal">
+    <div class="modal-overlay" id="checkupScheduleOverlay"></div>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3>定时体检设置</h3>
+        <button class="btn btn-ghost btn-sm" id="checkupScheduleCloseBtn" type="button">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ck-form-row ck-inline">
+          <label><input type="checkbox" id="ckSchedEnabled" /> 启用后台定时体检</label>
+        </div>
+        <div class="ck-form-row">
+          <label>间隔（秒，最小 60）</label>
+          <input type="number" id="ckSchedInterval" class="param-input" min="60" step="60" />
+        </div>
+        <div class="ck-form-row">
+          <label>模式</label>
+          <select id="ckSchedMode" class="param-input">
+            <option value="readonly">只读（推荐，不写链）</option>
+            <option value="write">写模式（含写用例，用体检专用账户）</option>
+          </select>
+        </div>
+        <div class="ck-form-row">
+          <label>检查层</label>
+          <div id="ckSchedLayers" class="ck-layer-checks">
+            <label><input type="checkbox" value="L0" /> L0 环境</label>
+            <label><input type="checkbox" value="L1" /> L1 接口</label>
+            <label><input type="checkbox" value="L2" /> L2 对账</label>
+            <label><input type="checkbox" value="L3" /> L3 不变量</label>
+            <label><input type="checkbox" value="L4" /> L4 回归</label>
+            <label><input type="checkbox" value="L5" /> L5 用例</label>
+          </div>
+        </div>
+        <div class="ck-form-hint muted" id="ckSchedHint"></div>
+      </div>
+      <div class="ui-dialog-footer">
+        <button class="btn btn-ghost" id="ckSchedCancelBtn" type="button">取消</button>
+        <button class="btn btn-primary" id="ckSchedSaveBtn" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
   <div class="toast-container" id="toastContainer"></div>
 </div>
-<script src="/static/js/app.js?v=20261015a"></script>
+<script src="/static/js/app.js?v=20261217a"></script>
 <script src="/static/js/saved-instructions.js?v=20261013"></script>
 <script src="/static/js/seed.js?v=20261210"></script>
 <script src="/static/js/seed_shell.js?v=20261210"></script>
@@ -1047,5 +1128,11 @@ echo -n '[{"name":"main","address":"&lt;地址&gt;","privateKey":"&lt;私钥&gt;
 <script src="/static/js/explorer_search.js?v=20261216a"></script>
 <script src="/static/js/explorer_validator.js?v=20261216a"></script>
 <script src="/static/js/explorer_check.js?v=20261216a"></script>
+<script src="/static/js/checkup_shell.js?v=20261217a"></script>
+<script src="/static/js/checkup_overview.js?v=20261217a"></script>
+<script src="/static/js/checkup_probe.js?v=20261217a"></script>
+<script src="/static/js/checkup_reconcile.js?v=20261217a"></script>
+<script src="/static/js/checkup_history.js?v=20261217a"></script>
+<script src="/static/js/checkup_cases.js?v=20261217a"></script>
 </body>
 </html>

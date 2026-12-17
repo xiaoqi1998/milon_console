@@ -74,7 +74,8 @@
       var title = alias ? ('账户 · ' + alias) : '账户';
       var desc = '<span class="explorer-mono">' + explorerEsc(addr) + '</span> ' +
         '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(addr) + '">复制</button>' +
-        (acct.did ? ' · <a class="explorer-link" href="#explorer/search/' + encodeURIComponent(acct.did) + '" title="DID">' + explorerEsc(acct.did) + '</a>' : '');
+        (acct.did ? ' · <a class="explorer-link" href="#explorer/search/' + encodeURIComponent(acct.did) + '" title="DID">' + explorerEsc(acct.did) + '</a>' : '') +
+        ' <span class="ex-ck-badge-host" id="exAcctCheckupBadge"></span>';
       var acts = '<button type="button" class="btn btn-sm" id="exAcctConsoleBtn">控制台 · 账户信息</button>' +
         '<button type="button" class="btn btn-sm" id="exAcctSummaryBtn">控制台 · 地址全景</button>';
       return explorerPageHeadHtml(title, desc, acts);
@@ -97,6 +98,7 @@
       '<section class="seed-panel"><div class="explorer-subtabs" id="exAcctTabs">' + tabsHtml + '</div>' +
       '<div id="exAcctList">' + explorerSkeletonHtml(5) + '</div></section>';
     bindHeadActions();
+    explorerMountCheckupBadge(document.getElementById('exAcctCheckupBadge'), 'account', addr);
 
     document.getElementById('exAcctTabs').addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-acc-tab]') : null;
@@ -116,7 +118,7 @@
       if (stale()) return;
       var info = (d && (d.mil_info || d)) || {};
       var top = document.getElementById('exAcctTop');
-      if (top) { top.innerHTML = headHtml(info); bindHeadActions(); }
+      if (top) { top.innerHTML = headHtml(info); bindHeadActions(); explorerMountCheckupBadge(document.getElementById('exAcctCheckupBadge'), 'account', addr); }
       var det = document.getElementById('exAcctDetail');
       if (!det) return;
       var firstTs = explorerStampMs(info.first_tx_stamp_ms);

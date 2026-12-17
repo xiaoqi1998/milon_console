@@ -108,7 +108,8 @@
 
     root.innerHTML =
       '<div id="exTokTop">' + explorerPageHeadHtml('代币', '<span class="explorer-mono">' + explorerEsc(token) + '</span> ' +
-        '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(token) + '">复制</button>') + '</div>' +
+        '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(token) + '">复制</button>' +
+        ' <span class="ex-ck-badge-host" id="exTokCheckupBadge"></span>') + '</div>' +
       '<div id="exTokDetail">' + explorerSkeletonHtml(3) + '</div>' +
       '<section class="seed-panel">' +
       '<div class="explorer-subtabs" id="exTokTabs">' +
@@ -116,6 +117,7 @@
       '<button type="button" class="explorer-subtab" data-tok-tab="transfers">转账记录</button>' +
       '<button type="button" class="explorer-subtab" data-tok-tab="txs">交易</button>' +
       '</div><div id="exTokTabBody">' + explorerSkeletonHtml(5) + '</div></section>';
+    explorerMountCheckupBadge(document.getElementById('exTokCheckupBadge'), 'token', token);
 
     document.getElementById('exTokTabs').addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-tok-tab]') : null;
@@ -148,10 +150,12 @@
           '代币 · ' + title,
           '<span class="explorer-mono">' + explorerEsc(token) + '</span> ' +
           '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(token) + '">复制</button>' +
-          (ownerAddr ? ' · 发行者 ' + explorerAddrLinkHtml(ownerAddr, ownerAcct.alias) : ''),
+          (ownerAddr ? ' · 发行者 ' + explorerAddrLinkHtml(ownerAddr, ownerAcct.alias) : '') +
+          ' <span class="ex-ck-badge-host" id="exTokCheckupBadge"></span>',
           '<a class="btn btn-sm" href="#explorer/tokens">全部代币</a>' +
           (meta.uri ? '<a class="btn btn-sm" href="' + explorerEsc(meta.uri) + '" target="_blank" rel="noopener noreferrer">元数据 URI</a>' : '')
         );
+        explorerMountCheckupBadge(document.getElementById('exTokCheckupBadge'), 'token', token);
         var reqs = tokenItem.compliance_requirements || [];
         var html = explorerKpisHtml([
           { label: '持有人数', value: explorerFmtNum(tokenItem.holder_count) },

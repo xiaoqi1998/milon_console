@@ -84,7 +84,7 @@
       if (hNum > 1) acts += '<a class="btn btn-sm" href="#explorer/block/' + (hNum - 1) + '">← #' + (hNum - 1) + '</a>';
       acts += '<a class="btn btn-sm" href="#explorer/block/' + (hNum + 1) + '">#' + (hNum + 1) + ' →</a>';
       root.innerHTML =
-        explorerPageHeadHtml('区块 #' + height + (isLatest ? '（最新）' : ''), '区块头来自 RPC 区块，统计与交易列表来自 scan 索引。', acts) +
+        explorerPageHeadHtml('区块 #' + height + (isLatest ? '（最新）' : ''), '区块头来自 RPC 区块，统计与交易列表来自 scan 索引。 <span class="ex-ck-badge-host" id="exBlockCheckupBadge"></span>', acts) +
         '<section class="seed-panel"><div class="seed-panel-h"><h3>查区块</h3></div>' + heightFormHtml(height) + '</section>' +
         '<div id="exBlockSummary">' + explorerSkeletonHtml(2) + '</div>' +
         '<section class="seed-panel"><div class="seed-panel-h"><h3>区块头（RPC）</h3>' +
@@ -92,6 +92,7 @@
         '<div id="exBlockHeader">' + explorerSkeletonHtml(3) + '</div></section>' +
         '<section class="seed-panel"><div class="seed-panel-h"><h3>区块内交易</h3><span class="explorer-sub" style="margin-left:auto" id="exBlockTxMeta"></span></div>' +
         '<div id="exBlockTxs">' + explorerSkeletonHtml(4) + '</div></section>';
+      explorerMountCheckupBadge(document.getElementById('exBlockCheckupBadge'), 'block', String(hNum));
       bindHeightForm();
       var cbtn = document.getElementById('exBlockConsoleBtn');
       if (cbtn) {

@@ -25,6 +25,7 @@ func TestGuidePageTopics(t *testing.T) {
 		"limits":      {"1042", "1026", "340KB", "20", "5000", "ENABLE_UTIL_SIGN"},
 		"performance": {"contract_read_multi", "wait", "account_summary", "idl_apps"},
 		"keys":        {"secp256k1", "ed25519", "bls12381", "fndsa512", "897", "X-Milon-Accounts", "account_config_list"},
+		"checkup":     {"checkup", "acceptance", "mode=write", "L0", "L5", "90 天"},
 	}
 	for topic, wants := range anchors {
 		page, ok := guidePage(topic, "")
@@ -66,7 +67,7 @@ func TestGuidePageUnknownTopic(t *testing.T) {
 	if ok {
 		t.Fatalf("未知主题不应命中, got %q", page)
 	}
-	for _, topic := range []string{"overview", "chain", "workflows", "limits", "performance", "keys"} {
+	for _, topic := range []string{"overview", "chain", "workflows", "limits", "performance", "keys", "checkup"} {
 		if !strings.Contains(page, topic) {
 			t.Errorf("错误提示缺可用主题 %q: %q", topic, page)
 		}

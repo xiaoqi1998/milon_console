@@ -11,7 +11,8 @@ import (
 // 状态文件只有 hash,页面下拉框要显示人可读名称必须靠这张表。
 // 缺文件/损坏一律视为空表,不阻断主流程。
 
-const seedDatasetRegistryPath = "data/seed_datasets.json"
+// var 而非 const:体检测试要注入临时登记表路径。
+var seedDatasetRegistryPath = "data/seed_datasets.json"
 
 type seedDatasetMeta struct {
 	SeedPhrase string `json:"seedPhrase"`

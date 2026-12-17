@@ -317,6 +317,61 @@
       (rightHtml ? '<div class="seed-acts">' + rightHtml + '</div>' : '') + '</div>';
   }
 
+  // ---- 体检中心：详情页「链上 vs 索引」徽标 ----
+  // 读取最新一次体检(run)的 L2 对账项，按 target(kind+address) 聚合计数；
+  // 无匹配项（或尚无体检记录 / 正在运行）时容器保持为空，不占位。
+  function explorerCheckupCounts(run, kind, key) {
+    var counts = { total: 0, pass: 0, warn: 0, fail: 0, skip: 0, blind: 0 };
+    var layers = (run && run.layersData) || [];
+    var k = String(kind || '').toLowerCase();
+    var want = String(key === null || key === undefined ? '' : key).toLowerCase();
+    if (!k || !want) return counts;
+    for (var i = 0; i < layers.length; i++) {
+      if (!layers[i] || layers[i].layer !== 'L2') continue;
+      var items = layers[i].items || [];
+      for (var j = 0; j < items.length; j++) {
+        var it = items[j] || {};
+        var t = it.target || {};
+        if (String(t.kind || '').toLowerCase() !== k) continue;
+        if (String(t.address || '').toLowerCase() !== want) continue;
+        counts.total++;
+        if (it.category === 'blind') counts.blind++;
+        else if (counts[it.status] !== undefined) counts[it.status]++;
+        else counts.skip++;
+      }
+    }
+    return counts;
+  }
+
+  function explorerCheckupBadgeHtml(counts, run) {
+    if (!counts || !counts.total) return '';
+    var parts = [];
+    if (counts.fail) parts.push('<span class="ck-badge ck-b-fail">对账失败 ' + counts.fail + '</span>');
+    if (counts.warn) parts.push('<span class="ck-badge ck-b-warn">警告 ' + counts.warn + '</span>');
+    if (counts.blind) parts.push('<span class="ck-badge ck-b-blind">盲区 ' + counts.blind + '</span>');
+    if (counts.pass) parts.push('<span class="ck-badge ck-b-pass">通过 ' + counts.pass + '</span>');
+    if (counts.skip && !counts.blind) parts.push('<span class="ck-badge ck-b-skip">跳过 ' + counts.skip + '</span>');
+    var when = '';
+    if (run && (run.finishedAt || run.startedAt)) when = explorerAbsTime(explorerStampMs(run.finishedAt || run.startedAt));
+    return '<a class="ex-ck-badge" href="#checkup/reconcile" title="最近体检 ' + explorerEsc(run && run.id || '') +
+      ' · ' + explorerEsc(when) + ' · 点击打开体检中心三方对账">' +
+      '<span class="ex-ck-label">链上 vs 索引</span> ' + parts.join(' ') + '</a>';
+  }
+
+  function explorerMountCheckupBadge(el, kind, key) {
+    if (!el || typeof fetch !== 'function') return;
+    el.innerHTML = '';
+    var url = '/api/checkup/latest';
+    var p = (typeof apiFetch === 'function') ? apiFetch(url) : fetch(url);
+    p.then(function (r) { return r.json().catch(function () { return {}; }); }).then(function (body) {
+      var run = body && body.data && body.data.run;
+      if (!run || run.status === 'running') return;
+      var c = explorerCheckupCounts(run, kind, key);
+      if (!c.total) return;
+      el.innerHTML = explorerCheckupBadgeHtml(c, run);
+    }).catch(function () {});
+  }
+
   function explorerPanelHtml(title, bodyHtml, rightHtml) {
     return '<section class="seed-panel"><div class="seed-panel-h"><h3>' + explorerEsc(title) + '</h3>' +
       (rightHtml || '') + '</div>' + bodyHtml + '</section>';
@@ -805,7 +860,8 @@
           '<p class="hint">可能是交易尚未落到当前所选网络节点，或哈希格式不正确。可点上方按钮到控制台继续排查。</p>';
         return;
       }
-      body.innerHTML = explorerRenderTxDetail(json.data, hash);
+      body.innerHTML = explorerRenderTxDetail(json.data, hash) + '<div id="exTxCheckupBadge" class="ex-ck-badge-host"></div>';
+      explorerMountCheckupBadge(document.getElementById('exTxCheckupBadge'), 'tx', hash);
     }).catch(function (err) {
       if (my !== explorerState.txSeq) return;
       body.innerHTML = explorerTxHeadlineHtml(hash) + explorerTxActionsHtml(hash) +
@@ -1006,6 +1062,9 @@
   window.explorerPagerHtml = explorerPagerHtml;
   window.explorerBindPager = explorerBindPager;
   window.explorerPageHeadHtml = explorerPageHeadHtml;
+  window.explorerCheckupCounts = explorerCheckupCounts;
+  window.explorerCheckupBadgeHtml = explorerCheckupBadgeHtml;
+  window.explorerMountCheckupBadge = explorerMountCheckupBadge;
   window.explorerPanelHtml = explorerPanelHtml;
   window.explorerKpisHtml = explorerKpisHtml;
   window.explorerSecHeadHtml = explorerSecHeadHtml;

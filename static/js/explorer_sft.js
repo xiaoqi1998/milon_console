@@ -125,7 +125,8 @@
 
     root.innerHTML =
       '<div id="exSftTop">' + explorerPageHeadHtml('SFT', '<span class="explorer-mono">' + explorerEsc(sft) + '</span> ' +
-        '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(sft) + '">复制</button>',
+        '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(sft) + '">复制</button>' +
+        ' <span class="ex-ck-badge-host" id="exSftCheckupBadge"></span>',
         '<a class="btn btn-sm" href="#explorer/sfts">全部 SFT</a>') + '</div>' +
       '<div id="exSftDetail">' + explorerSkeletonHtml(3) + '</div>' +
       '<section class="seed-panel">' +
@@ -136,6 +137,7 @@
       '<button type="button" class="explorer-subtab" data-sft-tab="activity">活动</button>' +
       '<button type="button" class="explorer-subtab" data-sft-tab="tokens">Token</button>' +
       '</div><div id="exSftTabBody">' + explorerSkeletonHtml(5) + '</div></section>';
+    explorerMountCheckupBadge(document.getElementById('exSftCheckupBadge'), 'sft', sft);
 
     document.getElementById('exSftTabs').addEventListener('click', function (ev) {
       var b = ev.target && ev.target.closest ? ev.target.closest('[data-sft-tab]') : null;
@@ -167,9 +169,11 @@
           'SFT · ' + title,
           '<span class="explorer-mono">' + explorerEsc(sft) + '</span> ' +
           '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(sft) + '">复制</button>' +
-          (ownerAddr ? ' · 创建者 ' + explorerAddrLinkHtml(ownerAddr, ownerAcct.alias) : ''),
+          (ownerAddr ? ' · 创建者 ' + explorerAddrLinkHtml(ownerAddr, ownerAcct.alias) : '') +
+          ' <span class="ex-ck-badge-host" id="exSftCheckupBadge"></span>',
           '<a class="btn btn-sm" href="#explorer/sfts">全部 SFT</a>'
         );
+        explorerMountCheckupBadge(document.getElementById('exSftCheckupBadge'), 'sft', sft);
         var royalty = it.rpc_sft_royalty;
         var royText = (royalty && royalty.bps !== undefined && royalty.bps !== null) ? (Number(royalty.bps) / 100).toFixed(2) + '%' : '—';
         var html = explorerKpisHtml([

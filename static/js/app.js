@@ -590,6 +590,10 @@ function switchView(viewName) {
   if (viewName === 'explorer' && typeof explorerEnter === 'function') {
     explorerEnter();
   }
+  // 切到「体检中心」Tab 时进入 checkup 路由（hash 路由见 checkup_shell.js）
+  if (viewName === 'checkup' && typeof checkupEnter === 'function') {
+    checkupEnter();
+  }
 }
 
 function renderEndpoints(filter) {

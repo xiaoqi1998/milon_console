@@ -20,7 +20,8 @@ import (
 // 2026.10.14：新增「客户端配置账户（地址即引用）」——keys/workflows 页。
 // 2026.11.25：水龙头单次降为 1 MIL；bulk_transfer 改按余额百分比归集（缺省 98%）。
 // 2026.12.16：新增「链上浏览」scan 索引只读工具组（explorer_* 9 个）。
-const guideDocVersion = "2026.12.16"
+// 2026.12.17：新增「体检中心」路由工具 checkup + checkup 主题页。
+const guideDocVersion = "2026.12.17"
 
 // sourceRepoURL 本服务开源仓库地址（2026-10-13：告知 AI「不懂可看源码」）。
 // 与 handler 包 buildRepoURL（/api/version 的 repoURL）同值同源——那边可被
@@ -29,7 +30,7 @@ const sourceRepoURL = "https://github.com/xiaoqi1998/milon_console"
 
 // guideArgs 是 guide 的输入。topic 必填六选一；q 可选关键词过滤。
 type guideArgs struct {
-	Topic string `json:"topic" jsonschema:"必填：六选一——overview 工具地图 / chain 链特性与 paymentMode 六模式 / workflows 典型调用流程 / limits 限制与不可逆清单 / performance 提速技巧 / keys 密钥曲线与 fndsa512；不确定先取 overview"`
+	Topic string `json:"topic" jsonschema:"必填：七选一——overview 工具地图 / chain 链特性与 paymentMode 六模式 / workflows 典型调用流程 / limits 限制与不可逆清单 / performance 提速技巧 / keys 密钥曲线与 fndsa512 / checkup 体检中心；不确定先取 overview"`
 	Q     string `json:"q,omitempty" jsonschema:"可选：关键词过滤（大小写不敏感），只返回包含该词的行；缺省返回整页"`
 }
 
@@ -38,7 +39,7 @@ type guideArgs struct {
 func guidePage(topic, q string) (string, bool) {
 	page, ok := guideTopics[strings.ToLower(strings.TrimSpace(topic))]
 	if !ok {
-		return "未知 topic「" + topic + "」。可用主题：overview / chain / workflows / limits / performance / keys（各主题说明见 guide 工具描述）", false
+		return "未知 topic「" + topic + "」。可用主题：overview / chain / workflows / limits / performance / keys / checkup（各主题说明见 guide 工具描述）", false
 	}
 	q = strings.TrimSpace(q)
 	if q == "" {
@@ -140,6 +141,12 @@ explorer_token 代币（view=list/info/holders/transfers/txs）·
 explorer_sft SFT（view=list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities）·
 explorer_validators 验证者（view=overview/active/pending）· explorer_did DID/VC 组织（view=overview/vc_orgs）
 这批工具直连 scan 索引（MILON_SCAN_API_BASE 可覆盖基址），只读、零链上副作用
+
+## 体检中心（1 个路由工具）
+checkup 按 action 路由：run 触发体检（mode 缺省 readonly，layers 可选 L0–L5，写模式须显式 mode=write）·
+status 查运行状态 · report 取完整报告（id 缺省取最新）· matrix 字段级对账矩阵与盲区声明 ·
+acceptance 一键验收报告（datasetId 可选）· diff 任选两份快照对比 · cases 列出/运行场景用例 · trend 历史趋势；
+六层：L0 环境 / L1 接口 / L2 三方对账 / L3 业务不变量 / L4 时间维回归 / L5 场景用例，结果保留 90 天
 
 ## 源代码
 本服务完全开源：` + sourceRepoURL + `
@@ -327,4 +334,32 @@ account_config_list 脱敏核对 → contract_write 等写工具只传地址免�
   未命中错误文案带配置账户 hint
 - account_config_list 脱敏核对：只回 name/address/keyType/公钥指纹/source，永不回私钥
 - 服务端零存储：账户随每个请求过境（日志不落），多用户共用一台服务也不会互串`,
+
+	"checkup": `# 体检中心 checkup (doc_version ` + guideDocVersion + `)
+
+## 工具入口
+checkup 一个路由工具覆盖全部体检接口，action 八选一：
+- run：触发一次体检（POST /api/checkup/run）；mode 缺省 readonly，写检查须显式 mode=write；
+  layers 可选，缺省全部已注册层（L0–L5），例：{action:"run", mode:"readonly", layers:["L0","L1","L2"]}
+- status：查运行状态/汇总，必填 id（runId）
+- report：取完整报告，带 id 取指定运行，缺省取最新一次
+- matrix：字段级对账矩阵 + 盲区声明
+- acceptance：一键验收报告（复用 L2 对账 + L3 不变量 + L1 抽样），datasetId 可选（缺省取最新播种数据集）
+- diff：任选两份快照对比，from/to 可选（都缺省取最新两份）
+- cases：列出 data/checkup/cases 下的场景用例；带 id 则运行该条用例（mode 可选，写用例须 mode=write）
+- trend：最近 30 次健康度趋势
+
+## 六层体检
+- L0 环境：配置/数据目录/网络/SDK 连接/时间偏差
+- L1 接口：scan 索引探测表（抖动分类）+ 本地端点/MCP 冒烟
+- L2 三方对账：链上 RPC vs scan 索引 vs 本地播种快照，逐字段比对，重读一次再判脏数据
+- L3 业务不变量：代币守恒 / vesting oracle / SFT 聚合 / 合规一致性 / 事件状态 / 授权读取；写模式（幂等重放 / 负例 / 边界 simulate）仅在 mode=write 时执行，使用体检专用账户 data/checkup/accounts.json，不碰播种数据集
+- L4 时间维回归：快照 diff、趋势、基线对比、覆盖漂移（相邻两轮覆盖收缩/pending 抬头/新增盲区）
+- L5 场景用例：声明式 JSON 用例（setup/call/assert），内置 5 条模板，可增删改与单条运行
+
+## 结果与保留
+- 运行落盘 data/checkup/runs/<runId>.json，快照落盘 data/checkup/snapshots/
+- 历史保留 3 个月（90 天），每次运行结束自动清理过期数据
+- 定时体检可经 REST /api/checkup/schedule 配置（默认 30 分钟，只读 L0/L1/L2）
+- 告警通道不做；本工具只负责发现问题、给出证据与回归对比`,
 }

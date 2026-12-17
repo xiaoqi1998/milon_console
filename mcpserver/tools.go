@@ -813,6 +813,8 @@ func toolGroupOf(name string) string {
 	switch {
 	case name == "guide":
 		return "快速手册"
+	case name == "checkup":
+		return "体检中心"
 	case strings.HasPrefix(name, "explorer_"):
 		return "链上浏览"
 	case name == "vc_flow", name == "sft_flow", strings.HasPrefix(name, "bulk_transfer"):
@@ -1133,7 +1135,7 @@ func bearerAuth(token string, next http.Handler) http.Handler {
 	})
 }
 
-// RegisterTools 注册全部工具（共 59 个：REST 映射 50 个 + scan 索引只读 explorer 9 个）。
+// RegisterTools 注册全部工具（共 60 个：REST 映射 50 个 + scan 索引只读 explorer 9 个 + 体检中心 checkup 1 个）。
 // 2026-10 瘦身：multi_agent/multisig 两壳并入 contract_write 的 paymentMode。
 // 2026-11 刀5：DID 细粒度 8→1（did_update）、saved_instruction 6→4、
 // raw 3→1 + view 2→1 + simulate_multi/write_multi 2→1、write_safe 并入
@@ -1312,4 +1314,9 @@ func RegisterTools(srv *mcp.Server, exec *Executor) {
 
 	// ---- 链上浏览（scan 索引只读工具组，9 个，2026-12；explorer.go）----
 	registerExplorerTools(srv)
+
+	// ---- 体检中心（1 个路由工具，2026-12-17；checkup.go）----
+	registerRoutedTool[checkupArgs](srv, exec, "checkup",
+		"体检中心路由工具（action 八选一）：run 触发体检（mode 缺省 readonly，layers 可选 L0-L5，写模式须显式 mode=write）· status 查运行状态 · report 取完整报告（id 缺省取最新）· matrix 字段级对账矩阵与盲区声明 · acceptance 一键验收报告（datasetId 可选）· diff 任选两份快照对比 · cases 列出场景用例（带 id 则运行该用例）· trend 历史趋势；结果落盘 data/checkup，保留 90 天",
+		checkupRoute)
 }

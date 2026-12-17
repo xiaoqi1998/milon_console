@@ -64,6 +64,9 @@ func main() {
 	mcpToolsHandler := handler.NewMcpToolsHandler()
 	errorLookupHandler := handler.NewErrorLookupHandler()
 	accountsConfigHandler := handler.NewAccountsConfigHandler()
+	checkupHandler := handler.NewCheckupHandler(nm)
+	// 体检中心后台定时任务:启动 15s 后首跑,之后按 data/checkup/schedule.json 间隔循环。
+	handler.StartCheckupSchedule(context.Background(), nm, checkupHandler)
 
 	// 运维探活子组：只挂 ResolveNetwork、不挂 ResolveAccounts——MILON_ACCOUNTS
 	// env 配错时 /api/health、/api/chain-head、/api/version 仍可用，K8s liveness
@@ -230,6 +233,9 @@ func main() {
 
 		// Configured accounts (masked echo of the request's X-Milon-Accounts / MILON_ACCOUNTS)
 		api.GET("/accounts-config", accountsConfigHandler.List)
+
+		// 体检中心(六层体检: L0 环境/L1 接口/L2 三方对账/L3 不变量/L4 回归/L5 用例)
+		handler.RegisterCheckupRoutes(api, checkupHandler)
 	}
 
 	// MCP 端点：把全部 REST 能力暴露为 MCP 工具（Streamable HTTP, stateless）
@@ -316,7 +322,9 @@ func main() {
 	fmt.Println("    POST /api/tool/did/deactivate     - 停用 DID")
 	fmt.Println("    GET  /api/tool/did/:address/document - 查询 DID 文档")
 	fmt.Println("    GET  /api/tool/did/name-binding   - 按别名反查 DID 绑定")
-	fmt.Println("    ANY  /mcp                         - MCP 端点（64 个工具，供 AI 编程代理接入）")
+	fmt.Println("    GET  /api/checkup/latest          - 体检中心:最新一次运行结果")
+	fmt.Println("    POST /api/checkup/run             - 体检中心:触发体检(readonly/write)")
+	fmt.Println("    ANY  /mcp                         - MCP 端点（60 个工具，含 checkup，供 AI 编程代理接入）")
 	fmt.Println("    GET  /api/mcp/tools               - MCP 工具清单（与 /mcp 注册表同源）")
 	fmt.Println("    GET  /                            - Web console")
 	fmt.Println("    GET  /static/*                    - Static files")
