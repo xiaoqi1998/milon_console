@@ -16,7 +16,7 @@ func main() {
 
 // example demonstrates the full lifecycle of the sftoken contract:
 // create_sft -> create_slot -> mint -> split -> transfer (partial/full) -> approve -> transfer_from
-// -> freeze/unfreeze -> merge
+// -> freeze/unfreeze -> merge -> burn
 //
 // Ownership model: TOKEN shares are accounted independently by (token_id, owner); the same token_id can be held by multiple addresses at once.
 //   - transfer / transfer_from only move shares, token_id stays unchanged;
@@ -389,7 +389,36 @@ func example(networkConfig milon.Network) {
 	displayToken(client, sft, token1, holders...)
 	displayToken(client, sft, token2, holders...)
 
-	fmt.Printf("\n================ 12.Final states ================\n")
+	fmt.Printf("\n================ 12.Burn: bob burns token %d (10) (bob sign) ================\n", token2)
+	// burn is signed by the share holder and destroys amount shares from the signer's own (token_id, owner);
+	// constraints: amount must be greater than 0 and cannot exceed the holder's unfrozen shares;
+	// the TOKEN itself still exists, only the holder's shares and the token's total supply decrease.
+	wire, err = gen.Sftoken.Burn.Args(bob, sft, token2, 10).Encode()
+	if err != nil {
+		panic("failed to encode Burn instruction:" + err.Error())
+	}
+	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
+		WithPayer(bob).
+		AddIxesSig(*bob, bobSk, []uint8{0}, true, lib.PubKeySignatureMode{PublicKey: *bobPk}).
+		Build()
+	if err != nil {
+		panic("failed to build and sign transaction:" + err.Error())
+	}
+	txHistory, err = client.SubmitAndWait(tx)
+	if err != nil {
+		panic("failed to submit and wait:" + err.Error())
+	}
+	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
+	burnedAmount := receiptEventU64(client, txHistory, "TokenBurnedEvent", "amount")
+	// Bob burns 10 of his 30 shares on token2.
+	requireU64(burnedAmount, 10, "burned amount")
+	requireU64(receiptEventU64(client, txHistory, "TokenBurnedEvent", "token_id"), token2, "burn token_id")
+	fmt.Printf("burn: %d shares of token %d destroyed, bob keeps 20 on token %d\n", burnedAmount, token2, token2)
+	requireU64(balanceOf(client, sft, token2, bob), 20, "bob balance on token2 after burn")
+	displayToken(client, sft, token1, holders...)
+	displayToken(client, sft, token2, holders...)
+
+	fmt.Printf("\n================ 13.Final states ================\n")
 	sftOwner, err := milon.ViewValue(client, gen.Sftoken.SftOwnerOf.Args(sft).Encode, gen.Sftoken.SftOwnerOf.DecodeView)
 	if err != nil {
 		panic("failed to view SftOwnerOf:" + err.Error())
@@ -444,7 +473,7 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("alice approval on token %d (owner=bob): %d\n", token2, approval)
 
-	// Final shares: token1 has only owner with 40; token2 is co-held by bob with 30 and owner with 30.
+	// Final shares: token1 has only owner with 40; token2 is co-held by bob with 20 and owner with 30.
 	fmt.Printf("final holders:\n")
 	displayToken(client, sft, token1, holders...)
 	displayToken(client, sft, token2, holders...)

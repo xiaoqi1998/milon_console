@@ -57,10 +57,10 @@ func TestSeedCoverageReport_Counts(t *testing.T) {
 // pending(未覆盖且无归因)> 已归因 blocker > 已覆盖。
 func TestSeedCoverageReport_UncoveredFirst(t *testing.T) {
 	apps := []idlAppMeta{
-		{Name: "sftoken", AppID: 5, Instructions: []idlInstructionMeta{
-			{Name: "CreateSft", Kind: "entry"},              // covered(sft.create)
-			{Name: "BackfillTotalBalance", Kind: "entry"},   // blocker=no_signer_accepted
-			{Name: "SomeFutureMethod", Kind: "entry"},       // pending(无归因)
+		{Name: "system", AppID: 0, Instructions: []idlInstructionMeta{
+			{Name: "UpgradeStatus", Kind: "view"},         // covered(sys.readback)
+			{Name: "BootstrapChainParams", Kind: "entry"}, // blocker=chain_bootstrap_only
+			{Name: "SomeFutureMethod", Kind: "entry"},     // pending(无归因)
 		}},
 	}
 	got := seedCoverageReport(apps)

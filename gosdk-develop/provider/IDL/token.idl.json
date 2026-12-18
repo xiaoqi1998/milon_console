@@ -909,21 +909,6 @@
       "typeTag": 12540935430733747277
     },
     {
-      "fields": [
-        {
-          "name": "icon",
-          "type": "option<String>"
-        },
-        {
-          "name": "uri",
-          "type": "option<String>"
-        }
-      ],
-      "kind": "struct",
-      "name": "TokenMetadataUpdates",
-      "typeTag": 7148194360195132254
-    },
-    {
       "kind": "enum",
       "name": "ComplianceMode",
       "typeTag": 11826989465527443636,
@@ -1092,11 +1077,6 @@
       "name": "_Metadata",
       "type": "Metadata",
       "typeTag": 12540935430733747277
-    },
-    {
-      "name": "_TokenMetadataUpdates",
-      "type": "TokenMetadataUpdates",
-      "typeTag": 7148194360195132254
     },
     {
       "name": "_TotalSupply",

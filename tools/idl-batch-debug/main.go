@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"milon-api-server/client"
+
 	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/api"
 	"github.com/milon-labs/milon-go-sdk/crypto"
@@ -79,7 +81,7 @@ func main() {
 		network = milon.DevNet
 	default:
 		found := false
-		for _, n := range milon.DevNodes {
+		for _, n := range client.DevNodes() {
 			if n.Name == *networkFlag {
 				network = n
 				found = true

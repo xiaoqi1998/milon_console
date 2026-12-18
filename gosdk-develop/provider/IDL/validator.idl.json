@@ -51,24 +51,6 @@
           "type": "B256"
         }
       ],
-      "discriminator": 9901,
-      "handler": "join_validator",
-      "kind": "entry",
-      "name": "JoinValidator"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "validator",
-          "role": "input",
-          "type": "B256"
-        }
-      ],
       "discriminator": 47485,
       "handler": "exit_validator",
       "kind": "entry",
@@ -160,6 +142,27 @@
       "name": "SweepPoolResidual",
       "returns": {
         "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "pool_id",
+          "role": "input",
+          "type": "B256"
+        }
+      ],
+      "discriminator": 31947,
+      "handler": "finalize_retired_pool",
+      "kind": "entry",
+      "name": "FinalizeRetiredPool",
+      "returns": {
+        "type": "bool"
       }
     },
     {
@@ -321,6 +324,23 @@
     }
   ],
   "types": [
+    {
+      "kind": "enum",
+      "name": "ValidatorExitReason",
+      "typeTag": 14441960767073365589,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "OwnerRequested"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Inactivity"
+        }
+      ]
+    },
     {
       "fields": [
         {
@@ -546,14 +566,19 @@
       "typeTag": 195730631325514050
     },
     {
+      "name": "_ValidatorRegistrationSequence",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_ValidatorOwnerIndex",
+      "type": "B256",
+      "typeTag": 14542707920151212342
+    },
+    {
       "name": "_ValidatorRecord",
       "type": "ValidatorProfile",
       "typeTag": 13667524927300449050
-    },
-    {
-      "name": "_RegisteredValidators",
-      "type": "vec<B256>",
-      "typeTag": 4791731291309498411
     }
   ],
   "constants": [
@@ -561,6 +586,128 @@
       "name": "MIN_SELF_STAKE",
       "type": "u64",
       "value": 1
+    }
+  ],
+  "events": [
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "validator",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "join_epoch",
+          "type": "u64"
+        }
+      ],
+      "name": "ValidatorRegistered",
+      "typeTag": 5887983078105167445
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "validator",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "exit_epoch",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "reason",
+          "type": "ValidatorExitReason"
+        }
+      ],
+      "name": "ValidatorExitScheduled",
+      "typeTag": 2670830924821657940
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "validator",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "pool_id",
+          "type": "B256"
+        }
+      ],
+      "name": "ValidatorRetired",
+      "typeTag": 2639688566513872818
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "owner",
+          "type": "Address"
+        }
+      ],
+      "name": "ValidatorPoolDestroyed",
+      "typeTag": 17464068982384486798
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "epoch",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "set_hash",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "counts",
+          "type": "vec<u64>"
+        },
+        {
+          "indexed": false,
+          "name": "total",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "last_block",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "denied",
+          "type": "u64"
+        }
+      ],
+      "name": "ValidatorActivityFrozen",
+      "typeTag": 5512997739820413074
     }
   ],
   "errors": [
@@ -603,20 +750,19 @@
     },
     {
       "code": 1799,
-      "message": "Transparent Context",
-      "name": "Context",
-      "transparent": true
-    },
-    {
-      "code": 1800,
       "message": "validator set unavailable: {0}",
       "name": "ValidatorSetUnavailable"
     },
     {
-      "code": 1801,
+      "code": 1800,
       "message": "Transparent Funds",
       "name": "Funds",
       "transparent": true
+    },
+    {
+      "code": 1801,
+      "message": "proposal activity for epoch {0} is archived; oldest available epoch is {1}",
+      "name": "ProposalActivityArchived"
     }
   ]
 }

@@ -1,6 +1,7 @@
 package postcard
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"math/big"
@@ -105,6 +106,15 @@ func (s *Serializer) SerializeI64(value int64) error {
 
 func (s *Serializer) SerializeEnumVariant(index uint32) error {
 	return s.SerializeU32(index)
+}
+
+// SerializeF64 serializes an f64 as 8 bytes IEEE 754 little-endian, matching
+// postcard's fixed-width float encoding.
+func (s *Serializer) SerializeF64(value float64) error {
+	var buf [8]byte
+	binary.LittleEndian.PutUint64(buf[:], math.Float64bits(value))
+	s.bytes = append(s.bytes, buf[:]...)
+	return nil
 }
 
 // serializeVarUint64 serializes a uint64 value using varint (variable-length integer) encoding

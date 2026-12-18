@@ -141,14 +141,14 @@ func (nm *NetworkManager) prebuildClients() {
 // block stream on 50051).
 func buildDevNodes(override []string) []milon.Network {
 	if len(override) == 0 {
-		return milon.DevNodes
+		return DevNodes()
 	}
 
 	nodes := make([]milon.Network, 0, len(override))
 	for i, url := range override {
 		node := milon.Network{
 			Name:     fmt.Sprintf("dev-node%d", i+1),
-			ChainId:  milon.DevNetChainId,
+			ChainId:  DevNetChainId,
 			RpcUrl:   url,
 			GrpcAddr: devNodeGrpcAddr(url),
 		}

@@ -1,16 +1,17 @@
 # Milon IDL 函数清单
 
-> 导出自 `gosdk-develop/provider/IDL/`，共 **14** 个 app、**363** 个函数（view 139 + entry 224）。
+> 导出自 `gosdk-develop/provider/IDL/`，共 **13** 个 app、**332** 个函数（view 126 + entry 206）。
 
 > 表格列：`appname`(应用名) · `meth`(方法名/指令名) · `handler`(链上入口名) · `id`(discriminator 指令编号) · `说明`(中文释义，来自 handler/idl_method_docs.go 的文档映射，与 /api/idl/metadata 输出一致)
 
 
 ## View（只读查询，kind=view）
 
-共 **139** 个。
+共 **126** 个。
 
 | appname | meth | handler | id | 说明 |
 |---------|------|---------|-----|------|
+| system | EpochClock | epoch_clock | 22625 | 【功能】查询链的 epoch 时钟状态：当前 epoch 与起始、下一 epoch 的边界（区块/时间戳/slot）以及链头高度与时间戳。<br>【返回】EpochClockStatus：{epoch, start_block, start_timestamp_ms, min_duration_ms, boundary_block, genesis_time_ms, slot_interval_ms, head_block, head_timestamp_ms, head_slot, next_epoch_start_slot, next_epoch_timestamp_ms, freeze_slot, freeze_timestamp_ms, membership_lead_slots, validator_count}；freeze_slot/freeze_timestamp_ms 为空表示未设置冻结点。 |
 | system | UpgradeStatus | upgrade_status | 17384 | 【功能】查询升级治理全量状态：已激活特性、进行中提案（票数/合格人数/阈值）、当前链参数与提案历史。<br>【返回】UpgradeStatus：{active:[{feature_id, activated_height}], proposals:[{proposal, votes, eligible, fast_threshold, pass_threshold}], params, history_len, history}。 |
 | system | ProposalHistory | proposal_history | 57418 | 【功能】分页查询已结算提案的历史记录。<br>【返回】vec<ProposalHistoryItem>：{seq, feature_id, proposed_height, outcome:{result: Passed\|Expired\|Cancelled, height}}。 |
 | system | AvailableMethods | available_methods | 30595 | 【功能】查询全部 app 当前可调用的指令清单（名称/discriminator/是否 view），用于链端能力发现。<br>【返回】vec<AppMethods>：{app_id, app, methods:[{name, discriminator, view}]}。 |
@@ -27,15 +28,12 @@
 | token | Metadata | metadata | 7880 | 【功能】查询代币元数据。<br>【返回】Metadata：{name, symbol, decimals, icon, uri}。 |
 | token | Compliance | compliance | 43186 | 【功能】查询代币合规策略配置。<br>【返回】Compliance：{mode: "All"\|"Any", requirements: [凭证 ID 数组]}。 |
 | token | FaucetCooldownRemaining | faucet_cooldown_remaining | 29892 | 【功能】查询某地址水龙头冷却剩余时间。<br>【返回】u64 毫秒数；0 表示可立即领取。 |
-| token | HongbaoMessage | hongbao_message | 30775 | 【功能】查询红包附言（创建时 message 参数）。<br>【返回】String。 |
-| token | HongbaoInfo | hongbao_info | 4156 | 【功能】查询红包实时状态。<br>【返回】HongbaoState：{creator, hongbao_id, token, total_amount, remaining_amount, claim_count, claimed_count, expires_at_ms, allocation, eligibility, claimed_recipients}。 |
-| token | HongbaoSettlement | hongbao_settlement | 56611 | 【功能】查询红包清算进度。<br>【返回】HongbaoSettlement：{creator, status, claim_records, cleanup_cursor}。 |
-| token | CanClaimHongbao | can_claim_hongbao | 5289 | 【功能】判断某地址当前能否领取某红包。<br>【返回】bool。 |
 | token | VestingInfo | vesting_info | 14246 | 【功能】查询 Vesting 全量状态。<br>【返回】VestingState：{vesting_id, creator, token, start_at_ms, recipients（含各自 total/initial/periods/amount_per_period）, claimed_amounts, total_amount, remaining_amount, gas_budget}；不存在报 538。 |
 | token | VestingClaimable | vesting_claimable | 6878 | 【功能】查询指定领款人在某 Vesting 中当前可领取的数量。<br>【返回】u64（最小单位）；Vesting 不存在报 538。 |
 | staking | Pool | pool | 60310 | 【功能】查询池的全量记账快照。<br>【返回】Pool：{pool_id, owner, manager_app, app_permissions, stake_asset, reward_asset, cycle_config, commission 配置, 状态与记账字段}；不存在报 768。 |
 | staking | TotalStake | total_stake | 11487 | 【功能】查询池的总本金（principal_assets）。<br>【返回】u64（最小单位）；池不存在报 769。 |
 | staking | Position | position | 65179 | 【功能】查询某地址在某池的聚合持仓视图：激活本金、奖励进度、可领奖励/本金与各周期挂账（staking 查询主入口，取代旧按 stake_id 的逐单查询）。<br>【返回】Position：{owner, pool_id, active_principal, reward_checkpoint, reward_fraction, claimable_rewards, claimable_principal, deposits: [{cycle, amount}], exits: [{cycle, amount}], tracked}。 |
+| staking | PoolAssetRewards | pool_asset_rewards | 35614 | 【功能】查询某质押池的资产奖励聚合进度：各奖励资产的奖励指数、余额与待结算负债。<br>【返回】PoolAssetRewards：{pool_id, settlement_cursor, active_principal, assets:[PoolAssetReward]}；PoolAssetReward：{asset, reward_index, remainder, reward_liability}。 |
 | staking | AssetRewards | asset_rewards | 18235 | 【功能】查询某地址在某池、某资产下的资产奖励进度与可领余额。<br>【返回】map<Address, AssetReward>：键为资产地址，值为 {checkpoint, fraction, claimable}。 |
 | staking | PoolTreasuryBalance | pool_treasury_balance | 309 | 【功能】查询池奖励金库（reward_asset）当前托管余额。<br>【返回】u64（最小单位）；池不存在报 768。 |
 | staking | CommissionBalance | commission_balance | 51494 | 【功能】查询某池佣金收款人当前可领佣金余额。<br>【返回】u64（最小单位）。 |
@@ -79,9 +77,7 @@
 | sftoken | UpdateAuthor | update_author | 6459 | 【功能】查询 SFT 的内容更新权限人地址。<br>【返回】Address。 |
 | sftoken | FreezeAuthority | freeze_authority | 10975 | 【功能】查询 SFT 的冻结权限人地址。<br>【返回】Address。 |
 | sftoken | TotalBalanceOf | total_balance_of | 32597 | 【功能】查询 owner 持有该 SFT 全部 token 的余额合计。<br>【返回】u64（最小单位）；聚合尚未回填报 TotalBalanceNotReady（1297）。 |
-| sftoken | TotalBalanceStatus | total_balance_status | 56878 | 【功能】查询 owner 侧 SFT 余额聚合的就绪状态与进度。<br>【返回】SftBalanceState：{amount, next_token_id, ready}；ready=false 表示聚合尚未回填完成。 |
 | sftoken | TotalSupply | total_supply | 35462 | 【功能】查询该 SFT 全链发行总量。<br>【返回】u64（最小单位）；聚合尚未回填报 TotalSupplyNotReady（1298）。 |
-| sftoken | TotalSupplyStatus | total_supply_status | 30765 | 【功能】查询该 SFT 发行总量聚合的就绪状态与进度。<br>【返回】SftBalanceState：{amount, next_token_id, ready}。 |
 | dex | AmmPoolInfo | amm_pool_info | 60394 | 【功能】查询 AMM 池当前状态。<br>【返回】AmmPoolInfo：{market_id, vault, vault_seed, status, reserve_base, reserve_quote, total_lp_supply}。 |
 | dex | AmmLpBalance | amm_lp_balance | 18436 | 【功能】查询某地址在某 AMM 池的 LP 份额。<br>【返回】u64。 |
 | dex | AmmSwapEnabled | amm_swap_enabled | 52994 | 【功能】查询市场 AMM 池是否处于可交易状态。<br>【返回】bool。 |
@@ -98,19 +94,10 @@
 | validator | ValidatorForOwner | validator_for_owner | 10754 | 【功能】按 owner 地址反查其绑定的 ValidatorId。<br>【返回】ValidatorId（B256）；未绑定报 1793。 |
 | validator | ValidatorSelfStake | validator_self_stake | 13504 | 【功能】查询某验证人在目标 epoch 的自押金额（快照值）。<br>【返回】u64（最小单位）。 |
 | validator | RegisteredValidators | registered_validators | 19434 | 【功能】查询全体验证人 ID 列表。<br>【返回】vec<B256>（base58）。 |
-| keyless | GetSessions | get_sessions | 58087 | 【功能】查询某账户的全部活跃会话。<br>【返回】[{session_id, provider_id, audience_hash, session_version, session_pubkey, expires_at_ms, created_at_ms}]。 |
-| keyless | GetBinding | get_binding | 4855 | 【功能】查询某 keyless 地址的绑定信息。<br>【返回】null 或 {owner, slot_index, bound_at_ms, active_at_ms}。 |
-| keyless | ListProviders | list_providers | 12570 | 【功能】列出全部 provider（内置 + 自定义，无参数）。<br>【返回】[{provider_id, kind: "BuiltinOidc"\|"StaticJwk", display_name, issuer, allowed_algs, max_id_token_age_ms, max_session_ttl_ms, owner, keys, key_revision}]。 |
-| keyless | GetProvider | get_provider | 20071 | 【功能】按 ID 查询单个 provider。<br>【返回】KeylessProvider 或 null。 |
-| keyless | GetProviderStatus | get_provider_status | 62602 | 【功能】查询 provider 的启用状态与会话版本。<br>【返回】{enabled, session_version} 或 null。 |
-| keyless | GetJwkReport | get_jwk_report | 44193 | 【功能】查询某验证人对某 provider 的 JWK 报告。<br>【返回】option<ValidatorJwkReport>：{validator, keys:[JWK JSON]}，无报告返回 null。 |
-| keyless | GetVersionedJwkReport | get_versioned_jwk_report | 40699 | 【功能】查询某验证人对某 provider 的带版本 JWKS 报告。<br>【返回】option<VersionedValidatorJwkReport>：{validator, issuer, report_version, keys:[JWK JSON]}，无报告返回 null。 |
-| keyless | GetSelectedJwk | get_selected_jwk | 65396 | 【功能】查询共识当前选中的某 provider/issuer/kid/algorithm 的 JWK。<br>【返回】option<String>（JWK JSON），未选中返回 null。 |
-| keyless | GetAudience | get_audience | 13840 | 【功能】查询某 provider 下某 audience 的注册信息。<br>【返回】{provider_id, audience, registered_at_ms} 或 null。 |
-| keyless | GetParams | get_params | 12312 | 【功能】查询 keyless 全局参数（无参数）。<br>【返回】KeylessParams：{max_session_ttl_ms（默认 1 天）, bind_activation_delay_ms（默认 1 天）}。 |
-| keyless | IsKeylessAccount | is_keyless_account | 33494 | 【功能】判断某地址是否已绑定 keyless 身份。<br>【返回】bool。 |
-| lucky_box | BoxView | box_view | 58937 | 【功能】查询盒子状态。<br>【返回】BoxState：{creator, box_id, status, claim_count, claimed_count, expires_at_ms, randomness_version}。 |
-| lucky_box | AssetPool | asset_pool | 45729 | 【功能】查询盒子资产池。<br>【返回】AssetPoolState：{asset: {variant:"Token", value:{token}}, total_amount, remaining_amount, allocation: "Equal"\|"Lucky"}。 |
+| hongbao | HongbaoMessage | hongbao_message | 6673 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | HongbaoInfo | hongbao_info | 49362 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | HongbaoSettlement | hongbao_settlement | 23341 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | CanClaimHongbao | can_claim_hongbao | 39103 | 【功能】待补文档(SDK 同步后未对表)。 |
 | social | IsFollowing | is_following | 49754 | 【功能】查询 follower 是否正关注 target。<br>【返回】bool。 |
 | social | FollowSponsorAddress | follow_sponsor_address | 17041 | 【功能】按目标地址反查其关注赞助池地址。<br>【返回】Address。 |
 | social | FollowSponsor | follow_sponsor | 13614 | 【功能】查询关注赞助池状态。<br>【返回】FollowSponsor：{owner, target, active}。 |
@@ -151,10 +138,9 @@
 | demo | SponsorPoolOf | sponsor_pool_of | 38217 | 【功能】按池编号查询赞助池地址。<br>【返回】Address。 |
 | demo | ScheduledWakeCount | scheduled_wake_count | 45310 | 【功能】查询当前已登记待执行的定时唤醒数量。<br>【返回】u64。 |
 
+## Entry（写操作，kind=entry）
 
-## Entry（状态变更，kind=entry）
-
-共 **224** 个。
+共 **206** 个。
 
 | appname | meth | handler | id | 说明 |
 |---------|------|---------|-----|------|
@@ -206,15 +192,6 @@
 | token | ClearComplianceRequirements | clear_compliance_requirements | 50437 | 【功能】清空全部合规凭证要求，代币恢复为无合规限制。<br>【限制】仅 owner 生效。 |
 | token | DiscloseTokenVcAttestation | disclose_token_vc_attestation | 39942 | 【功能】公开披露代币的 VC 认证材料：发行方对凭证（模式/哈希/有效期）的签名上链，供第三方核验代币合规背书。<br>【限制】issuer_signature 须为发行方私钥对凭证内容的签名；issuer_key_id 为发行方密钥序号；valid_until_ms 可空表示长期有效。 |
 | token | ClaimFaucet | claim_faucet | 63796 | 【功能】从水龙头领取原生 MIL 代币（新账户获取 gas 费用）。本指令 gas 由链上赞助池代付（sponsor）。<br>【限制】每次领取 10^6 最小单位（6 位精度下 1 token）；每地址 24 小时冷却，冷却期内任何尝试（含失败）都会触发/续期冷却（FaucetCooldownActive 523），脚本领水务必单次尝试；低链 ID 下水龙头禁用（FaucetDisabled 522）。 |
-| token | CreateEqualHongbao | create_equal_hongbao | 56849 | 【功能】创建均分红包：创建者托管 total_amount，供 claim_count 人均分领取；领取资格由 rules 约束（可选 VC 凭证要求 / 指定收款人名单 / 过期时间），可附言 message。hongbao_id 由链上派生，经交易事件或 HongbaoInfo 回读。<br>【限制】红包定义不合法报 InvalidHongbaoDefinition 529（claim_count 须非零等）；hongbao_id 不可重复（HongbaoAlreadyExists 525）；托管转入失败报 token 层错误。 |
-| token | CreateLuckyHongbao | create_lucky_hongbao | 32577 | 【功能】创建拼手气红包：创建者托管 total_amount，claim_count 人随机份额领取（份额由链上安全随机源决定），可附言 message。<br>【限制】同 CreateEqualHongbao；随机源不可用报 HongbaoRandomnessUnavailable 533。 |
-| token | CreateCredentialHongbao | create_credential_hongbao | 38296 | 【功能】创建凭证红包：创建者托管 total_amount，领取人须持有 credential_ids 列表中任一有效 VC 凭证方可领取，claim_count 人按 allocation（Equal/Lucky）分配，可设过期时间与附言。<br>【限制】同 CreateEqualHongbao；资格校验走 identity VC 体系（未持凭证报 HongbaoNotEligible 530）。 |
-| token | CreateSftHongbao | create_sft_hongbao | 18018 | 【功能】创建 SFT 红包：创建者托管 total_amount，领取人须持有不少于 min_amount 个指定 SFT（sft 地址）方可领取，claim_count 人按 allocation（Equal/Lucky）分配，可设过期时间与附言。<br>【限制】同 CreateEqualHongbao；SFT 校验失败透传 sftoken 层错误（SftError 544）。 |
-| token | ClaimHongbao | claim_hongbao | 46748 | 【功能】领取红包（claimant 签名）。<br>【限制】红包须存在（HongbaoNotFound 524）；须在有效期内（HongbaoExpired 526）；资格不符报 HongbaoNotEligible 530（rules 名单 / VC / SFT 要求）；不可重复领取（HongbaoAlreadyClaimed 531）。 |
-| token | RefundHongbao | refund_hongbao | 51292 | 【功能】红包过期后把剩余托管金额退回创建者。<br>【限制】红包须存在（524）；须已过期（HongbaoNotExpired 527）；仍在进行中报 HongbaoStillActive 528。 |
-| token | ScheduleHongbaoRefund | schedule_hongbao_refund | 55222 | 【功能】为已过期红包登记一笔定时退款任务（写入链上退款堆，到期后由 RunHongbaoRefund 执行），把剩余托管金额退回创建者。<br>【限制】红包须存在（HongbaoNotFound 524）；须已过期（HongbaoNotExpired 527）；仍在进行中报 HongbaoStillActive 528；托管账实不一致报 HongbaoEscrowInvariantViolation 532。 |
-| token | RunHongbaoRefund | run_hongbao_refund | 44896 | 【功能】执行到期的红包退款任务（gas 由链上赞助池代付，sponsor），退还剩余托管并发出 HongbaoRefunded 事件。<br>【限制】须先 ScheduleHongbaoRefund 登记且任务已到期；红包须已过期（HongbaoNotExpired 527）；退款被拒报 DeliveryRejected 536。 |
-| token | RunHongbaoCleanup | run_hongbao_cleanup | 43410 | 【功能】推进过期红包的清算（结算领取记录、回收托管），配合到期唤醒机制逐批执行。<br>【限制】红包须已过期（HongbaoStillActive 528）；清扫唤醒被拒报 HongbaoCleanupWakeRejected 534。 |
 | token | CreateVesting | create_vesting | 47760 | 【功能】创建分期释放（Vesting）：creator 锁定代币进托管，按名单分批释放给各领款人（每人独立配置总额/首释量/周期时长/期数/每期释放量，start_at_ms 为起算时间；name 仅作展示标签，每行可重复、不参与唯一性判定）。<br>【限制】定义须自洽（InvalidVestingDefinition 537：periods>0、period_seconds>0、initial∈[0,total]、每期释放量 (total−initial)/periods 向下取整后须>0、start_at_ms 不能在过去、name 不能为空串；不整除时末期补足余数）。重复创建报 VestingAlreadyExists（539）——2026-11-11/11-20 链上实测：vesting_id 只由 token 派生，同 token 第二笔恒 539（start_at_ms/recipients/name 均不参与派生，每代币仅可挂一笔计划）；创建时 creator 须持有 Σ(每人 total) 余额（不足报 InsufficientBalance）。 |
 | token | ClaimVesting | claim_vesting | 14230 | 【功能】领款人领取自己在某 Vesting 中当前累计可释放的代币（支持 sponsor 代付 gas）。<br>【限制】Vesting 不存在报 VestingNotFound（538）；签名者不在领款名单报 VestingNotEligible（540）；当前无可领报 VestingNothingClaimable（541）；托管账实不一致报 543。 |
 | staking | CreatePool | create_pool | 52671 | 【功能】创建质押池：指定质押/奖励代币、周期配置（质押激活/解冻/奖励发放/佣金变更四类延迟，周期基准支持 Epoch/块高/时间戳）与佣金配置（费率+收款地址），返回池 ID。池主对池拥有暂停/关闭/佣金收取等全权。<br>【返回】PoolId（新建池 ID，base58 字符串）。<br>【限制】佣金率 ≤10000 基点；nonce 用于池 ID 确定性派生，非法报 InvalidParameters（768）；周期配置须合法（768）。 |
@@ -278,8 +255,6 @@
 | sftoken | Merge | merge | 110 | 【功能】把源 token 的全部份额并入目标 token 并删除源 token（同槽位份额合并）。<br>【限制】由源份额持有人签名；两个 token 必须属于同一槽位（SlotMismatch 1281）；不可自我合并（SelfMerge 1289）；token/slot 须存在（1283/1284）；被冻结份额报 TokenFrozen（1290）。 |
 | sftoken | Transfer | transfer | 48437 | 【功能】转移份额：把持有人的 amount 数量记到接收方名下（token_id 不变，同一 token 可多人持有；全量转出后持有人余额记录清零）。<br>【限制】由份额持有人签名；amount >0（1286）且不超过持有量（InsufficientBalance 1282）；要求槽位 transferable=true；接收者不得为本人（SelfTransfer 1287）；被冻结份额报 TokenFrozen（1290）。 |
 | sftoken | TransferFrom | transfer_from | 19098 | 【功能】被授权方（spender）动用 Approve 额度，把持有人 from 的份额转给接收者 to（额度按转移量扣减）。<br>【限制】spender 须有足额授权（InsufficientApproval 1296）；amount >0（1286）；其余同 Transfer：槽位可转移、不可自转（1287）、冻结报 1290。 |
-| sftoken | BackfillTotalBalance | backfill_total_balance | 34242 | 【功能】为指定 owner 回填其名下该 SFT 全部 token 的余额聚合索引（供 TotalBalanceOf 查询），链升级/迁移后的一次性补偿操作。<br>【限制】sft 须已创建（SftNotFound 1285）。 |
-| sftoken | BackfillTotalSupply | backfill_total_supply | 63205 | 【功能】回填该 SFT 全链发行总量聚合（供 TotalSupply 查询），链升级/迁移后的一次性补偿操作。<br>【限制】sft 须已创建（1285）。 |
 | dex | CreateAmmPool | create_amm_pool | 60506 | 【功能】为已有市场创建 AMM 做市池并注入首笔流动性（恒定乘积池，与订单簿并行，供 SwapExactIn 混合路由）；authority 为市场管理员签名，provider 为流动性提供者签名。<br>【返回】AmmPoolInfo：{market_id, vault, vault_seed, status, reserve_base, reserve_quote, total_lp_supply}。<br>【限制】市场须存在（MarketNotFound 1542）；同市场不可重复建池（AmmPoolAlreadyExists 1559）；数量参数须非零（ZeroLiquidityParameter 1564）；资金转入失败报 TokenFailure 1555。 |
 | dex | InitializeAmmPool | initialize_amm_pool | 37332 | 【功能】初始化市场的 AMM 池并注入流动性（参数与 CreateAmmPool 一致的显式初始化路径）。<br>【返回】AmmPoolInfo。<br>【限制】池须存在（AmmPoolNotFound 1560）；数量参数须非零（ZeroLiquidityParameter 1564）；资金转入失败报 TokenFailure 1555。 |
 | dex | SetAmmStatus | set_amm_status | 20736 | 【功能】切换 AMM 池状态：Active（启用做市）/ Stopped（停止做市，停池后仍可撤流动性）。<br>【限制】须市场 authority 签名（MarketAuthorityMismatch 1546）；池须存在（AmmPoolNotFound 1560）；状态机校验（AmmPoolNotActive 1561 / AmmPoolNotStopped 1562）。 |
@@ -297,30 +272,23 @@
 | validator | RecordValidatorActivity | record_validator_activity | 23268 | 【功能】记录当前验证人的出块活动（EpochActivity 的 blocks/signers/last_block 计数来源，通常由链内共识通道调用）。<br>【限制】须验证人集合就绪（1801）。 |
 | validator | BootstrapValidatorRules | bootstrap_validator_rules | 54067 | 【功能】引导期一次性设置验证人规则：最低自押门槛（minimum_self_stake）。<br>【限制】仅链引导阶段调用，重复引导失败。 |
 | validator | FreezeValidatorEpoch | freeze_validator_epoch | 32944 | 【功能】冻结当前 epoch：锁定验证人集合、最低自押与每验证人奖励额度等参数为 FrozenEpoch 快照（previous_set_hash/freeze_block/freeze_slot/start_slot），是 SettleValidatorEpoch 的前置。<br>【限制】须验证人集合就绪（ValidatorSetUnavailable 1800）；重复冻结报参数错误。 |
-| validator | JoinValidator | join_validator | 9901 | 【功能】验证人 owner 申请加入验证人集合（记录 Membership，join_epoch 为生效纪元，随 epoch 冻结进入集合）。<br>【限制】ValidatorId 须已注册（NotRegistered 1793）；签名者须为 owner（OwnerMismatch 1794）。 |
 | validator | ExitValidator | exit_validator | 47485 | 【功能】验证人 owner 申请退出验证人集合（Membership.exit_epoch 置位，随目标 epoch 结算退出）。<br>【限制】ValidatorId 须已注册（1793）；签名者须为 owner（1794）；未在集合中报参数错误（1796）。 |
 | validator | TopUpSelfStake | top_up_self_stake | 39689 | 【功能】验证人 owner 为自己追加自押金额（满足/维持最低自押门槛 minimum_self_stake）。<br>【限制】签名者须为 owner（OwnerMismatch 1794）；金额须大于 0（1796）。 |
 | validator | RequestPoolRewardConfig | request_pool_reward_config | 17593 | 【功能】验证人 owner 申请变更佣金配置（费率/收款地址，PoolRewardConfig）：新配置记为待生效，过佣金变更延迟后自动启用。<br>【限制】签名者须为 owner（OwnerMismatch 1794）；配置须合法（InvalidParameters 1796）；存在待生效配置时再次申请将覆盖。 |
 | validator | ClaimPoolCommission | claim_pool_commission | 50141 | 【功能】验证人 owner 领取验证人池累计佣金（按佣金费率从注入奖励中切分）。<br>【返回】u64 实际领取数量（最小单位）；无可领返回 0。<br>【限制】签名者须为 owner（1794）；金库余额不足或记账异常透传 Token（1797）。 |
 | validator | SweepPoolResidual | sweep_pool_residual | 61791 | 【功能】验证人 owner 清理退出/关停后池内残留资金，转入 owner 账户。<br>【返回】u64 实际清扫金额（最小单位）；无可清扫返回 0。<br>【限制】签名者须为 owner（1794）。 |
+| validator | FinalizeRetiredPool | finalize_retired_pool | 31947 | 【功能】对已退役（retired）的验证人池执行收尾清算，将池状态推进到终态。<br>【返回】bool：本次调用是否真正推进了状态。<br>【限制】签名者须为 owner（1794）；池须已退役。 |
 | validator | RegisterValidator | register_validator | 51820 | 【功能】注册验证人：owner 与 consensus_account 双签名，登记共识/BLS/ed25519 三把公钥并缴纳初始自押（self_stake），返回验证人 ID（直连模型入口，注册后即可被引导进验证人集合）。<br>【返回】ValidatorId（B256，base58）。<br>【限制】不可重复注册（AlreadyRegistered 1792）；签名者须为该验证人 owner（OwnerMismatch 1794）；共识身份未就绪报 ConsensusIdentityMissing（1795）；参数非法报 InvalidParameters（1796）；公钥长度按曲线校验（BLS 48 字节 / ed25519 32 字节）。 |
 | validator | SettleValidatorEpoch | settle_validator_epoch | 15316 | 【功能】结算当前 epoch：按冻结快照结算出块活动并发放验证人奖励（自押利息/奖励预算切分）。<br>【限制】须先成功 FreezeValidatorEpoch；同一 epoch 不可重复结算；须验证人集合就绪（1800）。 |
-| keyless | BootstrapKeyless | bootstrap_keyless | 7470 | 【功能】初始化 keyless 注册表：注册内置 Google/Apple OIDC provider 与默认参数（无参数，args 传 {}）。<br>【限制】仅 genesis 块 0 可调（GenesisOnly 2113）；只能初始化一次（AlreadyBootstrapped 2114）。 |
-| keyless | InstallZkCircuit | install_zk_circuit | 18924 | 【功能】注册 Groth16 ZK 验证电路：验证密钥、约束哈希、公共输入数上限、支持的 JWT 算法集，并可同时开放 ZK 无密钥认证。<br>【限制】电路 ID 非法报 ZkCircuitIdInvalid（2122）；重复注册报 ZkCircuitAlreadyRegistered（2123）；电路参数非法报 ZkCircuitInvalid（2124）。 |
-| keyless | UpdateJwkReport | update_jwk_report | 50524 | 【功能】验证人上报某 provider 的 JWKS 快照（动态 JWK 共识：多验证人报告一致后被选中；交易须验证人签名授权，2026-11-20 起不再携带 validator_account 参数）。<br>【限制】验证人集合不可用报 ValidatorSetUnavailable（2131）；JWKS 格式非法报 DynamicJwkSetInvalid（2132）；thumbprint 非规范报 JwkThumbprintNonCanonical（2134）。 |
-| keyless | UpdateVersionedJwkReport | update_versioned_jwk_report | 51814 | 【功能】验证人上报带版本号的某 provider JWKS 快照（动态 JWK 共识的可控升级版：report_version 须与 provider 当前配置版本一致，多验证人报告一致且达到验证人绝对多数阈值后被选中）。<br>【限制】交易须验证人签名授权；版本不匹配报 JwkReportVersionMismatch（2138）；投票未达绝对多数报 JwkVoteQuorumNotReached（2137）。 |
-| keyless | PruneInactiveJwkReports | prune_inactive_jwk_reports | 17484 | 【功能】清理不再活跃的验证人留下的 JWK 报告（无参数维护指令）。<br>【限制】仅系统/维护流程调用。 |
-| keyless | Authenticate | authenticate | 21310 | 【功能】用 Groth16 ZK 证明完成无密钥认证，建立链上会话（后续以会话公钥签名操作，gas 可由赞助池代付）：auth={circuit_id, claim, proof}，claim 承载 JWT 语义承诺（provider_id/issuer/kid/jwk_thumbprint/audience_hash/address_seed/ephemeral_pk/iat/exp/session_expiry_ms 等），链上仅验证证明与 claim 一致性。<br>【限制】ZK 认证未开放报 ZkAuthenticationDisabled（2125）；证明无效报 ZkProofInvalid（2126）；circuit_id 须已注册（ZkCircuitIdInvalid 2122）；会话公钥非法报 InvalidSessionPubkey（2089）；session_expiry 越界报 2087；公共赞助每会话仅一次（SessionSponsorshipAlreadyUsed 2091）。 |
-| keyless | Bind | bind | 59392 | 【功能】把 keyless 身份（经 Authenticate 认证后派生的地址）绑定到链上账户的一个 signer 槽位，使账户可无私钥托管；auth 为 Groth16 认证材料（结构同 Authenticate）。<br>【限制】该身份不可已被绑定（AlreadyBound 2099）；绑定有激活延迟（默认 1 天、下限 1 小时，active_at_ms = bound_at_ms + 延迟）；ZK 校验同 Authenticate；owner 须签名。 |
-| keyless | Unbind | unbind | 57503 | 【功能】解除 keyless 身份与账户的绑定。<br>【限制】绑定须存在（BindingNotFound 2100）；仅绑定 owner 可解绑（BindingOwnerMismatch 2101）。 |
-| keyless | RevokeSession | revoke_session | 15722 | 【功能】撤销一个活跃会话（会话公钥立即失效）。<br>【限制】会话须存在且属该 owner（SessionNotFound 2098）；已撤销报 SessionRevoked（2090）。 |
-| keyless | RegisterAudience | register_audience | 44901 | 【功能】为 provider 注册允许的 audience（OIDC client ID），之后该 audience 的 JWT 才能通过校验。<br>【限制】provider 须已注册（ProviderNotRegistered 2092）；audience 长度 1..=256 字节（AudienceInvalid 2118）；内置 provider 元数据不可修改（BuiltinProviderImmutable 2127）。 |
-| keyless | CreateStaticProvider | create_static_provider | 19418 | 【功能】注册自定义「静态 JWK」验证 provider（自带公钥集，不依赖内置 OIDC）。provider_id 由 (issuer, salt) 派生。<br>【限制】issuer 必须 https:// 开头（IssuerUrlInvalid 2095）；名称非空且 ≤64 字节（2096）；密钥 1..=8 把（StaticKeyCountInvalid 2129）；kid 唯一且 1..=128 字节（2130）；不可用保留命名空间（ReservedProviderId 2128）；重复注册报 ProviderAlreadyRegistered（2093）。 |
-| keyless | UpdateStaticProviderKeys | update_static_provider_keys | 19292 | 【功能】轮换自定义 provider 的验证密钥集；invalidate_sessions=true 可使全部旧会话立即失效。<br>【限制】仅静态 provider 可改（BuiltinProviderImmutable 2127）；仅 provider owner（ProviderOwnerMismatch 2121）。 |
-| lucky_box | CreateEqual | create_equal | 51385 | 【功能】创建「等概率」盲盒：total_amount 平分为 claim_count 份，每份金额相同；资金从创建者账户托管进盒子资产池。<br>【返回】u64（每份金额）。<br>【限制】box_id 不可重复（BoxAlreadyExists 2305）；金额/份数须非 0（InvalidDefinition 2310）；份数 ≤10000（TooManyItems 2311）；创建者须有足够代币托管；资格 bloom bits 32..=32768 字节；未设过期时间默认 24 小时（DEFAULT_EXPIRATION_MS）。 |
-| lucky_box | CreateLucky | create_lucky | 12885 | 【功能】创建「拼手气」盲盒：领取时按链上安全随机数分配不等金额；参数与资金托管同 CreateEqual。<br>【返回】u64。<br>【限制】同 CreateEqual；随机数不可用报 SecureRandomnessUnavailable（2314）。 |
-| lucky_box | Claim | claim | 62102 | 【功能】领取盲盒一份：Equal 得等份金额、Lucky 得随机金额，代币从托管转入领取者。gas 由赞助池代付（sponsor）。<br>【限制】盒子须存在且活跃（BoxNotFound 2304 / BoxNotActive 2306）、未过期（BoxExpired 2307）、尚有余量（BoxExhausted 2309）；须通过资格 bloom 校验（NotEligible 2312）；每人限领一次（QuotaExceeded 2313）。 |
-| lucky_box | Refund | refund | 9120 | 【功能】盒子过期后回收剩余资产（未领完的资金退回创建者）。无需签名者，任何人可触发执行。<br>【限制】盒子必须已过期（BoxNotExpired 2308）且存在（2304）。 |
+| hongbao | ClaimHongbao | claim_hongbao | 19390 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | CreateEqualHongbao | create_equal_hongbao | 18087 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | CreateLuckyHongbao | create_lucky_hongbao | 58535 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | CreateCredentialHongbao | create_credential_hongbao | 58422 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | CreateSftHongbao | create_sft_hongbao | 7544 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | ScheduleHongbaoRefund | schedule_hongbao_refund | 7348 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | RunHongbaoRefund | run_hongbao_refund | 48002 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | RunHongbaoCleanup | run_hongbao_cleanup | 34188 | 【功能】待补文档(SDK 同步后未对表)。 |
+| hongbao | RefundHongbao | refund_hongbao | 27610 | 【功能】待补文档(SDK 同步后未对表)。 |
 | social | Follow | follow | 1031 | 【功能】关注目标地址（建立 _Follow 社交关系记录）。<br>【限制】不可自关注（CannotFollowSelf 2599）；已关注报 AlreadyFollowing（2600）。 |
 | social | Unfollow | unfollow | 62356 | 【功能】取消对目标地址的关注。<br>【限制】未关注报 NotFollowing（2601）。 |
 | social | CreateFollowSponsor | create_follow_sponsor | 12987 | 【功能】创建关注赞助池：owner 注资 amount，为「关注 owner」的行为提供奖励；返回赞助池地址，他人经 FollowSponsored 关注 owner 时领取赞助。<br>【返回】Address（赞助池地址）。<br>【限制】amount 须大于 0（InvalidFollowSponsorAmount 2602）。 |
@@ -350,7 +318,7 @@
 | social | ApproveJoinRequest | approve_join_request | 2182 | 【功能】管理员批准某用户的加入申请（成员数 +1）。<br>【限制】须管理员或 owner（CommunityAdminRequired 2582）；须有 pending 申请（2590）；成员数不超 10000（2594）。 |
 | social | RejectJoinRequest | reject_join_request | 21924 | 【功能】管理员拒绝某用户的加入申请。<br>【限制】同 ApproveJoinRequest：管理员权限 + pending 申请存在。 |
 | social | LeaveCommunity | leave_community | 7711 | 【功能】成员主动退出社区。<br>【限制】须是活跃成员（MembershipNotActive 2588）；owner 不能退出（CannotLeaveCommunityOwner 2597，须先转让）。 |
-| social | RemoveCommunityMember | remove_community_member | 7071 | 【功能】管理员移除某成员。<br>【限制】须管理员（2582）；目标须是成员（2588）；不能移除 owner（CannotRemoveCommunityOwner 2583）。 |
+| social | RemoveCommunityMembers | remove_community_members | 62596 | 【功能】待补文档(SDK 同步后未对表)。 |
 | social | CreateHongbao | create_hongbao | 7621 | 【功能】创建社区红包：创建者向社区（community_id）发放 token 红包，total_amount 供 claim_count 人按 allocation（Equal 均分 / Lucky 拼手气）领取，可设过期时间与附言 message。<br>【限制】创建者须有有效 DID（DidNotActive 2560）；社区须存在（CommunityNotFound 2578）；社区已解散报 CommunityDissolved（2598）；托管转入失败透传 token 层错误（TokenError 2595）。 |
 | social | ClaimHongbao | claim_hongbao | 40045 | 【功能】领取社区红包（claimant 签名）。<br>【限制】红包须存在（CommunityHongbaoNotFound 2596）；社区已解散报 2598；领取规则校验同 token 红包语义。 |
 | funds | ClaimOperatorReward | claim_operator_reward | 31792 | 【功能】领取某资产在本账本中累计给 operator/验证人 的可领奖励（费用按 FeePolicy 拆分后归集到 _Claimable）。<br>【返回】u64 实际领取数量（最小单位）；无可领返回 0。<br>【限制】owner 须签名；资产须存在对应可领余额，否则领取量为 0。 |
@@ -361,7 +329,7 @@
 | commission | RunCollectionTask | run_collection_task | 5194 | 【功能】推进收单方案定时的后台任务（链上唤醒执行半程，任何人可用指定 gas 账户触发），处理到期结算/退款任务分片。<br>【限制】任务被拒报 CollectionTaskRejected（3100）；gas 储备不足报 InsufficientSettlementGas（3098）；订单/退款凭据容量超限报 CollectionCapacity（3101）。 |
 | commission | RefundOrder | refund_order | 63257 | 【功能】退款权限人（authority）对已付款订单发起（增量）退款：把 target_refunded 作为累计退款目标，从托管退回付款人。<br>【限制】订单须存在（NotFound 3073）；已付才可退（否则 3073）；退款窗口已关报 RefundClosed（3077）；权限不符报 UnauthorizedRefund（3076）；退款目标须递增且不超过已付额（InvalidRefundTarget 3080）；与历史退款结果冲突报 RefundConflict（3079）；托管不变量破坏报 CustodyInvariant（3081）。 |
 | commission | SettleOrder | settle_order | 44200 | 【功能】结算已付款订单：把净额分给商户（与推广人佣金），商户/推广人可随后领取。<br>【限制】订单须存在（3073）；未到结算时间报 NotDue（3078）；操作进行中报 Busy（3075）；托管不变量破坏报 3081。 |
-| commission | ClaimMerchant | claim_merchant | 4649 | 【功能】商户领取某订单结算后的商户应收款。<br>【限制】订单须存在（3073）；无可领或已领取报 NotFound（3073）/AlreadyPaid（3074）。 |
+| commission | ClaimRecipient | claim_recipient | 35668 | 【功能】收款人领取某订单结算后的应收款项（与 ClaimMerchant/ClaimPromoter 互斥的领取角色）。<br>【限制】订单须存在（3073）；无收款人或无可领报 NotFound（3073）；已领取报 AlreadyPaid（3074）。 |
 | commission | ClaimPromoter | claim_promoter | 30103 | 【功能】推广人领取某订单结算后的佣金。<br>【限制】订单须存在（3073）；无推广人或无可领报 NotFound（3073）；已领取报 AlreadyPaid（3074）。 |
 | demo | SetScore | set_score | 9531 | 【功能】由池管理侧直接设置某账户在池中的积分值（管理类指令，区别于 Draw 等玩法产出）。<br>【限制】池须存在（PoolNotFound 65024）；参数非法报 InvalidParameters（65027）。 |
 | demo | OpenOrder | open_order | 47185 | 【功能】演示订单支付流第一步：operator 开一个演示订单（收款托管户头）。<br>【限制】order_id 不可重复（OrderAlreadyExists 65029）。 |
@@ -382,3 +350,22 @@
 | demo | ClaimSponsoredScore | claim_sponsored_score | 1595 | 【功能】演示从赞助池领取 gas 赞助并给领取者记积分。gas 由赞助池代付（sponsor）。<br>【限制】池须已注册（SponsorPoolNotFound 65031）。 |
 | demo | ScheduleWake | schedule_wake | 8376 | 【功能】演示定时唤醒：登记一个 due_ms 毫秒后到期的定时器，到期后由 RunScheduledWake 执行演示回调。<br>【限制】登记被拒报 WakeRejected 65033。 |
 | demo | RunScheduledWake | run_scheduled_wake | 9624 | 【功能】执行已到期的定时唤醒（演示链上定时回调的执行半步，任何人可触发）。<br>【限制】无到期项或状态不符报 WakeRejected 65033。 |
+
+## 各 App 统计
+
+| appname | app_id | view | entry | 合计 |
+|---------|--------|------|-------|------|
+| system | 0 | 5 | 11 | 16 |
+| account | 1 | 5 | 13 | 18 |
+| token | 2 | 9 | 26 | 35 |
+| staking | 3 | 7 | 16 | 23 |
+| identity | 4 | 25 | 19 | 44 |
+| sftoken | 5 | 16 | 26 | 42 |
+| dex | 6 | 9 | 14 | 23 |
+| validator | 7 | 7 | 11 | 18 |
+| hongbao | 8 | 4 | 9 | 13 |
+| social | 10 | 14 | 32 | 46 |
+| funds | 11 | 4 | 1 | 5 |
+| commission | 12 | 8 | 9 | 17 |
+| demo | 254 | 13 | 19 | 32 |
+| **合计** | — | **126** | **206** | **332** |

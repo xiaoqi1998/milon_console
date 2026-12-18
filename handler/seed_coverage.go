@@ -87,7 +87,7 @@ var seedCoverageMap = map[string][]string{
 	"sft.authority_transfer": {"sftoken.TransferOwner", "sftoken.TransferMintAuthority", "sftoken.TransferUpdateAuthor", "sftoken.TransferFreezeAuthority", "sftoken.TransferRoyaltyRecipient"},
 	"sft.backfill":           {}, // Blocker: 指令拒绝用户签名(expected 0 authorizing accounts)
 	"sft.readback_slot":      {"sftoken.SlotInfo", "sftoken.SlotMetadata", "sftoken.IsSlotTransferable", "sftoken.SlotOf", "sftoken.BalanceOf", "sftoken.FrozenOf"},
-	"sft.readback_rest":      {"sftoken.Token", "sftoken.SftMetadata", "sftoken.RoyaltyInfo", "sftoken.MintAuthority", "sftoken.UpdateAuthor", "sftoken.FreezeAuthority", "sftoken.TotalBalanceOf", "sftoken.TotalSupply", "sftoken.TotalSupplyStatus", "sftoken.TotalBalanceStatus"},
+	"sft.readback_rest":      {"sftoken.Token", "sftoken.SftMetadata", "sftoken.RoyaltyInfo", "sftoken.MintAuthority", "sftoken.UpdateAuthor", "sftoken.FreezeAuthority", "sftoken.TotalBalanceOf", "sftoken.TotalSupply"},
 
 	// ===== 批2 social 补全 =====
 	"soc.follow":          {"social.Follow", "social.Unfollow", "social.IsFollowing"},
@@ -115,7 +115,7 @@ var seedCoverageMap = map[string][]string{
 
 	// ===== 批3 validator / system =====
 	"val.register":  {"validator.RegisterValidator"}, // Blocker: 须经典曲线 BLS 密钥
-	"val.lifecycle": {"validator.TopUpSelfStake", "validator.JoinValidator", "validator.ExitValidator", "validator.RequestPoolRewardConfig", "validator.ClaimPoolCommission", "validator.SweepPoolResidual"},
+	"val.lifecycle": {"validator.TopUpSelfStake", "validator.ExitValidator", "validator.RequestPoolRewardConfig", "validator.ClaimPoolCommission", "validator.SweepPoolResidual"},
 	"val.readback":  {"validator.ValidatorProfile", "validator.ValidatorForOwner", "validator.RegisteredValidators", "validator.CurrentValidatorPools", "validator.ValidatorMemberships", "validator.ValidatorSelfStake", "validator.ValidatorProposalActivity"},
 	"sys.readback":  {"system.UpgradeStatus", "system.ProposalHistory", "system.AvailableMethods"},
 	"sys.noop":      {}, // Blocker: 指令拒绝用户签名
@@ -139,9 +139,6 @@ var seedCoverageBlockers = map[string]string{
 	"system.Cancel":        "requires_validator_role",
 	"system.CloseVote":     "requires_validator_role",
 	"system.Noop":          "no_signer_accepted",
-	// sftoken:回填指令不接受用户签名
-	"sftoken.BackfillTotalBalance": "no_signer_accepted",
-	"sftoken.BackfillTotalSupply":  "no_signer_accepted",
 	// validator:须经典曲线 BLS/ed25519 公钥(播种器账户恒 fndsa512)
 	"validator.RegisterValidator": "pq_key_required",
 	// keyless:devNet 未开放(2125 ZkAuthenticationDisabled)
@@ -176,7 +173,6 @@ var seedCoverageBlockers = map[string]string{
 	"funds.RewardReserve":           "requires_validator_role",
 	"funds.StandardFeeSplit":        "requires_validator_role",
 	// commission:商家/催收角色语义,devNet 无商家主体
-	"commission.ClaimMerchant": "env_not_supported",
 	"commission.ClaimPromoter": "env_not_supported",
 	"commission.PayCollection": "env_not_supported",
 	// token:红包方法已随 2026-12-11 gosdk 同步迁到独立 hongbao app

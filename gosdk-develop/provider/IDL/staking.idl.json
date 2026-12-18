@@ -425,6 +425,22 @@
     {
       "args": [
         {
+          "name": "pool_id",
+          "role": "input",
+          "type": "B256"
+        }
+      ],
+      "discriminator": 35614,
+      "handler": "pool_asset_rewards",
+      "kind": "view",
+      "name": "PoolAssetRewards",
+      "returns": {
+        "type": "PoolAssetRewards"
+      }
+    },
+    {
+      "args": [
+        {
           "name": "owner",
           "role": "input",
           "type": "Address"
@@ -715,6 +731,21 @@
     {
       "fields": [
         {
+          "name": "cursor",
+          "type": "u64"
+        },
+        {
+          "name": "end",
+          "type": "option<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PoolHistoryCleanup",
+      "typeTag": 13368963551483974759
+    },
+    {
+      "fields": [
+        {
           "name": "cycle",
           "type": "u64"
         },
@@ -767,6 +798,23 @@
       "typeTag": 877714062706965335
     },
     {
+      "kind": "enum",
+      "name": "RewardSource",
+      "typeTag": 4522064637239026542,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "ProtocolEpoch"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Funding"
+        }
+      ]
+    },
+    {
       "fields": [
         {
           "name": "index",
@@ -799,6 +847,52 @@
       "kind": "struct",
       "name": "AssetReward",
       "typeTag": 18167640969593185507
+    },
+    {
+      "fields": [
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "reward_index",
+          "type": "u128"
+        },
+        {
+          "name": "remainder",
+          "type": "u64"
+        },
+        {
+          "name": "reward_liability",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PoolAssetReward",
+      "typeTag": 7034705453966517961
+    },
+    {
+      "fields": [
+        {
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "name": "settlement_cursor",
+          "type": "u64"
+        },
+        {
+          "name": "active_principal",
+          "type": "u64"
+        },
+        {
+          "name": "assets",
+          "type": "vec<PoolAssetReward>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PoolAssetRewards",
+      "typeTag": 1208862928143748622
     },
     {
       "fields": [
@@ -904,6 +998,11 @@
       "name": "_Definition",
       "type": "PoolDefinition",
       "typeTag": 13417802696927158930
+    },
+    {
+      "name": "_PoolHistoryCleanup",
+      "type": "PoolHistoryCleanup",
+      "typeTag": 13368963551483974759
     },
     {
       "name": "_Control",
@@ -1040,6 +1139,124 @@
       ],
       "name": "UnstakeRequested",
       "typeTag": 13504388361024046117
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "effective_cycle",
+          "type": "u64"
+        }
+      ],
+      "name": "PendingStakeCancelled",
+      "typeTag": 14383057616619257082
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "effective_cycle",
+          "type": "u64"
+        }
+      ],
+      "name": "UnstakeCancelled",
+      "typeTag": 4718627503851389842
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": true,
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "cycle",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "source",
+          "type": "RewardSource"
+        },
+        {
+          "indexed": false,
+          "name": "gross_amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "commission_amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "net_amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "active_principal",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "index_before",
+          "type": "u128"
+        },
+        {
+          "indexed": false,
+          "name": "index_after",
+          "type": "u128"
+        },
+        {
+          "indexed": false,
+          "name": "remainder_before",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "remainder_after",
+          "type": "u64"
+        }
+      ],
+      "name": "PoolRewardAccrued",
+      "typeTag": 515763842399967834
     },
     {
       "fields": [
@@ -1214,12 +1431,6 @@
       "code": 771,
       "message": "Transparent TokenError",
       "name": "TokenError",
-      "transparent": true
-    },
-    {
-      "code": 772,
-      "message": "Transparent ContextError",
-      "name": "ContextError",
       "transparent": true
     }
   ]

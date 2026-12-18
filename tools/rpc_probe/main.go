@@ -7,8 +7,8 @@
 //	go run ./tools/rpc_probe -url <rpc>   # 探测单个自定义 RPC URL
 //	go run ./tools/rpc_probe -compat      # 逐 RPC 方法做协议兼容检查
 //
-// 端点表来自 SDK 的 network.go（milon.DevNet + milon.DevNodes），随内置
-// 端点变动自动同步，不在此处硬编码。
+// 端点表来自 SDK 的 network.go（milon.DevNet）与 client 包的直连节点表
+// （client.DevNodes），随内置端点变动自动同步，不在此处硬编码。
 //
 // 说明：SDK 的 chain id 是进程级单例（lib.SetChainId），一个进程只能绑定
 // 一个 chain id，因此本探针只用一个 chain id（默认 10010，devNet）。
@@ -20,6 +20,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"milon-api-server/client"
 
 	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/lib"
@@ -37,7 +39,7 @@ func builtinEndpoints() []endpoint {
 	targets := []endpoint{
 		{label: milon.DevNet.Name, url: milon.DevNet.RpcUrl, grpcAddr: milon.DevNet.GrpcAddr},
 	}
-	for _, node := range milon.DevNodes {
+	for _, node := range client.DevNodes() {
 		targets = append(targets, endpoint{
 			label:    node.Name,
 			url:      node.RpcUrl,

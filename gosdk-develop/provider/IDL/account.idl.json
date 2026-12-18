@@ -600,9 +600,19 @@
       "typeTag": 17310772253093986646
     },
     {
-      "name": "_VoteSweepShard",
-      "type": "vec<VoteSweepOwner>",
-      "typeTag": 5617274569088890347
+      "name": "_VoteSweepHeapSize",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_VoteSweepHeapNode",
+      "type": "VoteSweepOwner",
+      "typeTag": 16828239814514078564
+    },
+    {
+      "name": "_VoteSweepOwnerPosition",
+      "type": "u64",
+      "typeTag": 5563585020063213298
     },
     {
       "name": "_VoteSweepShards",

@@ -42,7 +42,7 @@ var checkupFieldMatrix = []checkupMatrixRow{
 	{Object: "token", Field: "transfer_count", Onchain: "—", Index: "transfer_list total vs list 长度", Local: "", Compare: "索引内部自洽", Comparable: false, BlindReason: "盲区:链上无按代币枚举全部转账的 O(1) 对照,只做索引自洽"},
 
 	// ---------- SFT ----------
-	{Object: "sft", Field: "total_supply", Onchain: "sftoken.TotalSupply + TotalSupplyStatus", Index: "/index/sft/{s} → total_supply", Local: "", Compare: "整数精确比较(未就绪 1298 → skip)", Comparable: true},
+	{Object: "sft", Field: "total_supply", Onchain: "sftoken.TotalSupply", Index: "/index/sft/{s} → total_supply", Local: "", Compare: "整数精确比较(未就绪 1298 → skip)", Comparable: true},
 	{Object: "sft", Field: "slot_count", Onchain: "sftoken.SftMetadata(IDL view)", Index: "/index/sft/{s}/slot_list", Local: "", Compare: "整数精确比较", Comparable: true},
 	{Object: "sft", Field: "token_count", Onchain: "sftoken.SftMetadata / slot 查询", Index: "/index/sft/{s}/token_list", Local: "", Compare: "整数精确比较", Comparable: true},
 	{Object: "sft", Field: "total_balance_of", Onchain: "sftoken.TotalBalanceOf(owner)", Index: "holder 列表聚合求和", Local: "", Compare: "整数精确比较(未就绪 1297 → skip)", Comparable: true},

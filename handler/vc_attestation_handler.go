@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
+	"milon-api-server/client"
 	"milon-api-server/types"
 
 	"github.com/btcsuite/btcutil/base58"
 	"github.com/gin-gonic/gin"
-	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/crypto"
 )
 
@@ -27,7 +27,7 @@ const (
 	// 必须与链的实际 chain id 一致：链端按自己的 chain id 重算摘要校验，
 	// 不一致时签发的凭证链端不认。取 SDK 内置的开发集群 chain id，换链时
 	// 随 SDK 一起更新，避免这里再次滞留旧值。
-	defaultChainID = int(milon.DevNetChainId)
+	defaultChainID = int(client.DevNetChainId)
 )
 
 // VcAttestationHandler 生成 DiscloseVcAttestation 凭证参数（milon-vc-disclosure 包装格式）。

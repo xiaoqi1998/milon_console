@@ -1152,10 +1152,6 @@
           "type": "Address"
         },
         {
-          "name": "target",
-          "type": "Address"
-        },
-        {
           "name": "active",
           "type": "bool"
         }

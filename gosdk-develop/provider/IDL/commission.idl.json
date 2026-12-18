@@ -8,7 +8,7 @@
     {
       "args": [
         {
-          "name": "owner",
+          "name": "admin",
           "role": "signer",
           "type": "Signer"
         },
@@ -26,7 +26,7 @@
     {
       "args": [
         {
-          "name": "owner_signer",
+          "name": "admin",
           "role": "signer",
           "type": "Signer"
         },
@@ -44,7 +44,7 @@
     {
       "args": [
         {
-          "name": "owner_signer",
+          "name": "admin",
           "role": "signer",
           "type": "Signer"
         },
@@ -160,10 +160,10 @@
           "type": "Address"
         }
       ],
-      "discriminator": 4649,
-      "handler": "claim_merchant",
+      "discriminator": 35668,
+      "handler": "claim_recipient",
       "kind": "entry",
-      "name": "ClaimMerchant"
+      "name": "ClaimRecipient"
     },
     {
       "args": [
@@ -335,7 +335,7 @@
           "type": "Address"
         },
         {
-          "name": "merchant_recipient",
+          "name": "recipient",
           "type": "Address"
         },
         {
@@ -386,7 +386,7 @@
           "type": "u64"
         },
         {
-          "name": "owner",
+          "name": "admin",
           "type": "Address"
         },
         {
@@ -440,21 +440,51 @@
     {
       "fields": [
         {
-          "name": "order_id",
+          "name": "admin",
           "type": "Address"
         },
         {
-          "name": "gas_address",
-          "type": "Address"
+          "name": "rules",
+          "type": "CollectionRules"
+        }
+      ],
+      "kind": "struct",
+      "name": "CollectionDefinition",
+      "typeTag": 15351003286931387628
+    },
+    {
+      "fields": [
+        {
+          "name": "due",
+          "type": "u64"
         },
         {
-          "name": "due_timestamp_ms",
+          "name": "id",
+          "type": "array<u8;20>"
+        },
+        {
+          "name": "count",
           "type": "u64"
         }
       ],
       "kind": "struct",
-      "name": "CollectionTask",
-      "typeTag": 10242133544504197548
+      "name": "DueEntry",
+      "typeTag": 12219095592062913904
+    },
+    {
+      "fields": [
+        {
+          "name": "depth",
+          "type": "u8"
+        },
+        {
+          "name": "entries",
+          "type": "vec<DueEntry>"
+        }
+      ],
+      "kind": "struct",
+      "name": "DuePage",
+      "typeTag": 11694358722058829207
     },
     {
       "fields": [
@@ -471,7 +501,7 @@
           "type": "u64"
         },
         {
-          "name": "merchant_recipient",
+          "name": "recipient",
           "type": "Address"
         },
         {
@@ -561,7 +591,7 @@
           "type": "bool"
         },
         {
-          "name": "merchant_amount",
+          "name": "recipient_amount",
           "type": "u64"
         },
         {
@@ -569,7 +599,7 @@
           "type": "u64"
         },
         {
-          "name": "merchant_claimed",
+          "name": "recipient_claimed",
           "type": "bool"
         },
         {
@@ -675,7 +705,7 @@
           "type": "u64"
         },
         {
-          "name": "merchant_amount",
+          "name": "recipient_amount",
           "type": "u64"
         },
         {
@@ -683,7 +713,7 @@
           "type": "u64"
         },
         {
-          "name": "merchant_claimable",
+          "name": "recipient_claimable",
           "type": "u64"
         },
         {
@@ -747,9 +777,14 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_CollectionScheme",
-      "type": "CollectionScheme",
-      "typeTag": 3192223671778686206
+      "name": "_CollectionDefinition",
+      "type": "CollectionDefinition",
+      "typeTag": 15351003286931387628
+    },
+    {
+      "name": "_CollectionStopped",
+      "type": "bool",
+      "typeTag": 14785269867199075517
     },
     {
       "name": "_CollectionAddress",
@@ -762,9 +797,9 @@
       "typeTag": 6886062861590659611
     },
     {
-      "name": "_CollectionTaskShard",
-      "type": "vec<CollectionTask>",
-      "typeTag": 18104485592292335375
+      "name": "_CollectionDuePage",
+      "type": "DuePage",
+      "typeTag": 11694358722058829207
     },
     {
       "name": "_CollectionShardHead",
@@ -789,9 +824,9 @@
       "value": 86400
     },
     {
-      "name": "MAX_COLLECTION_ORDERS",
+      "name": "MIN_SETTLEMENT_DELAY_MS",
       "type": "u64",
-      "value": 1024
+      "value": 1000
     },
     {
       "name": "MAX_ORDER_REFUNDS",
@@ -809,14 +844,9 @@
       "value": "2 * COLLECTION_STEP_BUDGET"
     },
     {
-      "name": "COLLECTION_QUEUE_SHARDS",
-      "type": "u8",
-      "value": 32
-    },
-    {
-      "name": "COLLECTION_TASKS_PER_SHARD",
+      "name": "COLLECTION_TASKS_PER_BLOCK",
       "type": "usize",
-      "value": 128
+      "value": 256
     },
     {
       "name": "MAX_REFUND_WINDOW_MS",
@@ -834,7 +864,7 @@
         },
         {
           "indexed": false,
-          "name": "owner",
+          "name": "admin",
           "type": "Address"
         },
         {
@@ -902,7 +932,7 @@
         },
         {
           "indexed": true,
-          "name": "merchant",
+          "name": "recipient",
           "type": "Address"
         },
         {
@@ -984,7 +1014,7 @@
         },
         {
           "indexed": false,
-          "name": "merchant_amount",
+          "name": "recipient_amount",
           "type": "u64"
         },
         {
@@ -1019,8 +1049,8 @@
           "type": "u64"
         }
       ],
-      "name": "MerchantClaimed",
-      "typeTag": 9365702435352109885
+      "name": "RecipientClaimed",
+      "typeTag": 7722163711200475232
     },
     {
       "fields": [
@@ -1168,7 +1198,7 @@
     },
     {
       "code": 3095,
-      "message": "scheme owner authorization required",
+      "message": "scheme admin authorization required",
       "name": "SchemeUnauthorized"
     },
     {
@@ -1198,8 +1228,8 @@
     },
     {
       "code": 3101,
-      "message": "too many outstanding orders or refund receipts",
-      "name": "CollectionCapacity"
+      "message": "too many refund receipts for this order",
+      "name": "TooManyRefundReceipts"
     }
   ]
 }

@@ -200,6 +200,16 @@ provider.IDL{
 			},
 			provider.Instruction{
 				Args: nil,
+				Discriminator: 22625,
+				Handler: "epoch_clock",
+				Kind: "view",
+				Name: "EpochClock",
+				Returns: provider.ReturnValue{
+					Type: "EpochClockStatus",
+				},
+			},
+			provider.Instruction{
+				Args: nil,
 				Discriminator: 17384,
 				Handler: "upgrade_status",
 				Kind: "view",
@@ -262,6 +272,77 @@ provider.IDL{
 			},
 		},
 		Types: []provider.IDLType{
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "epoch",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "start_block",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "start_timestamp_ms",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "min_duration_ms",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "boundary_block",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "genesis_time_ms",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "slot_interval_ms",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "head_block",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "head_timestamp_ms",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "head_slot",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "next_epoch_start_slot",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "next_epoch_timestamp_ms",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "freeze_slot",
+						Type: "option<u64>",
+					},
+					provider.StructField{
+						Name: "freeze_timestamp_ms",
+						Type: "option<u64>",
+					},
+					provider.StructField{
+						Name: "membership_lead_slots",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "validator_count",
+						Type: "u64",
+					},
+				},
+				Kind: "struct",
+				Name: "EpochClockStatus",
+				TypeTag: 16548066561249137185,
+			},
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
@@ -1461,9 +1542,19 @@ provider.IDL{
 				TypeTag: 17310772253093986646,
 			},
 			provider.Resource{
-				Name: "_VoteSweepShard",
-				Type: "vec<VoteSweepOwner>",
-				TypeTag: 5617274569088890347,
+				Name: "_VoteSweepHeapSize",
+				Type: "u64",
+				TypeTag: 5563585020063213298,
+			},
+			provider.Resource{
+				Name: "_VoteSweepHeapNode",
+				Type: "VoteSweepOwner",
+				TypeTag: 16828239814514078564,
+			},
+			provider.Resource{
+				Name: "_VoteSweepOwnerPosition",
+				Type: "u64",
+				TypeTag: 5563585020063213298,
 			},
 			provider.Resource{
 				Name: "_VoteSweepShards",
@@ -2583,21 +2674,6 @@ provider.IDL{
 				TypeTag: 12540935430733747277,
 			},
 			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "icon",
-						Type: "option<String>",
-					},
-					provider.StructField{
-						Name: "uri",
-						Type: "option<String>",
-					},
-				},
-				Kind: "struct",
-				Name: "TokenMetadataUpdates",
-				TypeTag: 7148194360195132254,
-			},
-			provider.IDLType{
 				Variants: []provider.EnumVariant{
 					provider.EnumVariant{
 						Name: "All",
@@ -2766,11 +2842,6 @@ provider.IDL{
 				Name: "_Metadata",
 				Type: "Metadata",
 				TypeTag: 12540935430733747277,
-			},
-			provider.Resource{
-				Name: "_TokenMetadataUpdates",
-				Type: "TokenMetadataUpdates",
-				TypeTag: 7148194360195132254,
 			},
 			provider.Resource{
 				Name: "_TotalSupply",
@@ -3560,6 +3631,22 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
+						Name: "pool_id",
+						Role: "input",
+						Type: "B256",
+					},
+				},
+				Discriminator: 35614,
+				Handler: "pool_asset_rewards",
+				Kind: "view",
+				Name: "PoolAssetRewards",
+				Returns: provider.ReturnValue{
+					Type: "PoolAssetRewards",
+				},
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
 						Name: "owner",
 						Role: "input",
 						Type: "Address",
@@ -3850,6 +3937,21 @@ provider.IDL{
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
+						Name: "cursor",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "end",
+						Type: "option<u64>",
+					},
+				},
+				Kind: "struct",
+				Name: "PoolHistoryCleanup",
+				TypeTag: 13368963551483974759,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
 						Name: "cycle",
 						Type: "u64",
 					},
@@ -3902,6 +4004,23 @@ provider.IDL{
 				TypeTag: 877714062706965335,
 			},
 			provider.IDLType{
+				Variants: []provider.EnumVariant{
+					provider.EnumVariant{
+						Name: "ProtocolEpoch",
+						Kind: "unit",
+						Fields: nil,
+					},
+					provider.EnumVariant{
+						Name: "Funding",
+						Kind: "unit",
+						Fields: nil,
+					},
+				},
+				Kind: "enum",
+				Name: "RewardSource",
+				TypeTag: 4522064637239026542,
+			},
+			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
 						Name: "index",
@@ -3934,6 +4053,52 @@ provider.IDL{
 				Kind: "struct",
 				Name: "AssetReward",
 				TypeTag: 18167640969593185507,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "asset",
+						Type: "Address",
+					},
+					provider.StructField{
+						Name: "reward_index",
+						Type: "u128",
+					},
+					provider.StructField{
+						Name: "remainder",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "reward_liability",
+						Type: "u64",
+					},
+				},
+				Kind: "struct",
+				Name: "PoolAssetReward",
+				TypeTag: 7034705453966517961,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "pool_id",
+						Type: "B256",
+					},
+					provider.StructField{
+						Name: "settlement_cursor",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "active_principal",
+						Type: "u64",
+					},
+					provider.StructField{
+						Name: "assets",
+						Type: "vec<PoolAssetReward>",
+					},
+				},
+				Kind: "struct",
+				Name: "PoolAssetRewards",
+				TypeTag: 1208862928143748622,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
@@ -4039,6 +4204,11 @@ provider.IDL{
 				Name: "_Definition",
 				Type: "PoolDefinition",
 				TypeTag: 13417802696927158930,
+			},
+			provider.Resource{
+				Name: "_PoolHistoryCleanup",
+				Type: "PoolHistoryCleanup",
+				TypeTag: 13368963551483974759,
 			},
 			provider.Resource{
 				Name: "_Control",
@@ -4154,6 +4324,110 @@ provider.IDL{
 					},
 				},
 				TypeTag: 13504388361024046117,
+			},
+			provider.Event{
+				Name: "PendingStakeCancelled",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "pool_id",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "owner",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "amount",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "effective_cycle",
+						Type: "u64",
+					},
+				},
+				TypeTag: 14383057616619257082,
+			},
+			provider.Event{
+				Name: "UnstakeCancelled",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "pool_id",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "owner",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "amount",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "effective_cycle",
+						Type: "u64",
+					},
+				},
+				TypeTag: 4718627503851389842,
+			},
+			provider.Event{
+				Name: "PoolRewardAccrued",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "pool_id",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "asset",
+						Type: "Address",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "cycle",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "source",
+						Type: "RewardSource",
+					},
+					provider.EventField{
+						Name: "gross_amount",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "commission_amount",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "net_amount",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "active_principal",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "index_before",
+						Type: "u128",
+					},
+					provider.EventField{
+						Name: "index_after",
+						Type: "u128",
+					},
+					provider.EventField{
+						Name: "remainder_before",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "remainder_after",
+						Type: "u64",
+					},
+				},
+				TypeTag: 515763842399967834,
 			},
 			provider.Event{
 				Name: "PrincipalClaimed",
@@ -4315,11 +4589,6 @@ provider.IDL{
 				Code: 771,
 				Message: "Transparent TokenError",
 				Name: "TokenError",
-			},
-			provider.ErrorDef{
-				Code: 772,
-				Message: "Transparent ContextError",
-				Name: "ContextError",
 			},
 		},
 		Constants: []provider.Constant{
@@ -6844,37 +7113,6 @@ provider.IDL{
 						Role: "input",
 						Type: "Address",
 					},
-					provider.Arg{
-						Name: "owner",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 34242,
-				Handler: "backfill_total_balance",
-				Kind: "entry",
-				Name: "BackfillTotalBalance",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "sft",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 63205,
-				Handler: "backfill_total_supply",
-				Kind: "entry",
-				Name: "BackfillTotalSupply",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "sft",
-						Role: "input",
-						Type: "Address",
-					},
 				},
 				Discriminator: 46443,
 				Handler: "sft_owner_of",
@@ -7180,27 +7418,6 @@ provider.IDL{
 						Role: "input",
 						Type: "Address",
 					},
-					provider.Arg{
-						Name: "owner",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 56878,
-				Handler: "total_balance_status",
-				Kind: "view",
-				Name: "TotalBalanceStatus",
-				Returns: provider.ReturnValue{
-					Type: "SftBalanceState",
-				},
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "sft",
-						Role: "input",
-						Type: "Address",
-					},
 				},
 				Discriminator: 35462,
 				Handler: "total_supply",
@@ -7210,43 +7427,8 @@ provider.IDL{
 					Type: "u64",
 				},
 			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "sft",
-						Role: "input",
-						Type: "Address",
-					},
-				},
-				Discriminator: 30765,
-				Handler: "total_supply_status",
-				Kind: "view",
-				Name: "TotalSupplyStatus",
-				Returns: provider.ReturnValue{
-					Type: "SftBalanceState",
-				},
-			},
 		},
 		Types: []provider.IDLType{
-			provider.IDLType{
-				Fields: []provider.StructField{
-					provider.StructField{
-						Name: "amount",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "next_token_id",
-						Type: "u64",
-					},
-					provider.StructField{
-						Name: "ready",
-						Type: "bool",
-					},
-				},
-				Kind: "struct",
-				Name: "SftBalanceState",
-				TypeTag: 5332615791021347137,
-			},
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
@@ -7366,19 +7548,14 @@ provider.IDL{
 		},
 		Resources: []provider.Resource{
 			provider.Resource{
-				Name: "_SftBalanceTracking",
-				Type: "bool",
-				TypeTag: 14785269867199075517,
-			},
-			provider.Resource{
 				Name: "_SftBalance",
-				Type: "SftBalanceState",
-				TypeTag: 5332615791021347137,
+				Type: "u64",
+				TypeTag: 5563585020063213298,
 			},
 			provider.Resource{
 				Name: "_SftTotalSupply",
-				Type: "SftBalanceState",
-				TypeTag: 5332615791021347137,
+				Type: "u64",
+				TypeTag: 5563585020063213298,
 			},
 			provider.Resource{
 				Name: "_SftOwner",
@@ -7729,23 +7906,6 @@ provider.IDL{
 				Code: 1296,
 				Message: "insufficient approval (token: {0}, owner: {1:?}, spender: {2:?}, available: {3}, required: {4})",
 				Name: "InsufficientApproval",
-			},
-			provider.ErrorDef{
-				Code: 1297,
-				Message: "SFT total balance is not initialized: {0:?}",
-				Name: "TotalBalanceNotReady",
-			},
-			provider.ErrorDef{
-				Code: 1298,
-				Message: "SFT total supply is not initialized",
-				Name: "TotalSupplyNotReady",
-			},
-		},
-		Constants: []provider.Constant{
-			provider.Constant{
-				Name: "SFT_BALANCE_BACKFILL_BATCH",
-				Type: "u64",
-				Value: 64,
 			},
 		},
 	},
@@ -10210,24 +10370,6 @@ provider.IDL{
 						Type: "B256",
 					},
 				},
-				Discriminator: 9901,
-				Handler: "join_validator",
-				Kind: "entry",
-				Name: "JoinValidator",
-			},
-			provider.Instruction{
-				Args: []provider.Arg{
-					provider.Arg{
-						Name: "owner",
-						Role: "signer",
-						Type: "Signer",
-					},
-					provider.Arg{
-						Name: "validator",
-						Role: "input",
-						Type: "B256",
-					},
-				},
 				Discriminator: 47485,
 				Handler: "exit_validator",
 				Kind: "entry",
@@ -10319,6 +10461,27 @@ provider.IDL{
 				Name: "SweepPoolResidual",
 				Returns: provider.ReturnValue{
 					Type: "u64",
+				},
+			},
+			provider.Instruction{
+				Args: []provider.Arg{
+					provider.Arg{
+						Name: "owner",
+						Role: "signer",
+						Type: "Signer",
+					},
+					provider.Arg{
+						Name: "pool_id",
+						Role: "input",
+						Type: "B256",
+					},
+				},
+				Discriminator: 31947,
+				Handler: "finalize_retired_pool",
+				Kind: "entry",
+				Name: "FinalizeRetiredPool",
+				Returns: provider.ReturnValue{
+					Type: "bool",
 				},
 			},
 			provider.Instruction{
@@ -10480,6 +10643,23 @@ provider.IDL{
 			},
 		},
 		Types: []provider.IDLType{
+			provider.IDLType{
+				Variants: []provider.EnumVariant{
+					provider.EnumVariant{
+						Name: "OwnerRequested",
+						Kind: "unit",
+						Fields: nil,
+					},
+					provider.EnumVariant{
+						Name: "Inactivity",
+						Kind: "unit",
+						Fields: nil,
+					},
+				},
+				Kind: "enum",
+				Name: "ValidatorExitReason",
+				TypeTag: 14441960767073365589,
+			},
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
@@ -10705,14 +10885,128 @@ provider.IDL{
 				TypeTag: 195730631325514050,
 			},
 			provider.Resource{
+				Name: "_ValidatorRegistrationSequence",
+				Type: "u64",
+				TypeTag: 5563585020063213298,
+			},
+			provider.Resource{
+				Name: "_ValidatorOwnerIndex",
+				Type: "B256",
+				TypeTag: 14542707920151212342,
+			},
+			provider.Resource{
 				Name: "_ValidatorRecord",
 				Type: "ValidatorProfile",
 				TypeTag: 13667524927300449050,
 			},
-			provider.Resource{
-				Name: "_RegisteredValidators",
-				Type: "vec<B256>",
-				TypeTag: 4791731291309498411,
+		},
+		Events: []provider.Event{
+			provider.Event{
+				Name: "ValidatorRegistered",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "validator",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "owner",
+						Type: "Address",
+					},
+					provider.EventField{
+						Name: "pool_id",
+						Type: "B256",
+					},
+					provider.EventField{
+						Name: "join_epoch",
+						Type: "u64",
+					},
+				},
+				TypeTag: 5887983078105167445,
+			},
+			provider.Event{
+				Name: "ValidatorExitScheduled",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "validator",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "exit_epoch",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "reason",
+						Type: "ValidatorExitReason",
+					},
+				},
+				TypeTag: 2670830924821657940,
+			},
+			provider.Event{
+				Name: "ValidatorRetired",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "validator",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "owner",
+						Type: "Address",
+					},
+					provider.EventField{
+						Name: "pool_id",
+						Type: "B256",
+					},
+				},
+				TypeTag: 2639688566513872818,
+			},
+			provider.Event{
+				Name: "ValidatorPoolDestroyed",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "pool_id",
+						Type: "B256",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "owner",
+						Type: "Address",
+					},
+				},
+				TypeTag: 17464068982384486798,
+			},
+			provider.Event{
+				Name: "ValidatorActivityFrozen",
+				Fields: []provider.EventField{
+					provider.EventField{
+						Name: "epoch",
+						Type: "u64",
+						Indexed: true,
+					},
+					provider.EventField{
+						Name: "set_hash",
+						Type: "B256",
+					},
+					provider.EventField{
+						Name: "counts",
+						Type: "vec<u64>",
+					},
+					provider.EventField{
+						Name: "total",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "last_block",
+						Type: "u64",
+					},
+					provider.EventField{
+						Name: "denied",
+						Type: "u64",
+					},
+				},
+				TypeTag: 5512997739820413074,
 			},
 		},
 		Errors: []provider.ErrorDef{
@@ -10753,18 +11047,18 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 1799,
-				Message: "Transparent Context",
-				Name: "Context",
-			},
-			provider.ErrorDef{
-				Code: 1800,
 				Message: "validator set unavailable: {0}",
 				Name: "ValidatorSetUnavailable",
 			},
 			provider.ErrorDef{
-				Code: 1801,
+				Code: 1800,
 				Message: "Transparent Funds",
 				Name: "Funds",
+			},
+			provider.ErrorDef{
+				Code: 1801,
+				Message: "proposal activity for epoch {0} is archived; oldest available epoch is {1}",
+				Name: "ProposalActivityArchived",
 			},
 		},
 		Constants: []provider.Constant{
@@ -11210,17 +11504,30 @@ provider.IDL{
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
-						Name: "head",
-						Type: "Address",
-					},
-					provider.StructField{
-						Name: "tail",
-						Type: "Address",
+						Name: "due",
+						Type: "option<u64>",
 					},
 				},
 				Kind: "struct",
-				Name: "HongbaoCleanupQueueState",
-				TypeTag: 15368332371917600846,
+				Name: "HongbaoDeadlineIndexEntry",
+				TypeTag: 10691994562106507724,
+			},
+			provider.IDLType{
+				Variants: []provider.EnumVariant{
+					provider.EnumVariant{
+						Name: "Cleanup",
+						Kind: "unit",
+						Fields: nil,
+					},
+					provider.EnumVariant{
+						Name: "Refund",
+						Kind: "unit",
+						Fields: nil,
+					},
+				},
+				Kind: "enum",
+				Name: "HongbaoTaskKind",
+				TypeTag: 8424445461662700325,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
@@ -11232,10 +11539,18 @@ provider.IDL{
 						Name: "hongbao_id",
 						Type: "Address",
 					},
+					provider.StructField{
+						Name: "kind",
+						Type: "HongbaoTaskKind",
+					},
+					provider.StructField{
+						Name: "failed_refund_attempts",
+						Type: "u8",
+					},
 				},
 				Kind: "struct",
-				Name: "HongbaoRefundTask",
-				TypeTag: 6446521873242842029,
+				Name: "HongbaoScheduledTask",
+				TypeTag: 17750469179519829016,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
@@ -11349,34 +11664,39 @@ provider.IDL{
 		},
 		Resources: []provider.Resource{
 			provider.Resource{
-				Name: "_HongbaoCleanupQueue",
-				Type: "HongbaoCleanupQueueState",
-				TypeTag: 15368332371917600846,
-			},
-			provider.Resource{
-				Name: "_HongbaoCleanupNext",
-				Type: "Address",
-				TypeTag: 17438174819379414968,
-			},
-			provider.Resource{
-				Name: "_HongbaoRefundHeapSize",
-				Type: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.Resource{
-				Name: "_HongbaoRefundTask",
-				Type: "HongbaoRefundTask",
-				TypeTag: 6446521873242842029,
-			},
-			provider.Resource{
-				Name: "_HongbaoRefundSlot",
-				Type: "u32",
-				TypeTag: 5560783464435099345,
-			},
-			provider.Resource{
-				Name: "_HongbaoCleanupDue",
+				Name: "_HongbaoScheduledDueCount",
 				Type: "u64",
 				TypeTag: 5563585020063213298,
+			},
+			provider.Resource{
+				Name: "_HongbaoScheduledDeadlineHeapSize",
+				Type: "u64",
+				TypeTag: 5563585020063213298,
+			},
+			provider.Resource{
+				Name: "_HongbaoScheduledDeadlineNode",
+				Type: "HongbaoDeadlineIndexEntry",
+				TypeTag: 10691994562106507724,
+			},
+			provider.Resource{
+				Name: "_HongbaoScheduledDeadlinePosition",
+				Type: "u64",
+				TypeTag: 5563585020063213298,
+			},
+			provider.Resource{
+				Name: "_HongbaoScheduledShardSize",
+				Type: "u32",
+				TypeTag: 5560783464435099345,
+			},
+			provider.Resource{
+				Name: "_HongbaoScheduledShardTask",
+				Type: "HongbaoScheduledTask",
+				TypeTag: 17750469179519829016,
+			},
+			provider.Resource{
+				Name: "_HongbaoScheduledTaskPosition",
+				Type: "u32",
+				TypeTag: 5560783464435099345,
 			},
 			provider.Resource{
 				Name: "_HongbaoMessage",
@@ -12730,10 +13050,6 @@ provider.IDL{
 						Type: "Address",
 					},
 					provider.StructField{
-						Name: "target",
-						Type: "Address",
-					},
-					provider.StructField{
 						Name: "active",
 						Type: "bool",
 					},
@@ -13539,7 +13855,7 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "owner",
+						Name: "admin",
 						Role: "signer",
 						Type: "Signer",
 					},
@@ -13557,7 +13873,7 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "owner_signer",
+						Name: "admin",
 						Role: "signer",
 						Type: "Signer",
 					},
@@ -13575,7 +13891,7 @@ provider.IDL{
 			provider.Instruction{
 				Args: []provider.Arg{
 					provider.Arg{
-						Name: "owner_signer",
+						Name: "admin",
 						Role: "signer",
 						Type: "Signer",
 					},
@@ -13691,10 +14007,10 @@ provider.IDL{
 						Type: "Address",
 					},
 				},
-				Discriminator: 4649,
-				Handler: "claim_merchant",
+				Discriminator: 35668,
+				Handler: "claim_recipient",
 				Kind: "entry",
-				Name: "ClaimMerchant",
+				Name: "ClaimRecipient",
 			},
 			provider.Instruction{
 				Args: []provider.Arg{
@@ -13866,7 +14182,7 @@ provider.IDL{
 						Type: "Address",
 					},
 					provider.StructField{
-						Name: "merchant_recipient",
+						Name: "recipient",
 						Type: "Address",
 					},
 					provider.StructField{
@@ -13917,7 +14233,7 @@ provider.IDL{
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "owner",
+						Name: "admin",
 						Type: "Address",
 					},
 					provider.StructField{
@@ -13971,21 +14287,51 @@ provider.IDL{
 			provider.IDLType{
 				Fields: []provider.StructField{
 					provider.StructField{
-						Name: "order_id",
+						Name: "admin",
 						Type: "Address",
 					},
 					provider.StructField{
-						Name: "gas_address",
-						Type: "Address",
+						Name: "rules",
+						Type: "CollectionRules",
+					},
+				},
+				Kind: "struct",
+				Name: "CollectionDefinition",
+				TypeTag: 15351003286931387628,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "due",
+						Type: "u64",
 					},
 					provider.StructField{
-						Name: "due_timestamp_ms",
+						Name: "id",
+						Type: "array<u8;20>",
+					},
+					provider.StructField{
+						Name: "count",
 						Type: "u64",
 					},
 				},
 				Kind: "struct",
-				Name: "CollectionTask",
-				TypeTag: 10242133544504197548,
+				Name: "DueEntry",
+				TypeTag: 12219095592062913904,
+			},
+			provider.IDLType{
+				Fields: []provider.StructField{
+					provider.StructField{
+						Name: "depth",
+						Type: "u8",
+					},
+					provider.StructField{
+						Name: "entries",
+						Type: "vec<DueEntry>",
+					},
+				},
+				Kind: "struct",
+				Name: "DuePage",
+				TypeTag: 11694358722058829207,
 			},
 			provider.IDLType{
 				Fields: []provider.StructField{
@@ -14002,7 +14348,7 @@ provider.IDL{
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "merchant_recipient",
+						Name: "recipient",
 						Type: "Address",
 					},
 					provider.StructField{
@@ -14092,7 +14438,7 @@ provider.IDL{
 						Type: "bool",
 					},
 					provider.StructField{
-						Name: "merchant_amount",
+						Name: "recipient_amount",
 						Type: "u64",
 					},
 					provider.StructField{
@@ -14100,7 +14446,7 @@ provider.IDL{
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "merchant_claimed",
+						Name: "recipient_claimed",
 						Type: "bool",
 					},
 					provider.StructField{
@@ -14206,7 +14552,7 @@ provider.IDL{
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "merchant_amount",
+						Name: "recipient_amount",
 						Type: "u64",
 					},
 					provider.StructField{
@@ -14214,7 +14560,7 @@ provider.IDL{
 						Type: "u64",
 					},
 					provider.StructField{
-						Name: "merchant_claimable",
+						Name: "recipient_claimable",
 						Type: "u64",
 					},
 					provider.StructField{
@@ -14278,9 +14624,14 @@ provider.IDL{
 				TypeTag: 5563585020063213298,
 			},
 			provider.Resource{
-				Name: "_CollectionScheme",
-				Type: "CollectionScheme",
-				TypeTag: 3192223671778686206,
+				Name: "_CollectionDefinition",
+				Type: "CollectionDefinition",
+				TypeTag: 15351003286931387628,
+			},
+			provider.Resource{
+				Name: "_CollectionStopped",
+				Type: "bool",
+				TypeTag: 14785269867199075517,
 			},
 			provider.Resource{
 				Name: "_CollectionAddress",
@@ -14293,9 +14644,9 @@ provider.IDL{
 				TypeTag: 6886062861590659611,
 			},
 			provider.Resource{
-				Name: "_CollectionTaskShard",
-				Type: "vec<CollectionTask>",
-				TypeTag: 18104485592292335375,
+				Name: "_CollectionDuePage",
+				Type: "DuePage",
+				TypeTag: 11694358722058829207,
 			},
 			provider.Resource{
 				Name: "_CollectionShardHead",
@@ -14323,7 +14674,7 @@ provider.IDL{
 						Indexed: true,
 					},
 					provider.EventField{
-						Name: "owner",
+						Name: "admin",
 						Type: "Address",
 					},
 					provider.EventField{
@@ -14385,7 +14736,7 @@ provider.IDL{
 						Indexed: true,
 					},
 					provider.EventField{
-						Name: "merchant",
+						Name: "recipient",
 						Type: "Address",
 						Indexed: true,
 					},
@@ -14456,7 +14807,7 @@ provider.IDL{
 						Type: "Address",
 					},
 					provider.EventField{
-						Name: "merchant_amount",
+						Name: "recipient_amount",
 						Type: "u64",
 					},
 					provider.EventField{
@@ -14467,7 +14818,7 @@ provider.IDL{
 				TypeTag: 4310159538867681105,
 			},
 			provider.Event{
-				Name: "MerchantClaimed",
+				Name: "RecipientClaimed",
 				Fields: []provider.EventField{
 					provider.EventField{
 						Name: "order_id",
@@ -14487,7 +14838,7 @@ provider.IDL{
 						Type: "u64",
 					},
 				},
-				TypeTag: 9365702435352109885,
+				TypeTag: 7722163711200475232,
 			},
 			provider.Event{
 				Name: "CommissionClaimed",
@@ -14631,7 +14982,7 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 3095,
-				Message: "scheme owner authorization required",
+				Message: "scheme admin authorization required",
 				Name: "SchemeUnauthorized",
 			},
 			provider.ErrorDef{
@@ -14661,8 +15012,8 @@ provider.IDL{
 			},
 			provider.ErrorDef{
 				Code: 3101,
-				Message: "too many outstanding orders or refund receipts",
-				Name: "CollectionCapacity",
+				Message: "too many refund receipts for this order",
+				Name: "TooManyRefundReceipts",
 			},
 		},
 		Constants: []provider.Constant{
@@ -14672,9 +15023,9 @@ provider.IDL{
 				Value: 86400,
 			},
 			provider.Constant{
-				Name: "MAX_COLLECTION_ORDERS",
+				Name: "MIN_SETTLEMENT_DELAY_MS",
 				Type: "u64",
-				Value: 1024,
+				Value: 1000,
 			},
 			provider.Constant{
 				Name: "MAX_ORDER_REFUNDS",
@@ -14692,14 +15043,9 @@ provider.IDL{
 				Value: "2 * COLLECTION_STEP_BUDGET",
 			},
 			provider.Constant{
-				Name: "COLLECTION_QUEUE_SHARDS",
-				Type: "u8",
-				Value: 32,
-			},
-			provider.Constant{
-				Name: "COLLECTION_TASKS_PER_SHARD",
+				Name: "COLLECTION_TASKS_PER_BLOCK",
 				Type: "usize",
-				Value: 128,
+				Value: 256,
 			},
 			provider.Constant{
 				Name: "MAX_REFUND_WINDOW_MS",
@@ -15770,6 +16116,72 @@ provider.IDL{
 	},
 }
 
+// SystemEpochClockStatus matches the IDL struct EpochClockStatus.
+type SystemEpochClockStatus struct {
+	Epoch uint64
+	StartBlock uint64
+	StartTimestampMs uint64
+	MinDurationMs uint64
+	BoundaryBlock uint64
+	GenesisTimeMs uint64
+	SlotIntervalMs uint64
+	HeadBlock uint64
+	HeadTimestampMs uint64
+	HeadSlot uint64
+	NextEpochStartSlot uint64
+	NextEpochTimestampMs uint64
+	FreezeSlot *uint64
+	FreezeTimestampMs *uint64
+	MembershipLeadSlots uint64
+	ValidatorCount uint64
+}
+
+// ToValue converts SystemEpochClockStatus into the provider wire value (map[string]any).
+func (v SystemEpochClockStatus) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 16)
+	// epoch: u64
+	out["epoch"] = v.Epoch
+	// start_block: u64
+	out["start_block"] = v.StartBlock
+	// start_timestamp_ms: u64
+	out["start_timestamp_ms"] = v.StartTimestampMs
+	// min_duration_ms: u64
+	out["min_duration_ms"] = v.MinDurationMs
+	// boundary_block: u64
+	out["boundary_block"] = v.BoundaryBlock
+	// genesis_time_ms: u64
+	out["genesis_time_ms"] = v.GenesisTimeMs
+	// slot_interval_ms: u64
+	out["slot_interval_ms"] = v.SlotIntervalMs
+	// head_block: u64
+	out["head_block"] = v.HeadBlock
+	// head_timestamp_ms: u64
+	out["head_timestamp_ms"] = v.HeadTimestampMs
+	// head_slot: u64
+	out["head_slot"] = v.HeadSlot
+	// next_epoch_start_slot: u64
+	out["next_epoch_start_slot"] = v.NextEpochStartSlot
+	// next_epoch_timestamp_ms: u64
+	out["next_epoch_timestamp_ms"] = v.NextEpochTimestampMs
+	// freeze_slot: option<u64>
+	if v.FreezeSlot == nil {
+		out["freeze_slot"] = nil
+	} else {
+		out["freeze_slot"] = *v.FreezeSlot
+	}
+	// freeze_timestamp_ms: option<u64>
+	if v.FreezeTimestampMs == nil {
+		out["freeze_timestamp_ms"] = nil
+	} else {
+		out["freeze_timestamp_ms"] = *v.FreezeTimestampMs
+	}
+	// membership_lead_slots: u64
+	out["membership_lead_slots"] = v.MembershipLeadSlots
+	// validator_count: u64
+	out["validator_count"] = v.ValidatorCount
+	return out, nil
+}
+
 // SystemRecentBlock matches the IDL struct RecentBlock.
 type SystemRecentBlock struct {
 	Written bool
@@ -16356,30 +16768,6 @@ func (v TokenMetadata) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
-// TokenTokenMetadataUpdates matches the IDL struct TokenMetadataUpdates.
-type TokenTokenMetadataUpdates struct {
-	Icon *string
-	Uri *string
-}
-
-// ToValue converts TokenTokenMetadataUpdates into the provider wire value (map[string]any).
-func (v TokenTokenMetadataUpdates) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// icon: option<String>
-	if v.Icon == nil {
-		out["icon"] = nil
-	} else {
-		out["icon"] = *v.Icon
-	}
-	// uri: option<String>
-	if v.Uri == nil {
-		out["uri"] = nil
-	} else {
-		out["uri"] = *v.Uri
-	}
-	return out, nil
-}
-
 // TokenComplianceMode matches the IDL enum ComplianceMode.
 type TokenComplianceMode struct {
 	Variant string // Active variant name
@@ -16765,6 +17153,26 @@ func (v StakingPool) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
+// StakingPoolHistoryCleanup matches the IDL struct PoolHistoryCleanup.
+type StakingPoolHistoryCleanup struct {
+	Cursor uint64
+	End *uint64
+}
+
+// ToValue converts StakingPoolHistoryCleanup into the provider wire value (map[string]any).
+func (v StakingPoolHistoryCleanup) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 2)
+	// cursor: u64
+	out["cursor"] = v.Cursor
+	// end: option<u64>
+	if v.End == nil {
+		out["end"] = nil
+	} else {
+		out["end"] = *v.End
+	}
+	return out, nil
+}
+
 // StakingPendingAmount matches the IDL struct PendingAmount.
 type StakingPendingAmount struct {
 	Cycle uint64
@@ -16843,6 +17251,27 @@ func (v StakingPosition) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
+// StakingRewardSource matches the IDL enum RewardSource.
+type StakingRewardSource struct {
+	Variant string // Active variant name
+	Index   uint64 // Active variant index
+	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
+}
+
+// ToValue converts StakingRewardSource into the provider wire value (map[string]any).
+func (v StakingRewardSource) ToValue() (map[string]any, error) {
+	if v.Variant == "" {
+		return nil, fmt.Errorf("enum RewardSource: empty variant")
+	}
+	switch v.Variant {
+	case "ProtocolEpoch":
+		return map[string]any{"variant": "ProtocolEpoch"}, nil
+	case "Funding":
+		return map[string]any{"variant": "Funding"}, nil
+	}
+	return nil, fmt.Errorf("unknown variant %q", v.Variant)
+}
+
 // StakingAssetIndex matches the IDL struct AssetIndex.
 type StakingAssetIndex struct {
 	Index *big.Int
@@ -16875,6 +17304,58 @@ func (v StakingAssetReward) ToValue() (map[string]any, error) {
 	out["fraction"] = v.Fraction
 	// claimable: u64
 	out["claimable"] = v.Claimable
+	return out, nil
+}
+
+// StakingPoolAssetReward matches the IDL struct PoolAssetReward.
+type StakingPoolAssetReward struct {
+	Asset *crypto.Address
+	RewardIndex *big.Int
+	Remainder uint64
+	RewardLiability uint64
+}
+
+// ToValue converts StakingPoolAssetReward into the provider wire value (map[string]any).
+func (v StakingPoolAssetReward) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 4)
+	// asset: Address
+	out["asset"] = v.Asset
+	// reward_index: u128
+	out["reward_index"] = v.RewardIndex
+	// remainder: u64
+	out["remainder"] = v.Remainder
+	// reward_liability: u64
+	out["reward_liability"] = v.RewardLiability
+	return out, nil
+}
+
+// StakingPoolAssetRewards matches the IDL struct PoolAssetRewards.
+type StakingPoolAssetRewards struct {
+	PoolId [32]byte
+	SettlementCursor uint64
+	ActivePrincipal uint64
+	Assets []StakingPoolAssetReward
+}
+
+// ToValue converts StakingPoolAssetRewards into the provider wire value (map[string]any).
+func (v StakingPoolAssetRewards) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 4)
+	// pool_id: B256
+	out["pool_id"] = v.PoolId
+	// settlement_cursor: u64
+	out["settlement_cursor"] = v.SettlementCursor
+	// active_principal: u64
+	out["active_principal"] = v.ActivePrincipal
+	// assets: vec<PoolAssetReward>
+	v0 := make([]any, len(v.Assets))
+	for v1, v2 := range v.Assets {
+		v3, err := toStakingPoolAssetRewardValue(v2)
+		if err != nil {
+			return nil, err
+		}
+		v0[v1] = v3
+	}
+	out["assets"] = v0
 	return out, nil
 }
 
@@ -17542,25 +18023,6 @@ func (v IdentityCredentialDefinition) ToValue() (map[string]any, error) {
 	out["issuer"] = v.Issuer
 	// credential_schema: String
 	out["credential_schema"] = v.CredentialSchema
-	return out, nil
-}
-
-// SftokenSftBalanceState matches the IDL struct SftBalanceState.
-type SftokenSftBalanceState struct {
-	Amount uint64
-	NextTokenId uint64
-	Ready bool
-}
-
-// ToValue converts SftokenSftBalanceState into the provider wire value (map[string]any).
-func (v SftokenSftBalanceState) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
-	// amount: u64
-	out["amount"] = v.Amount
-	// next_token_id: u64
-	out["next_token_id"] = v.NextTokenId
-	// ready: bool
-	out["ready"] = v.Ready
 	return out, nil
 }
 
@@ -18492,6 +18954,27 @@ func (v DexDidSubjectType) ToValue() (map[string]any, error) {
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
 
+// ValidatorValidatorExitReason matches the IDL enum ValidatorExitReason.
+type ValidatorValidatorExitReason struct {
+	Variant string // Active variant name
+	Index   uint64 // Active variant index
+	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
+}
+
+// ToValue converts ValidatorValidatorExitReason into the provider wire value (map[string]any).
+func (v ValidatorValidatorExitReason) ToValue() (map[string]any, error) {
+	if v.Variant == "" {
+		return nil, fmt.Errorf("enum ValidatorExitReason: empty variant")
+	}
+	switch v.Variant {
+	case "OwnerRequested":
+		return map[string]any{"variant": "OwnerRequested"}, nil
+	case "Inactivity":
+		return map[string]any{"variant": "Inactivity"}, nil
+	}
+	return nil, fmt.Errorf("unknown variant %q", v.Variant)
+}
+
 // ValidatorValidatorProfile matches the IDL struct ValidatorProfile.
 type ValidatorValidatorProfile struct {
 	Validator [32]byte
@@ -18818,35 +19301,67 @@ func (v HongbaoHongbaoPrize) ToValue() (map[string]any, error) {
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
 }
 
-// HongbaoHongbaoCleanupQueueState matches the IDL struct HongbaoCleanupQueueState.
-type HongbaoHongbaoCleanupQueueState struct {
-	Head *crypto.Address
-	Tail *crypto.Address
+// HongbaoHongbaoDeadlineIndexEntry matches the IDL struct HongbaoDeadlineIndexEntry.
+type HongbaoHongbaoDeadlineIndexEntry struct {
+	Due *uint64
 }
 
-// ToValue converts HongbaoHongbaoCleanupQueueState into the provider wire value (map[string]any).
-func (v HongbaoHongbaoCleanupQueueState) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
-	// head: Address
-	out["head"] = v.Head
-	// tail: Address
-	out["tail"] = v.Tail
+// ToValue converts HongbaoHongbaoDeadlineIndexEntry into the provider wire value (map[string]any).
+func (v HongbaoHongbaoDeadlineIndexEntry) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 1)
+	// due: option<u64>
+	if v.Due == nil {
+		out["due"] = nil
+	} else {
+		out["due"] = *v.Due
+	}
 	return out, nil
 }
 
-// HongbaoHongbaoRefundTask matches the IDL struct HongbaoRefundTask.
-type HongbaoHongbaoRefundTask struct {
-	Due uint64
-	HongbaoId *crypto.Address
+// HongbaoHongbaoTaskKind matches the IDL enum HongbaoTaskKind.
+type HongbaoHongbaoTaskKind struct {
+	Variant string // Active variant name
+	Index   uint64 // Active variant index
+	Fields  []any  // Fields of the active variant, in declaration order; nil for unit variants
 }
 
-// ToValue converts HongbaoHongbaoRefundTask into the provider wire value (map[string]any).
-func (v HongbaoHongbaoRefundTask) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 2)
+// ToValue converts HongbaoHongbaoTaskKind into the provider wire value (map[string]any).
+func (v HongbaoHongbaoTaskKind) ToValue() (map[string]any, error) {
+	if v.Variant == "" {
+		return nil, fmt.Errorf("enum HongbaoTaskKind: empty variant")
+	}
+	switch v.Variant {
+	case "Cleanup":
+		return map[string]any{"variant": "Cleanup"}, nil
+	case "Refund":
+		return map[string]any{"variant": "Refund"}, nil
+	}
+	return nil, fmt.Errorf("unknown variant %q", v.Variant)
+}
+
+// HongbaoHongbaoScheduledTask matches the IDL struct HongbaoScheduledTask.
+type HongbaoHongbaoScheduledTask struct {
+	Due uint64
+	HongbaoId *crypto.Address
+	Kind HongbaoHongbaoTaskKind
+	FailedRefundAttempts uint8
+}
+
+// ToValue converts HongbaoHongbaoScheduledTask into the provider wire value (map[string]any).
+func (v HongbaoHongbaoScheduledTask) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 4)
 	// due: u64
 	out["due"] = v.Due
 	// hongbao_id: Address
 	out["hongbao_id"] = v.HongbaoId
+	// kind: HongbaoTaskKind
+	v0, err := toHongbaoHongbaoTaskKindValue(v.Kind)
+	if err != nil {
+		return nil, err
+	}
+	out["kind"] = v0
+	// failed_refund_attempts: u8
+	out["failed_refund_attempts"] = v.FailedRefundAttempts
 	return out, nil
 }
 
@@ -19096,17 +19611,14 @@ func (v SocialCommunitySettings) ToValue() (map[string]any, error) {
 // SocialFollowSponsor matches the IDL struct FollowSponsor.
 type SocialFollowSponsor struct {
 	Owner *crypto.Address
-	Target *crypto.Address
 	Active bool
 }
 
 // ToValue converts SocialFollowSponsor into the provider wire value (map[string]any).
 func (v SocialFollowSponsor) ToValue() (map[string]any, error) {
-	out := make(map[string]any, 3)
+	out := make(map[string]any, 2)
 	// owner: Address
 	out["owner"] = v.Owner
-	// target: Address
-	out["target"] = v.Target
 	// active: bool
 	out["active"] = v.Active
 	return out, nil
@@ -19277,7 +19789,7 @@ func (v FundsEpochBudget) ToValue() (map[string]any, error) {
 // CommissionCollectionRules matches the IDL struct CollectionRules.
 type CommissionCollectionRules struct {
 	Asset *crypto.Address
-	MerchantRecipient *crypto.Address
+	Recipient *crypto.Address
 	Promoter **crypto.Address
 	CommissionBps uint16
 	RefundMode uint8
@@ -19294,8 +19806,8 @@ func (v CommissionCollectionRules) ToValue() (map[string]any, error) {
 	out := make(map[string]any, 11)
 	// asset: Address
 	out["asset"] = v.Asset
-	// merchant_recipient: Address
-	out["merchant_recipient"] = v.MerchantRecipient
+	// recipient: Address
+	out["recipient"] = v.Recipient
 	// promoter: option<Address>
 	if v.Promoter == nil {
 		out["promoter"] = nil
@@ -19324,7 +19836,7 @@ func (v CommissionCollectionRules) ToValue() (map[string]any, error) {
 // CommissionCollectionScheme matches the IDL struct CollectionScheme.
 type CommissionCollectionScheme struct {
 	Id uint64
-	Owner *crypto.Address
+	Admin *crypto.Address
 	CollectionAddress *crypto.Address
 	GasAddress *crypto.Address
 	Stopped bool
@@ -19338,8 +19850,8 @@ func (v CommissionCollectionScheme) ToValue() (map[string]any, error) {
 	out := make(map[string]any, 8)
 	// id: u64
 	out["id"] = v.Id
-	// owner: Address
-	out["owner"] = v.Owner
+	// admin: Address
+	out["admin"] = v.Admin
 	// collection_address: Address
 	out["collection_address"] = v.CollectionAddress
 	// gas_address: Address
@@ -19382,22 +19894,66 @@ func (v CommissionCollectionOrder) ToValue() (map[string]any, error) {
 	return out, nil
 }
 
-// CommissionCollectionTask matches the IDL struct CollectionTask.
-type CommissionCollectionTask struct {
-	OrderId *crypto.Address
-	GasAddress *crypto.Address
-	DueTimestampMs uint64
+// CommissionCollectionDefinition matches the IDL struct CollectionDefinition.
+type CommissionCollectionDefinition struct {
+	Admin *crypto.Address
+	Rules CommissionCollectionRules
 }
 
-// ToValue converts CommissionCollectionTask into the provider wire value (map[string]any).
-func (v CommissionCollectionTask) ToValue() (map[string]any, error) {
+// ToValue converts CommissionCollectionDefinition into the provider wire value (map[string]any).
+func (v CommissionCollectionDefinition) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 2)
+	// admin: Address
+	out["admin"] = v.Admin
+	// rules: CollectionRules
+	v0, err := toCommissionCollectionRulesValue(v.Rules)
+	if err != nil {
+		return nil, err
+	}
+	out["rules"] = v0
+	return out, nil
+}
+
+// CommissionDueEntry matches the IDL struct DueEntry.
+type CommissionDueEntry struct {
+	Due uint64
+	Id any
+	Count uint64
+}
+
+// ToValue converts CommissionDueEntry into the provider wire value (map[string]any).
+func (v CommissionDueEntry) ToValue() (map[string]any, error) {
 	out := make(map[string]any, 3)
-	// order_id: Address
-	out["order_id"] = v.OrderId
-	// gas_address: Address
-	out["gas_address"] = v.GasAddress
-	// due_timestamp_ms: u64
-	out["due_timestamp_ms"] = v.DueTimestampMs
+	// due: u64
+	out["due"] = v.Due
+	// id: array<u8;20>
+	out["id"] = v.Id
+	// count: u64
+	out["count"] = v.Count
+	return out, nil
+}
+
+// CommissionDuePage matches the IDL struct DuePage.
+type CommissionDuePage struct {
+	Depth uint8
+	Entries []CommissionDueEntry
+}
+
+// ToValue converts CommissionDuePage into the provider wire value (map[string]any).
+func (v CommissionDuePage) ToValue() (map[string]any, error) {
+	out := make(map[string]any, 2)
+	// depth: u8
+	out["depth"] = v.Depth
+	// entries: vec<DueEntry>
+	v0 := make([]any, len(v.Entries))
+	for v1, v2 := range v.Entries {
+		v3, err := toCommissionDueEntryValue(v2)
+		if err != nil {
+			return nil, err
+		}
+		v0[v1] = v3
+	}
+	out["entries"] = v0
 	return out, nil
 }
 
@@ -19406,7 +19962,7 @@ type CommissionPaymentTerms struct {
 	OrderKey [12]byte
 	Asset *crypto.Address
 	Amount uint64
-	MerchantRecipient *crypto.Address
+	Recipient *crypto.Address
 	Promoter **crypto.Address
 	CommissionBps uint16
 	RefundMode uint8
@@ -19425,8 +19981,8 @@ func (v CommissionPaymentTerms) ToValue() (map[string]any, error) {
 	out["asset"] = v.Asset
 	// amount: u64
 	out["amount"] = v.Amount
-	// merchant_recipient: Address
-	out["merchant_recipient"] = v.MerchantRecipient
+	// recipient: Address
+	out["recipient"] = v.Recipient
 	// promoter: option<Address>
 	if v.Promoter == nil {
 		out["promoter"] = nil
@@ -19483,9 +20039,9 @@ type CommissionOrderState struct {
 	Refunded uint64
 	Remaining uint64
 	Settled bool
-	MerchantAmount uint64
+	RecipientAmount uint64
 	CommissionAmount uint64
-	MerchantClaimed bool
+	RecipientClaimed bool
 	PromoterClaimed bool
 	Busy bool
 }
@@ -19523,12 +20079,12 @@ func (v CommissionOrderState) ToValue() (map[string]any, error) {
 	out["remaining"] = v.Remaining
 	// settled: bool
 	out["settled"] = v.Settled
-	// merchant_amount: u64
-	out["merchant_amount"] = v.MerchantAmount
+	// recipient_amount: u64
+	out["recipient_amount"] = v.RecipientAmount
 	// commission_amount: u64
 	out["commission_amount"] = v.CommissionAmount
-	// merchant_claimed: bool
-	out["merchant_claimed"] = v.MerchantClaimed
+	// recipient_claimed: bool
+	out["recipient_claimed"] = v.RecipientClaimed
 	// promoter_claimed: bool
 	out["promoter_claimed"] = v.PromoterClaimed
 	// busy: bool
@@ -19591,9 +20147,9 @@ type CommissionOrderOverview struct {
 	RefundedAmount uint64
 	RemainingPrincipal uint64
 	NetAmount uint64
-	MerchantAmount uint64
+	RecipientAmount uint64
 	CommissionAmount uint64
-	MerchantClaimable uint64
+	RecipientClaimable uint64
 	PromoterClaimable uint64
 	RefundableAmount uint64
 }
@@ -19629,12 +20185,12 @@ func (v CommissionOrderOverview) ToValue() (map[string]any, error) {
 	out["remaining_principal"] = v.RemainingPrincipal
 	// net_amount: u64
 	out["net_amount"] = v.NetAmount
-	// merchant_amount: u64
-	out["merchant_amount"] = v.MerchantAmount
+	// recipient_amount: u64
+	out["recipient_amount"] = v.RecipientAmount
 	// commission_amount: u64
 	out["commission_amount"] = v.CommissionAmount
-	// merchant_claimable: u64
-	out["merchant_claimable"] = v.MerchantClaimable
+	// recipient_claimable: u64
+	out["recipient_claimable"] = v.RecipientClaimable
 	// promoter_claimable: u64
 	out["promoter_claimable"] = v.PromoterClaimable
 	// refundable_amount: u64
@@ -19755,6 +20311,155 @@ func (v DemoDemoMode) ToValue() (map[string]any, error) {
 		return map[string]any{"variant": "Three", "fields": []any{v0, v1}}, nil
 	}
 	return nil, fmt.Errorf("unknown variant %q", v.Variant)
+}
+
+// fromSystemEpochClockStatus converts a decoded IDL value into SystemEpochClockStatus.
+func fromSystemEpochClockStatus(v any) (out SystemEpochClockStatus, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// epoch: u64
+	{
+		v0, err := toUint64(m["epoch"])
+		if err != nil {
+			return out, err
+		}
+		out.Epoch = v0
+	}
+	// start_block: u64
+	{
+		v1, err := toUint64(m["start_block"])
+		if err != nil {
+			return out, err
+		}
+		out.StartBlock = v1
+	}
+	// start_timestamp_ms: u64
+	{
+		v2, err := toUint64(m["start_timestamp_ms"])
+		if err != nil {
+			return out, err
+		}
+		out.StartTimestampMs = v2
+	}
+	// min_duration_ms: u64
+	{
+		v3, err := toUint64(m["min_duration_ms"])
+		if err != nil {
+			return out, err
+		}
+		out.MinDurationMs = v3
+	}
+	// boundary_block: u64
+	{
+		v4, err := toUint64(m["boundary_block"])
+		if err != nil {
+			return out, err
+		}
+		out.BoundaryBlock = v4
+	}
+	// genesis_time_ms: u64
+	{
+		v5, err := toUint64(m["genesis_time_ms"])
+		if err != nil {
+			return out, err
+		}
+		out.GenesisTimeMs = v5
+	}
+	// slot_interval_ms: u64
+	{
+		v6, err := toUint64(m["slot_interval_ms"])
+		if err != nil {
+			return out, err
+		}
+		out.SlotIntervalMs = v6
+	}
+	// head_block: u64
+	{
+		v7, err := toUint64(m["head_block"])
+		if err != nil {
+			return out, err
+		}
+		out.HeadBlock = v7
+	}
+	// head_timestamp_ms: u64
+	{
+		v8, err := toUint64(m["head_timestamp_ms"])
+		if err != nil {
+			return out, err
+		}
+		out.HeadTimestampMs = v8
+	}
+	// head_slot: u64
+	{
+		v9, err := toUint64(m["head_slot"])
+		if err != nil {
+			return out, err
+		}
+		out.HeadSlot = v9
+	}
+	// next_epoch_start_slot: u64
+	{
+		v10, err := toUint64(m["next_epoch_start_slot"])
+		if err != nil {
+			return out, err
+		}
+		out.NextEpochStartSlot = v10
+	}
+	// next_epoch_timestamp_ms: u64
+	{
+		v11, err := toUint64(m["next_epoch_timestamp_ms"])
+		if err != nil {
+			return out, err
+		}
+		out.NextEpochTimestampMs = v11
+	}
+	// freeze_slot: option<u64>
+	{
+		if m["freeze_slot"] == nil {
+			out.FreezeSlot = nil
+		} else {
+			var v12 uint64
+			v13, err := toUint64(m["freeze_slot"])
+			if err != nil {
+				return out, err
+			}
+			v12 = v13
+			out.FreezeSlot = &v12
+		}
+	}
+	// freeze_timestamp_ms: option<u64>
+	{
+		if m["freeze_timestamp_ms"] == nil {
+			out.FreezeTimestampMs = nil
+		} else {
+			var v14 uint64
+			v15, err := toUint64(m["freeze_timestamp_ms"])
+			if err != nil {
+				return out, err
+			}
+			v14 = v15
+			out.FreezeTimestampMs = &v14
+		}
+	}
+	// membership_lead_slots: u64
+	{
+		v16, err := toUint64(m["membership_lead_slots"])
+		if err != nil {
+			return out, err
+		}
+		out.MembershipLeadSlots = v16
+	}
+	// validator_count: u64
+	{
+		v17, err := toUint64(m["validator_count"])
+		if err != nil {
+			return out, err
+		}
+		out.ValidatorCount = v17
+	}
+	return out, nil
 }
 
 // fromSystemRecentBlock converts a decoded IDL value into SystemRecentBlock.
@@ -20627,43 +21332,6 @@ func fromTokenMetadata(v any) (out TokenMetadata, err error) {
 	return out, nil
 }
 
-// fromTokenTokenMetadataUpdates converts a decoded IDL value into TokenTokenMetadataUpdates.
-func fromTokenTokenMetadataUpdates(v any) (out TokenTokenMetadataUpdates, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// icon: option<String>
-	{
-		if m["icon"] == nil {
-			out.Icon = nil
-		} else {
-			var v0 string
-			v1, err := toString(m["icon"])
-			if err != nil {
-				return out, err
-			}
-			v0 = v1
-			out.Icon = &v0
-		}
-	}
-	// uri: option<String>
-	{
-		if m["uri"] == nil {
-			out.Uri = nil
-		} else {
-			var v2 string
-			v3, err := toString(m["uri"])
-			if err != nil {
-				return out, err
-			}
-			v2 = v3
-			out.Uri = &v2
-		}
-	}
-	return out, nil
-}
-
 // fromTokenComplianceMode converts a decoded IDL value into TokenComplianceMode.
 func fromTokenComplianceMode(v any) (out TokenComplianceMode, err error) {
 	m, err := toRecord(v)
@@ -21260,6 +21928,37 @@ func fromStakingPool(v any) (out StakingPool, err error) {
 	return out, nil
 }
 
+// fromStakingPoolHistoryCleanup converts a decoded IDL value into StakingPoolHistoryCleanup.
+func fromStakingPoolHistoryCleanup(v any) (out StakingPoolHistoryCleanup, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// cursor: u64
+	{
+		v0, err := toUint64(m["cursor"])
+		if err != nil {
+			return out, err
+		}
+		out.Cursor = v0
+	}
+	// end: option<u64>
+	{
+		if m["end"] == nil {
+			out.End = nil
+		} else {
+			var v1 uint64
+			v2, err := toUint64(m["end"])
+			if err != nil {
+				return out, err
+			}
+			v1 = v2
+			out.End = &v1
+		}
+	}
+	return out, nil
+}
+
 // fromStakingPendingAmount converts a decoded IDL value into StakingPendingAmount.
 func fromStakingPendingAmount(v any) (out StakingPendingAmount, err error) {
 	m, err := toRecord(v)
@@ -21387,6 +22086,25 @@ func fromStakingPosition(v any) (out StakingPosition, err error) {
 	return out, nil
 }
 
+// fromStakingRewardSource converts a decoded IDL value into StakingRewardSource.
+func fromStakingRewardSource(v any) (out StakingRewardSource, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	s, ok := m["variant"].(string)
+	if !ok {
+		return out, fmt.Errorf("enum RewardSource: missing variant")
+	}
+	out.Variant = s
+	n, err := toUint(m["index"])
+	if err != nil {
+		return out, err
+	}
+	out.Index = n
+	return out, nil
+}
+
 // fromStakingAssetIndex converts a decoded IDL value into StakingAssetIndex.
 func fromStakingAssetIndex(v any) (out StakingAssetIndex, err error) {
 	m, err := toRecord(v)
@@ -21441,6 +22159,95 @@ func fromStakingAssetReward(v any) (out StakingAssetReward, err error) {
 			return out, err
 		}
 		out.Claimable = v2
+	}
+	return out, nil
+}
+
+// fromStakingPoolAssetReward converts a decoded IDL value into StakingPoolAssetReward.
+func fromStakingPoolAssetReward(v any) (out StakingPoolAssetReward, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// asset: Address
+	{
+		v0, err := toAddress(m["asset"])
+		if err != nil {
+			return out, err
+		}
+		out.Asset = v0
+	}
+	// reward_index: u128
+	{
+		v1, err := toBigInt(m["reward_index"])
+		if err != nil {
+			return out, err
+		}
+		out.RewardIndex = v1
+	}
+	// remainder: u64
+	{
+		v2, err := toUint64(m["remainder"])
+		if err != nil {
+			return out, err
+		}
+		out.Remainder = v2
+	}
+	// reward_liability: u64
+	{
+		v3, err := toUint64(m["reward_liability"])
+		if err != nil {
+			return out, err
+		}
+		out.RewardLiability = v3
+	}
+	return out, nil
+}
+
+// fromStakingPoolAssetRewards converts a decoded IDL value into StakingPoolAssetRewards.
+func fromStakingPoolAssetRewards(v any) (out StakingPoolAssetRewards, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// pool_id: B256
+	{
+		v0, err := toFixed32(m["pool_id"])
+		if err != nil {
+			return out, err
+		}
+		out.PoolId = v0
+	}
+	// settlement_cursor: u64
+	{
+		v1, err := toUint64(m["settlement_cursor"])
+		if err != nil {
+			return out, err
+		}
+		out.SettlementCursor = v1
+	}
+	// active_principal: u64
+	{
+		v2, err := toUint64(m["active_principal"])
+		if err != nil {
+			return out, err
+		}
+		out.ActivePrincipal = v2
+	}
+	// assets: vec<PoolAssetReward>
+	{
+		v3, err := toSlice(m["assets"])
+		if err != nil {
+			return out, err
+		}
+		out.Assets = make([]StakingPoolAssetReward, len(v3))
+		for v4, v5 := range v3 {
+			v6, err := fromStakingPoolAssetReward(v5)
+			if err != nil {
+				return out, err
+			}
+			out.Assets[v4] = v6
+		}
 	}
 	return out, nil
 }
@@ -22367,39 +23174,6 @@ func fromIdentityCredentialDefinition(v any) (out IdentityCredentialDefinition, 
 			return out, err
 		}
 		out.CredentialSchema = v1
-	}
-	return out, nil
-}
-
-// fromSftokenSftBalanceState converts a decoded IDL value into SftokenSftBalanceState.
-func fromSftokenSftBalanceState(v any) (out SftokenSftBalanceState, err error) {
-	m, err := toRecord(v)
-	if err != nil {
-		return out, err
-	}
-	// amount: u64
-	{
-		v0, err := toUint64(m["amount"])
-		if err != nil {
-			return out, err
-		}
-		out.Amount = v0
-	}
-	// next_token_id: u64
-	{
-		v1, err := toUint64(m["next_token_id"])
-		if err != nil {
-			return out, err
-		}
-		out.NextTokenId = v1
-	}
-	// ready: bool
-	{
-		v2, err := toBool(m["ready"])
-		if err != nil {
-			return out, err
-		}
-		out.Ready = v2
 	}
 	return out, nil
 }
@@ -23890,6 +24664,25 @@ func fromDexDidSubjectType(v any) (out DexDidSubjectType, err error) {
 	return out, nil
 }
 
+// fromValidatorValidatorExitReason converts a decoded IDL value into ValidatorValidatorExitReason.
+func fromValidatorValidatorExitReason(v any) (out ValidatorValidatorExitReason, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	s, ok := m["variant"].(string)
+	if !ok {
+		return out, fmt.Errorf("enum ValidatorExitReason: missing variant")
+	}
+	out.Variant = s
+	n, err := toUint(m["index"])
+	if err != nil {
+		return out, err
+	}
+	out.Index = n
+	return out, nil
+}
+
 // fromValidatorValidatorProfile converts a decoded IDL value into ValidatorValidatorProfile.
 func fromValidatorValidatorProfile(v any) (out ValidatorValidatorProfile, err error) {
 	m, err := toRecord(v)
@@ -24363,33 +25156,50 @@ func fromHongbaoHongbaoPrize(v any) (out HongbaoHongbaoPrize, err error) {
 	return out, nil
 }
 
-// fromHongbaoHongbaoCleanupQueueState converts a decoded IDL value into HongbaoHongbaoCleanupQueueState.
-func fromHongbaoHongbaoCleanupQueueState(v any) (out HongbaoHongbaoCleanupQueueState, err error) {
+// fromHongbaoHongbaoDeadlineIndexEntry converts a decoded IDL value into HongbaoHongbaoDeadlineIndexEntry.
+func fromHongbaoHongbaoDeadlineIndexEntry(v any) (out HongbaoHongbaoDeadlineIndexEntry, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
 	}
-	// head: Address
+	// due: option<u64>
 	{
-		v0, err := toAddress(m["head"])
-		if err != nil {
-			return out, err
+		if m["due"] == nil {
+			out.Due = nil
+		} else {
+			var v0 uint64
+			v1, err := toUint64(m["due"])
+			if err != nil {
+				return out, err
+			}
+			v0 = v1
+			out.Due = &v0
 		}
-		out.Head = v0
-	}
-	// tail: Address
-	{
-		v1, err := toAddress(m["tail"])
-		if err != nil {
-			return out, err
-		}
-		out.Tail = v1
 	}
 	return out, nil
 }
 
-// fromHongbaoHongbaoRefundTask converts a decoded IDL value into HongbaoHongbaoRefundTask.
-func fromHongbaoHongbaoRefundTask(v any) (out HongbaoHongbaoRefundTask, err error) {
+// fromHongbaoHongbaoTaskKind converts a decoded IDL value into HongbaoHongbaoTaskKind.
+func fromHongbaoHongbaoTaskKind(v any) (out HongbaoHongbaoTaskKind, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	s, ok := m["variant"].(string)
+	if !ok {
+		return out, fmt.Errorf("enum HongbaoTaskKind: missing variant")
+	}
+	out.Variant = s
+	n, err := toUint(m["index"])
+	if err != nil {
+		return out, err
+	}
+	out.Index = n
+	return out, nil
+}
+
+// fromHongbaoHongbaoScheduledTask converts a decoded IDL value into HongbaoHongbaoScheduledTask.
+func fromHongbaoHongbaoScheduledTask(v any) (out HongbaoHongbaoScheduledTask, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
@@ -24409,6 +25219,22 @@ func fromHongbaoHongbaoRefundTask(v any) (out HongbaoHongbaoRefundTask, err erro
 			return out, err
 		}
 		out.HongbaoId = v1
+	}
+	// kind: HongbaoTaskKind
+	{
+		v2, err := fromHongbaoHongbaoTaskKind(m["kind"])
+		if err != nil {
+			return out, err
+		}
+		out.Kind = v2
+	}
+	// failed_refund_attempts: u8
+	{
+		v3, err := toUint8(m["failed_refund_attempts"])
+		if err != nil {
+			return out, err
+		}
+		out.FailedRefundAttempts = v3
 	}
 	return out, nil
 }
@@ -24778,21 +25604,13 @@ func fromSocialFollowSponsor(v any) (out SocialFollowSponsor, err error) {
 		}
 		out.Owner = v0
 	}
-	// target: Address
-	{
-		v1, err := toAddress(m["target"])
-		if err != nil {
-			return out, err
-		}
-		out.Target = v1
-	}
 	// active: bool
 	{
-		v2, err := toBool(m["active"])
+		v1, err := toBool(m["active"])
 		if err != nil {
 			return out, err
 		}
-		out.Active = v2
+		out.Active = v1
 	}
 	return out, nil
 }
@@ -25052,13 +25870,13 @@ func fromCommissionCollectionRules(v any) (out CommissionCollectionRules, err er
 		}
 		out.Asset = v0
 	}
-	// merchant_recipient: Address
+	// recipient: Address
 	{
-		v1, err := toAddress(m["merchant_recipient"])
+		v1, err := toAddress(m["recipient"])
 		if err != nil {
 			return out, err
 		}
-		out.MerchantRecipient = v1
+		out.Recipient = v1
 	}
 	// promoter: option<Address>
 	{
@@ -25155,13 +25973,13 @@ func fromCommissionCollectionScheme(v any) (out CommissionCollectionScheme, err 
 		}
 		out.Id = v0
 	}
-	// owner: Address
+	// admin: Address
 	{
-		v1, err := toAddress(m["owner"])
+		v1, err := toAddress(m["admin"])
 		if err != nil {
 			return out, err
 		}
-		out.Owner = v1
+		out.Admin = v1
 	}
 	// collection_address: Address
 	{
@@ -25254,35 +26072,88 @@ func fromCommissionCollectionOrder(v any) (out CommissionCollectionOrder, err er
 	return out, nil
 }
 
-// fromCommissionCollectionTask converts a decoded IDL value into CommissionCollectionTask.
-func fromCommissionCollectionTask(v any) (out CommissionCollectionTask, err error) {
+// fromCommissionCollectionDefinition converts a decoded IDL value into CommissionCollectionDefinition.
+func fromCommissionCollectionDefinition(v any) (out CommissionCollectionDefinition, err error) {
 	m, err := toRecord(v)
 	if err != nil {
 		return out, err
 	}
-	// order_id: Address
+	// admin: Address
 	{
-		v0, err := toAddress(m["order_id"])
+		v0, err := toAddress(m["admin"])
 		if err != nil {
 			return out, err
 		}
-		out.OrderId = v0
+		out.Admin = v0
 	}
-	// gas_address: Address
+	// rules: CollectionRules
 	{
-		v1, err := toAddress(m["gas_address"])
+		v1, err := fromCommissionCollectionRules(m["rules"])
 		if err != nil {
 			return out, err
 		}
-		out.GasAddress = v1
+		out.Rules = v1
 	}
-	// due_timestamp_ms: u64
+	return out, nil
+}
+
+// fromCommissionDueEntry converts a decoded IDL value into CommissionDueEntry.
+func fromCommissionDueEntry(v any) (out CommissionDueEntry, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// due: u64
 	{
-		v2, err := toUint64(m["due_timestamp_ms"])
+		v0, err := toUint64(m["due"])
 		if err != nil {
 			return out, err
 		}
-		out.DueTimestampMs = v2
+		out.Due = v0
+	}
+	// id: array<u8;20>
+	{
+		out.Id = m["id"]
+	}
+	// count: u64
+	{
+		v1, err := toUint64(m["count"])
+		if err != nil {
+			return out, err
+		}
+		out.Count = v1
+	}
+	return out, nil
+}
+
+// fromCommissionDuePage converts a decoded IDL value into CommissionDuePage.
+func fromCommissionDuePage(v any) (out CommissionDuePage, err error) {
+	m, err := toRecord(v)
+	if err != nil {
+		return out, err
+	}
+	// depth: u8
+	{
+		v0, err := toUint8(m["depth"])
+		if err != nil {
+			return out, err
+		}
+		out.Depth = v0
+	}
+	// entries: vec<DueEntry>
+	{
+		v1, err := toSlice(m["entries"])
+		if err != nil {
+			return out, err
+		}
+		out.Entries = make([]CommissionDueEntry, len(v1))
+		for v2, v3 := range v1 {
+			v4, err := fromCommissionDueEntry(v3)
+			if err != nil {
+				return out, err
+			}
+			out.Entries[v2] = v4
+		}
 	}
 	return out, nil
 }
@@ -25317,13 +26188,13 @@ func fromCommissionPaymentTerms(v any) (out CommissionPaymentTerms, err error) {
 		}
 		out.Amount = v2
 	}
-	// merchant_recipient: Address
+	// recipient: Address
 	{
-		v3, err := toAddress(m["merchant_recipient"])
+		v3, err := toAddress(m["recipient"])
 		if err != nil {
 			return out, err
 		}
-		out.MerchantRecipient = v3
+		out.Recipient = v3
 	}
 	// promoter: option<Address>
 	{
@@ -25511,13 +26382,13 @@ func fromCommissionOrderState(v any) (out CommissionOrderState, err error) {
 		}
 		out.Settled = v9
 	}
-	// merchant_amount: u64
+	// recipient_amount: u64
 	{
-		v10, err := toUint64(m["merchant_amount"])
+		v10, err := toUint64(m["recipient_amount"])
 		if err != nil {
 			return out, err
 		}
-		out.MerchantAmount = v10
+		out.RecipientAmount = v10
 	}
 	// commission_amount: u64
 	{
@@ -25527,13 +26398,13 @@ func fromCommissionOrderState(v any) (out CommissionOrderState, err error) {
 		}
 		out.CommissionAmount = v11
 	}
-	// merchant_claimed: bool
+	// recipient_claimed: bool
 	{
-		v12, err := toBool(m["merchant_claimed"])
+		v12, err := toBool(m["recipient_claimed"])
 		if err != nil {
 			return out, err
 		}
-		out.MerchantClaimed = v12
+		out.RecipientClaimed = v12
 	}
 	// promoter_claimed: bool
 	{
@@ -25690,13 +26561,13 @@ func fromCommissionOrderOverview(v any) (out CommissionOrderOverview, err error)
 		}
 		out.NetAmount = v10
 	}
-	// merchant_amount: u64
+	// recipient_amount: u64
 	{
-		v11, err := toUint64(m["merchant_amount"])
+		v11, err := toUint64(m["recipient_amount"])
 		if err != nil {
 			return out, err
 		}
-		out.MerchantAmount = v11
+		out.RecipientAmount = v11
 	}
 	// commission_amount: u64
 	{
@@ -25706,13 +26577,13 @@ func fromCommissionOrderOverview(v any) (out CommissionOrderOverview, err error)
 		}
 		out.CommissionAmount = v12
 	}
-	// merchant_claimable: u64
+	// recipient_claimable: u64
 	{
-		v13, err := toUint64(m["merchant_claimable"])
+		v13, err := toUint64(m["recipient_claimable"])
 		if err != nil {
 			return out, err
 		}
-		out.MerchantClaimable = v13
+		out.RecipientClaimable = v13
 	}
 	// promoter_claimable: u64
 	{
@@ -25900,6 +26771,21 @@ func fromDemoDemoMode(v any) (out DemoDemoMode, err error) {
 		}
 	}
 	return out, nil
+}
+
+// toSystemEpochClockStatusValue converts any into SystemEpochClockStatus for provider serialization.
+func toSystemEpochClockStatusValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case SystemEpochClockStatus:
+		return x.ToValue()
+	case *SystemEpochClockStatus:
+		if x == nil {
+			return nil, fmt.Errorf("nil SystemEpochClockStatus")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected SystemEpochClockStatus, got %T", v)
+	}
 }
 
 // toSystemRecentBlockValue converts any into SystemRecentBlock for provider serialization.
@@ -26277,21 +27163,6 @@ func toTokenMetadataValue(v any) (map[string]any, error) {
 	}
 }
 
-// toTokenTokenMetadataUpdatesValue converts any into TokenTokenMetadataUpdates for provider serialization.
-func toTokenTokenMetadataUpdatesValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case TokenTokenMetadataUpdates:
-		return x.ToValue()
-	case *TokenTokenMetadataUpdates:
-		if x == nil {
-			return nil, fmt.Errorf("nil TokenTokenMetadataUpdates")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected TokenTokenMetadataUpdates, got %T", v)
-	}
-}
-
 // toTokenComplianceModeValue converts any into TokenComplianceMode for provider serialization.
 func toTokenComplianceModeValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -26457,6 +27328,21 @@ func toStakingPoolValue(v any) (map[string]any, error) {
 	}
 }
 
+// toStakingPoolHistoryCleanupValue converts any into StakingPoolHistoryCleanup for provider serialization.
+func toStakingPoolHistoryCleanupValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case StakingPoolHistoryCleanup:
+		return x.ToValue()
+	case *StakingPoolHistoryCleanup:
+		if x == nil {
+			return nil, fmt.Errorf("nil StakingPoolHistoryCleanup")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected StakingPoolHistoryCleanup, got %T", v)
+	}
+}
+
 // toStakingPendingAmountValue converts any into StakingPendingAmount for provider serialization.
 func toStakingPendingAmountValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -26487,6 +27373,21 @@ func toStakingPositionValue(v any) (map[string]any, error) {
 	}
 }
 
+// toStakingRewardSourceValue converts any into StakingRewardSource for provider serialization.
+func toStakingRewardSourceValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case StakingRewardSource:
+		return x.ToValue()
+	case *StakingRewardSource:
+		if x == nil {
+			return nil, fmt.Errorf("nil StakingRewardSource")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected StakingRewardSource, got %T", v)
+	}
+}
+
 // toStakingAssetIndexValue converts any into StakingAssetIndex for provider serialization.
 func toStakingAssetIndexValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -26514,6 +27415,36 @@ func toStakingAssetRewardValue(v any) (map[string]any, error) {
 		return x.ToValue()
 	default:
 		return nil, fmt.Errorf("expected StakingAssetReward, got %T", v)
+	}
+}
+
+// toStakingPoolAssetRewardValue converts any into StakingPoolAssetReward for provider serialization.
+func toStakingPoolAssetRewardValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case StakingPoolAssetReward:
+		return x.ToValue()
+	case *StakingPoolAssetReward:
+		if x == nil {
+			return nil, fmt.Errorf("nil StakingPoolAssetReward")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected StakingPoolAssetReward, got %T", v)
+	}
+}
+
+// toStakingPoolAssetRewardsValue converts any into StakingPoolAssetRewards for provider serialization.
+func toStakingPoolAssetRewardsValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case StakingPoolAssetRewards:
+		return x.ToValue()
+	case *StakingPoolAssetRewards:
+		if x == nil {
+			return nil, fmt.Errorf("nil StakingPoolAssetRewards")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected StakingPoolAssetRewards, got %T", v)
 	}
 }
 
@@ -26934,21 +27865,6 @@ func toIdentityCredentialDefinitionValue(v any) (map[string]any, error) {
 		return x.ToValue()
 	default:
 		return nil, fmt.Errorf("expected IdentityCredentialDefinition, got %T", v)
-	}
-}
-
-// toSftokenSftBalanceStateValue converts any into SftokenSftBalanceState for provider serialization.
-func toSftokenSftBalanceStateValue(v any) (map[string]any, error) {
-	switch x := v.(type) {
-	case SftokenSftBalanceState:
-		return x.ToValue()
-	case *SftokenSftBalanceState:
-		if x == nil {
-			return nil, fmt.Errorf("nil SftokenSftBalanceState")
-		}
-		return x.ToValue()
-	default:
-		return nil, fmt.Errorf("expected SftokenSftBalanceState, got %T", v)
 	}
 }
 
@@ -27507,6 +28423,21 @@ func toDexDidSubjectTypeValue(v any) (map[string]any, error) {
 	}
 }
 
+// toValidatorValidatorExitReasonValue converts any into ValidatorValidatorExitReason for provider serialization.
+func toValidatorValidatorExitReasonValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case ValidatorValidatorExitReason:
+		return x.ToValue()
+	case *ValidatorValidatorExitReason:
+		if x == nil {
+			return nil, fmt.Errorf("nil ValidatorValidatorExitReason")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected ValidatorValidatorExitReason, got %T", v)
+	}
+}
+
 // toValidatorValidatorProfileValue converts any into ValidatorValidatorProfile for provider serialization.
 func toValidatorValidatorProfileValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
@@ -27672,33 +28603,48 @@ func toHongbaoHongbaoPrizeValue(v any) (map[string]any, error) {
 	}
 }
 
-// toHongbaoHongbaoCleanupQueueStateValue converts any into HongbaoHongbaoCleanupQueueState for provider serialization.
-func toHongbaoHongbaoCleanupQueueStateValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoDeadlineIndexEntryValue converts any into HongbaoHongbaoDeadlineIndexEntry for provider serialization.
+func toHongbaoHongbaoDeadlineIndexEntryValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case HongbaoHongbaoCleanupQueueState:
+	case HongbaoHongbaoDeadlineIndexEntry:
 		return x.ToValue()
-	case *HongbaoHongbaoCleanupQueueState:
+	case *HongbaoHongbaoDeadlineIndexEntry:
 		if x == nil {
-			return nil, fmt.Errorf("nil HongbaoHongbaoCleanupQueueState")
+			return nil, fmt.Errorf("nil HongbaoHongbaoDeadlineIndexEntry")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected HongbaoHongbaoCleanupQueueState, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoDeadlineIndexEntry, got %T", v)
 	}
 }
 
-// toHongbaoHongbaoRefundTaskValue converts any into HongbaoHongbaoRefundTask for provider serialization.
-func toHongbaoHongbaoRefundTaskValue(v any) (map[string]any, error) {
+// toHongbaoHongbaoTaskKindValue converts any into HongbaoHongbaoTaskKind for provider serialization.
+func toHongbaoHongbaoTaskKindValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case HongbaoHongbaoRefundTask:
+	case HongbaoHongbaoTaskKind:
 		return x.ToValue()
-	case *HongbaoHongbaoRefundTask:
+	case *HongbaoHongbaoTaskKind:
 		if x == nil {
-			return nil, fmt.Errorf("nil HongbaoHongbaoRefundTask")
+			return nil, fmt.Errorf("nil HongbaoHongbaoTaskKind")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected HongbaoHongbaoRefundTask, got %T", v)
+		return nil, fmt.Errorf("expected HongbaoHongbaoTaskKind, got %T", v)
+	}
+}
+
+// toHongbaoHongbaoScheduledTaskValue converts any into HongbaoHongbaoScheduledTask for provider serialization.
+func toHongbaoHongbaoScheduledTaskValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case HongbaoHongbaoScheduledTask:
+		return x.ToValue()
+	case *HongbaoHongbaoScheduledTask:
+		if x == nil {
+			return nil, fmt.Errorf("nil HongbaoHongbaoScheduledTask")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected HongbaoHongbaoScheduledTask, got %T", v)
 	}
 }
 
@@ -28017,18 +28963,48 @@ func toCommissionCollectionOrderValue(v any) (map[string]any, error) {
 	}
 }
 
-// toCommissionCollectionTaskValue converts any into CommissionCollectionTask for provider serialization.
-func toCommissionCollectionTaskValue(v any) (map[string]any, error) {
+// toCommissionCollectionDefinitionValue converts any into CommissionCollectionDefinition for provider serialization.
+func toCommissionCollectionDefinitionValue(v any) (map[string]any, error) {
 	switch x := v.(type) {
-	case CommissionCollectionTask:
+	case CommissionCollectionDefinition:
 		return x.ToValue()
-	case *CommissionCollectionTask:
+	case *CommissionCollectionDefinition:
 		if x == nil {
-			return nil, fmt.Errorf("nil CommissionCollectionTask")
+			return nil, fmt.Errorf("nil CommissionCollectionDefinition")
 		}
 		return x.ToValue()
 	default:
-		return nil, fmt.Errorf("expected CommissionCollectionTask, got %T", v)
+		return nil, fmt.Errorf("expected CommissionCollectionDefinition, got %T", v)
+	}
+}
+
+// toCommissionDueEntryValue converts any into CommissionDueEntry for provider serialization.
+func toCommissionDueEntryValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case CommissionDueEntry:
+		return x.ToValue()
+	case *CommissionDueEntry:
+		if x == nil {
+			return nil, fmt.Errorf("nil CommissionDueEntry")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected CommissionDueEntry, got %T", v)
+	}
+}
+
+// toCommissionDuePageValue converts any into CommissionDuePage for provider serialization.
+func toCommissionDuePageValue(v any) (map[string]any, error) {
+	switch x := v.(type) {
+	case CommissionDuePage:
+		return x.ToValue()
+	case *CommissionDuePage:
+		if x == nil {
+			return nil, fmt.Errorf("nil CommissionDuePage")
+		}
+		return x.ToValue()
+	default:
+		return nil, fmt.Errorf("expected CommissionDuePage, got %T", v)
 	}
 }
 
@@ -28211,6 +29187,7 @@ type SystemApp struct {
 	Vote *SystemVoteIx
 	Cancel *SystemCancelIx
 	CloseVote *SystemCloseVoteIx
+	EpochClock *SystemEpochClockIx
 	UpgradeStatus *SystemUpgradeStatusIx
 	ProposalHistory *SystemProposalHistoryIx
 	AvailableMethods *SystemAvailableMethodsIx
@@ -28229,6 +29206,7 @@ var System = &SystemApp{
 	Vote: &SystemVoteIx{},
 	Cancel: &SystemCancelIx{},
 	CloseVote: &SystemCloseVoteIx{},
+	EpochClock: &SystemEpochClockIx{},
 	UpgradeStatus: &SystemUpgradeStatusIx{},
 	ProposalHistory: &SystemProposalHistoryIx{},
 	AvailableMethods: &SystemAvailableMethodsIx{},
@@ -28248,6 +29226,7 @@ func (a *SystemApp) bind(pd *provider.Provider) {
 	a.Vote.pd = pd
 	a.Cancel.pd = pd
 	a.CloseVote.pd = pd
+	a.EpochClock.pd = pd
 	a.UpgradeStatus.pd = pd
 	a.ProposalHistory.pd = pd
 	a.AvailableMethods.pd = pd
@@ -28656,6 +29635,51 @@ func (a *SystemCloseVoteArgs) Encode() (api.PackedInstruction, error) {
 		return nil, err
 	}
 	return api.PackedInstruction(wire), nil
+}
+
+type SystemEpochClockIx struct {
+	pd *provider.Provider
+}
+
+type SystemEpochClockArgs struct {
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of EpochClock.
+func (ix *SystemEpochClockIx) Args() *SystemEpochClockArgs {
+	return &SystemEpochClockArgs{
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *SystemEpochClockArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app system is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	wire, err := a.pd.Encode("EpochClock", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+// DecodeView decodes the raw view response body of EpochClock into SystemEpochClockStatus.
+func (ix *SystemEpochClockIx) DecodeView(body []byte) (out SystemEpochClockStatus, err error) {
+	if ix.pd == nil {
+		return out, fmt.Errorf("IDL app system is not bound: call milon.NewClient first")
+	}
+	v, err := ix.pd.DecodeViewValue("EpochClock", body)
+	if err != nil {
+		return out, err
+	}
+	v0, err := fromSystemEpochClockStatus(v)
+	if err != nil {
+		return out, err
+	}
+	out = v0
+	return out, nil
 }
 
 type SystemUpgradeStatusIx struct {
@@ -31387,6 +32411,7 @@ type StakingApp struct {
 	Pool *StakingPoolIx
 	TotalStake *StakingTotalStakeIx
 	Position *StakingPositionIx
+	PoolAssetRewards *StakingPoolAssetRewardsIx
 	AssetRewards *StakingAssetRewardsIx
 	PoolTreasuryBalance *StakingPoolTreasuryBalanceIx
 	CommissionBalance *StakingCommissionBalanceIx
@@ -31412,6 +32437,7 @@ var Staking = &StakingApp{
 	Pool: &StakingPoolIx{},
 	TotalStake: &StakingTotalStakeIx{},
 	Position: &StakingPositionIx{},
+	PoolAssetRewards: &StakingPoolAssetRewardsIx{},
 	AssetRewards: &StakingAssetRewardsIx{},
 	PoolTreasuryBalance: &StakingPoolTreasuryBalanceIx{},
 	CommissionBalance: &StakingCommissionBalanceIx{},
@@ -31438,6 +32464,7 @@ func (a *StakingApp) bind(pd *provider.Provider) {
 	a.Pool.pd = pd
 	a.TotalStake.pd = pd
 	a.Position.pd = pd
+	a.PoolAssetRewards.pd = pd
 	a.AssetRewards.pd = pd
 	a.PoolTreasuryBalance.pd = pd
 	a.CommissionBalance.pd = pd
@@ -32219,6 +33246,55 @@ func (ix *StakingPositionIx) DecodeView(body []byte) (out StakingPosition, err e
 		return out, err
 	}
 	v0, err := fromStakingPosition(v)
+	if err != nil {
+		return out, err
+	}
+	out = v0
+	return out, nil
+}
+
+type StakingPoolAssetRewardsIx struct {
+	pd *provider.Provider
+}
+
+type StakingPoolAssetRewardsArgs struct {
+	pool_id [32]byte
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of PoolAssetRewards.
+func (ix *StakingPoolAssetRewardsIx) Args(pool_id [32]byte) *StakingPoolAssetRewardsArgs {
+	return &StakingPoolAssetRewardsArgs{
+		pool_id: pool_id,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *StakingPoolAssetRewardsArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app staking is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// pool_id: B256
+	args["pool_id"] = a.pool_id
+	wire, err := a.pd.Encode("PoolAssetRewards", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+// DecodeView decodes the raw view response body of PoolAssetRewards into StakingPoolAssetRewards.
+func (ix *StakingPoolAssetRewardsIx) DecodeView(body []byte) (out StakingPoolAssetRewards, err error) {
+	if ix.pd == nil {
+		return out, fmt.Errorf("IDL app staking is not bound: call milon.NewClient first")
+	}
+	v, err := ix.pd.DecodeViewValue("PoolAssetRewards", body)
+	if err != nil {
+		return out, err
+	}
+	v0, err := fromStakingPoolAssetRewards(v)
 	if err != nil {
 		return out, err
 	}
@@ -34677,8 +35753,6 @@ type SftokenApp struct {
 	Merge *SftokenMergeIx
 	Transfer *SftokenTransferIx
 	TransferFrom *SftokenTransferFromIx
-	BackfillTotalBalance *SftokenBackfillTotalBalanceIx
-	BackfillTotalSupply *SftokenBackfillTotalSupplyIx
 	SftOwnerOf *SftokenSftOwnerOfIx
 	SftMetadata *SftokenSftMetadataIx
 	SlotInfo *SftokenSlotInfoIx
@@ -34694,9 +35768,7 @@ type SftokenApp struct {
 	UpdateAuthor *SftokenUpdateAuthorIx
 	FreezeAuthority *SftokenFreezeAuthorityIx
 	TotalBalanceOf *SftokenTotalBalanceOfIx
-	TotalBalanceStatus *SftokenTotalBalanceStatusIx
 	TotalSupply *SftokenTotalSupplyIx
-	TotalSupplyStatus *SftokenTotalSupplyStatusIx
 }
 
 var Sftoken = &SftokenApp{
@@ -34726,8 +35798,6 @@ var Sftoken = &SftokenApp{
 	Merge: &SftokenMergeIx{},
 	Transfer: &SftokenTransferIx{},
 	TransferFrom: &SftokenTransferFromIx{},
-	BackfillTotalBalance: &SftokenBackfillTotalBalanceIx{},
-	BackfillTotalSupply: &SftokenBackfillTotalSupplyIx{},
 	SftOwnerOf: &SftokenSftOwnerOfIx{},
 	SftMetadata: &SftokenSftMetadataIx{},
 	SlotInfo: &SftokenSlotInfoIx{},
@@ -34743,9 +35813,7 @@ var Sftoken = &SftokenApp{
 	UpdateAuthor: &SftokenUpdateAuthorIx{},
 	FreezeAuthority: &SftokenFreezeAuthorityIx{},
 	TotalBalanceOf: &SftokenTotalBalanceOfIx{},
-	TotalBalanceStatus: &SftokenTotalBalanceStatusIx{},
 	TotalSupply: &SftokenTotalSupplyIx{},
-	TotalSupplyStatus: &SftokenTotalSupplyStatusIx{},
 }
 
 func (a *SftokenApp) bind(pd *provider.Provider) {
@@ -34776,8 +35844,6 @@ func (a *SftokenApp) bind(pd *provider.Provider) {
 	a.Merge.pd = pd
 	a.Transfer.pd = pd
 	a.TransferFrom.pd = pd
-	a.BackfillTotalBalance.pd = pd
-	a.BackfillTotalSupply.pd = pd
 	a.SftOwnerOf.pd = pd
 	a.SftMetadata.pd = pd
 	a.SlotInfo.pd = pd
@@ -34793,9 +35859,7 @@ func (a *SftokenApp) bind(pd *provider.Provider) {
 	a.UpdateAuthor.pd = pd
 	a.FreezeAuthority.pd = pd
 	a.TotalBalanceOf.pd = pd
-	a.TotalBalanceStatus.pd = pd
 	a.TotalSupply.pd = pd
-	a.TotalSupplyStatus.pd = pd
 }
 
 type SftokenCreateSftIx struct {
@@ -35958,74 +37022,6 @@ func (a *SftokenTransferFromArgs) Encode() (api.PackedInstruction, error) {
 	return api.PackedInstruction(wire), nil
 }
 
-type SftokenBackfillTotalBalanceIx struct {
-	pd *provider.Provider
-}
-
-type SftokenBackfillTotalBalanceArgs struct {
-	sft *crypto.Address
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of BackfillTotalBalance.
-func (ix *SftokenBackfillTotalBalanceIx) Args(sft *crypto.Address, owner *crypto.Address) *SftokenBackfillTotalBalanceArgs {
-	return &SftokenBackfillTotalBalanceArgs{
-		sft: sft,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *SftokenBackfillTotalBalanceArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app sftoken is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// sft: Address
-	args["sft"] = a.sft
-	// owner: Address
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("BackfillTotalBalance", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type SftokenBackfillTotalSupplyIx struct {
-	pd *provider.Provider
-}
-
-type SftokenBackfillTotalSupplyArgs struct {
-	sft *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of BackfillTotalSupply.
-func (ix *SftokenBackfillTotalSupplyIx) Args(sft *crypto.Address) *SftokenBackfillTotalSupplyArgs {
-	return &SftokenBackfillTotalSupplyArgs{
-		sft: sft,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *SftokenBackfillTotalSupplyArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app sftoken is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// sft: Address
-	args["sft"] = a.sft
-	wire, err := a.pd.Encode("BackfillTotalSupply", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
 type SftokenSftOwnerOfIx struct {
 	pd *provider.Provider
 }
@@ -36813,59 +37809,6 @@ func (ix *SftokenTotalBalanceOfIx) DecodeView(body []byte) (out uint64, err erro
 	return out, nil
 }
 
-type SftokenTotalBalanceStatusIx struct {
-	pd *provider.Provider
-}
-
-type SftokenTotalBalanceStatusArgs struct {
-	sft *crypto.Address
-	owner *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of TotalBalanceStatus.
-func (ix *SftokenTotalBalanceStatusIx) Args(sft *crypto.Address, owner *crypto.Address) *SftokenTotalBalanceStatusArgs {
-	return &SftokenTotalBalanceStatusArgs{
-		sft: sft,
-		owner: owner,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *SftokenTotalBalanceStatusArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app sftoken is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// sft: Address
-	args["sft"] = a.sft
-	// owner: Address
-	args["owner"] = a.owner
-	wire, err := a.pd.Encode("TotalBalanceStatus", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of TotalBalanceStatus into SftokenSftBalanceState.
-func (ix *SftokenTotalBalanceStatusIx) DecodeView(body []byte) (out SftokenSftBalanceState, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app sftoken is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("TotalBalanceStatus", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := fromSftokenSftBalanceState(v)
-	if err != nil {
-		return out, err
-	}
-	out = v0
-	return out, nil
-}
-
 type SftokenTotalSupplyIx struct {
 	pd *provider.Provider
 }
@@ -36908,55 +37851,6 @@ func (ix *SftokenTotalSupplyIx) DecodeView(body []byte) (out uint64, err error) 
 		return out, err
 	}
 	v0, err := toUint64(v)
-	if err != nil {
-		return out, err
-	}
-	out = v0
-	return out, nil
-}
-
-type SftokenTotalSupplyStatusIx struct {
-	pd *provider.Provider
-}
-
-type SftokenTotalSupplyStatusArgs struct {
-	sft *crypto.Address
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of TotalSupplyStatus.
-func (ix *SftokenTotalSupplyStatusIx) Args(sft *crypto.Address) *SftokenTotalSupplyStatusArgs {
-	return &SftokenTotalSupplyStatusArgs{
-		sft: sft,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *SftokenTotalSupplyStatusArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app sftoken is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// sft: Address
-	args["sft"] = a.sft
-	wire, err := a.pd.Encode("TotalSupplyStatus", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-// DecodeView decodes the raw view response body of TotalSupplyStatus into SftokenSftBalanceState.
-func (ix *SftokenTotalSupplyStatusIx) DecodeView(body []byte) (out SftokenSftBalanceState, err error) {
-	if ix.pd == nil {
-		return out, fmt.Errorf("IDL app sftoken is not bound: call milon.NewClient first")
-	}
-	v, err := ix.pd.DecodeViewValue("TotalSupplyStatus", body)
-	if err != nil {
-		return out, err
-	}
-	v0, err := fromSftokenSftBalanceState(v)
 	if err != nil {
 		return out, err
 	}
@@ -38248,12 +39142,12 @@ type ValidatorApp struct {
 	RecordValidatorActivity *ValidatorRecordValidatorActivityIx
 	BootstrapValidatorRules *ValidatorBootstrapValidatorRulesIx
 	FreezeValidatorEpoch *ValidatorFreezeValidatorEpochIx
-	JoinValidator *ValidatorJoinValidatorIx
 	ExitValidator *ValidatorExitValidatorIx
 	TopUpSelfStake *ValidatorTopUpSelfStakeIx
 	RequestPoolRewardConfig *ValidatorRequestPoolRewardConfigIx
 	ClaimPoolCommission *ValidatorClaimPoolCommissionIx
 	SweepPoolResidual *ValidatorSweepPoolResidualIx
+	FinalizeRetiredPool *ValidatorFinalizeRetiredPoolIx
 	RegisterValidator *ValidatorRegisterValidatorIx
 	SettleValidatorEpoch *ValidatorSettleValidatorEpochIx
 	ValidatorMemberships *ValidatorValidatorMembershipsIx
@@ -38269,12 +39163,12 @@ var Validator = &ValidatorApp{
 	RecordValidatorActivity: &ValidatorRecordValidatorActivityIx{},
 	BootstrapValidatorRules: &ValidatorBootstrapValidatorRulesIx{},
 	FreezeValidatorEpoch: &ValidatorFreezeValidatorEpochIx{},
-	JoinValidator: &ValidatorJoinValidatorIx{},
 	ExitValidator: &ValidatorExitValidatorIx{},
 	TopUpSelfStake: &ValidatorTopUpSelfStakeIx{},
 	RequestPoolRewardConfig: &ValidatorRequestPoolRewardConfigIx{},
 	ClaimPoolCommission: &ValidatorClaimPoolCommissionIx{},
 	SweepPoolResidual: &ValidatorSweepPoolResidualIx{},
+	FinalizeRetiredPool: &ValidatorFinalizeRetiredPoolIx{},
 	RegisterValidator: &ValidatorRegisterValidatorIx{},
 	SettleValidatorEpoch: &ValidatorSettleValidatorEpochIx{},
 	ValidatorMemberships: &ValidatorValidatorMembershipsIx{},
@@ -38291,12 +39185,12 @@ func (a *ValidatorApp) bind(pd *provider.Provider) {
 	a.RecordValidatorActivity.pd = pd
 	a.BootstrapValidatorRules.pd = pd
 	a.FreezeValidatorEpoch.pd = pd
-	a.JoinValidator.pd = pd
 	a.ExitValidator.pd = pd
 	a.TopUpSelfStake.pd = pd
 	a.RequestPoolRewardConfig.pd = pd
 	a.ClaimPoolCommission.pd = pd
 	a.SweepPoolResidual.pd = pd
+	a.FinalizeRetiredPool.pd = pd
 	a.RegisterValidator.pd = pd
 	a.SettleValidatorEpoch.pd = pd
 	a.ValidatorMemberships.pd = pd
@@ -38394,42 +39288,6 @@ func (a *ValidatorFreezeValidatorEpochArgs) Encode() (api.PackedInstruction, err
 	// start_slot: u64
 	args["start_slot"] = a.start_slot
 	wire, err := a.pd.Encode("FreezeValidatorEpoch", args)
-	if err != nil {
-		return nil, err
-	}
-	return api.PackedInstruction(wire), nil
-}
-
-type ValidatorJoinValidatorIx struct {
-	pd *provider.Provider
-}
-
-type ValidatorJoinValidatorArgs struct {
-	owner *crypto.Address
-	validator [32]byte
-	pd *provider.Provider
-}
-
-// Args builds the IDL arguments of JoinValidator.
-func (ix *ValidatorJoinValidatorIx) Args(owner *crypto.Address, validator [32]byte) *ValidatorJoinValidatorArgs {
-	return &ValidatorJoinValidatorArgs{
-		owner: owner,
-		validator: validator,
-		pd: ix.pd,
-	}
-}
-
-// Encode serializes the arguments into a PackedInstruction.
-func (a *ValidatorJoinValidatorArgs) Encode() (api.PackedInstruction, error) {
-	if a.pd == nil {
-		return nil, fmt.Errorf("IDL app validator is not bound: call milon.NewClient first")
-	}
-	args := provider.Args{}
-	// owner: Signer
-	args["owner"] = a.owner
-	// validator: B256
-	args["validator"] = a.validator
-	wire, err := a.pd.Encode("JoinValidator", args)
 	if err != nil {
 		return nil, err
 	}
@@ -38622,6 +39480,42 @@ func (a *ValidatorSweepPoolResidualArgs) Encode() (api.PackedInstruction, error)
 	// validator: B256
 	args["validator"] = a.validator
 	wire, err := a.pd.Encode("SweepPoolResidual", args)
+	if err != nil {
+		return nil, err
+	}
+	return api.PackedInstruction(wire), nil
+}
+
+type ValidatorFinalizeRetiredPoolIx struct {
+	pd *provider.Provider
+}
+
+type ValidatorFinalizeRetiredPoolArgs struct {
+	owner *crypto.Address
+	pool_id [32]byte
+	pd *provider.Provider
+}
+
+// Args builds the IDL arguments of FinalizeRetiredPool.
+func (ix *ValidatorFinalizeRetiredPoolIx) Args(owner *crypto.Address, pool_id [32]byte) *ValidatorFinalizeRetiredPoolArgs {
+	return &ValidatorFinalizeRetiredPoolArgs{
+		owner: owner,
+		pool_id: pool_id,
+		pd: ix.pd,
+	}
+}
+
+// Encode serializes the arguments into a PackedInstruction.
+func (a *ValidatorFinalizeRetiredPoolArgs) Encode() (api.PackedInstruction, error) {
+	if a.pd == nil {
+		return nil, fmt.Errorf("IDL app validator is not bound: call milon.NewClient first")
+	}
+	args := provider.Args{}
+	// owner: Signer
+	args["owner"] = a.owner
+	// pool_id: B256
+	args["pool_id"] = a.pool_id
+	wire, err := a.pd.Encode("FinalizeRetiredPool", args)
 	if err != nil {
 		return nil, err
 	}
@@ -42225,7 +43119,7 @@ type CommissionApp struct {
 	RunCollectionTask *CommissionRunCollectionTaskIx
 	RefundOrder *CommissionRefundOrderIx
 	SettleOrder *CommissionSettleOrderIx
-	ClaimMerchant *CommissionClaimMerchantIx
+	ClaimRecipient *CommissionClaimRecipientIx
 	ClaimPromoter *CommissionClaimPromoterIx
 	CollectionScheme *CommissionCollectionSchemeIx
 	CollectionOrderId *CommissionCollectionOrderIdIx
@@ -42245,7 +43139,7 @@ var Commission = &CommissionApp{
 	RunCollectionTask: &CommissionRunCollectionTaskIx{},
 	RefundOrder: &CommissionRefundOrderIx{},
 	SettleOrder: &CommissionSettleOrderIx{},
-	ClaimMerchant: &CommissionClaimMerchantIx{},
+	ClaimRecipient: &CommissionClaimRecipientIx{},
 	ClaimPromoter: &CommissionClaimPromoterIx{},
 	CollectionScheme: &CommissionCollectionSchemeIx{},
 	CollectionOrderId: &CommissionCollectionOrderIdIx{},
@@ -42266,7 +43160,7 @@ func (a *CommissionApp) bind(pd *provider.Provider) {
 	a.RunCollectionTask.pd = pd
 	a.RefundOrder.pd = pd
 	a.SettleOrder.pd = pd
-	a.ClaimMerchant.pd = pd
+	a.ClaimRecipient.pd = pd
 	a.ClaimPromoter.pd = pd
 	a.CollectionScheme.pd = pd
 	a.CollectionOrderId.pd = pd
@@ -42283,15 +43177,15 @@ type CommissionCreateCollectionIx struct {
 }
 
 type CommissionCreateCollectionArgs struct {
-	owner *crypto.Address
+	admin *crypto.Address
 	rules CommissionCollectionRules
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of CreateCollection.
-func (ix *CommissionCreateCollectionIx) Args(owner *crypto.Address, rules CommissionCollectionRules) *CommissionCreateCollectionArgs {
+func (ix *CommissionCreateCollectionIx) Args(admin *crypto.Address, rules CommissionCollectionRules) *CommissionCreateCollectionArgs {
 	return &CommissionCreateCollectionArgs{
-		owner: owner,
+		admin: admin,
 		rules: rules,
 		pd: ix.pd,
 	}
@@ -42303,8 +43197,8 @@ func (a *CommissionCreateCollectionArgs) Encode() (api.PackedInstruction, error)
 		return nil, fmt.Errorf("IDL app commission is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// owner: Signer
-	args["owner"] = a.owner
+	// admin: Signer
+	args["admin"] = a.admin
 	// rules: CollectionRules
 	v0, err := toCommissionCollectionRulesValue(a.rules)
 	if err != nil {
@@ -42323,15 +43217,15 @@ type CommissionStopCollectionIx struct {
 }
 
 type CommissionStopCollectionArgs struct {
-	owner_signer *crypto.Address
+	admin *crypto.Address
 	scheme_id uint64
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of StopCollection.
-func (ix *CommissionStopCollectionIx) Args(owner_signer *crypto.Address, scheme_id uint64) *CommissionStopCollectionArgs {
+func (ix *CommissionStopCollectionIx) Args(admin *crypto.Address, scheme_id uint64) *CommissionStopCollectionArgs {
 	return &CommissionStopCollectionArgs{
-		owner_signer: owner_signer,
+		admin: admin,
 		scheme_id: scheme_id,
 		pd: ix.pd,
 	}
@@ -42343,8 +43237,8 @@ func (a *CommissionStopCollectionArgs) Encode() (api.PackedInstruction, error) {
 		return nil, fmt.Errorf("IDL app commission is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// owner_signer: Signer
-	args["owner_signer"] = a.owner_signer
+	// admin: Signer
+	args["admin"] = a.admin
 	// scheme_id: u64
 	args["scheme_id"] = a.scheme_id
 	wire, err := a.pd.Encode("StopCollection", args)
@@ -42359,15 +43253,15 @@ type CommissionDestroyCollectionIx struct {
 }
 
 type CommissionDestroyCollectionArgs struct {
-	owner_signer *crypto.Address
+	admin *crypto.Address
 	scheme_id uint64
 	pd *provider.Provider
 }
 
 // Args builds the IDL arguments of DestroyCollection.
-func (ix *CommissionDestroyCollectionIx) Args(owner_signer *crypto.Address, scheme_id uint64) *CommissionDestroyCollectionArgs {
+func (ix *CommissionDestroyCollectionIx) Args(admin *crypto.Address, scheme_id uint64) *CommissionDestroyCollectionArgs {
 	return &CommissionDestroyCollectionArgs{
-		owner_signer: owner_signer,
+		admin: admin,
 		scheme_id: scheme_id,
 		pd: ix.pd,
 	}
@@ -42379,8 +43273,8 @@ func (a *CommissionDestroyCollectionArgs) Encode() (api.PackedInstruction, error
 		return nil, fmt.Errorf("IDL app commission is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
-	// owner_signer: Signer
-	args["owner_signer"] = a.owner_signer
+	// admin: Signer
+	args["admin"] = a.admin
 	// scheme_id: u64
 	args["scheme_id"] = a.scheme_id
 	wire, err := a.pd.Encode("DestroyCollection", args)
@@ -42550,32 +43444,32 @@ func (a *CommissionSettleOrderArgs) Encode() (api.PackedInstruction, error) {
 	return api.PackedInstruction(wire), nil
 }
 
-type CommissionClaimMerchantIx struct {
+type CommissionClaimRecipientIx struct {
 	pd *provider.Provider
 }
 
-type CommissionClaimMerchantArgs struct {
+type CommissionClaimRecipientArgs struct {
 	order_id *crypto.Address
 	pd *provider.Provider
 }
 
-// Args builds the IDL arguments of ClaimMerchant.
-func (ix *CommissionClaimMerchantIx) Args(order_id *crypto.Address) *CommissionClaimMerchantArgs {
-	return &CommissionClaimMerchantArgs{
+// Args builds the IDL arguments of ClaimRecipient.
+func (ix *CommissionClaimRecipientIx) Args(order_id *crypto.Address) *CommissionClaimRecipientArgs {
+	return &CommissionClaimRecipientArgs{
 		order_id: order_id,
 		pd: ix.pd,
 	}
 }
 
 // Encode serializes the arguments into a PackedInstruction.
-func (a *CommissionClaimMerchantArgs) Encode() (api.PackedInstruction, error) {
+func (a *CommissionClaimRecipientArgs) Encode() (api.PackedInstruction, error) {
 	if a.pd == nil {
 		return nil, fmt.Errorf("IDL app commission is not bound: call milon.NewClient first")
 	}
 	args := provider.Args{}
 	// order_id: Address
 	args["order_id"] = a.order_id
-	wire, err := a.pd.Encode("ClaimMerchant", args)
+	wire, err := a.pd.Encode("ClaimRecipient", args)
 	if err != nil {
 		return nil, err
 	}

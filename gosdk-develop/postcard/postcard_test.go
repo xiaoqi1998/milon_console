@@ -293,3 +293,29 @@ func TestDeserializeU64RejectsOverflow(t *testing.T) {
 		t.Fatalf("decoded %d, want %d", value, uint64(math.MaxUint64))
 	}
 }
+
+func TestF64RoundTrip(t *testing.T) {
+	s := NewSerializer()
+	assert.NoError(t, s.SerializeF64(1.0))
+	// IEEE 754 little-endian
+	assert.Equal(t, []byte{0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F}, s.Bytes())
+
+	d := NewDeserializer(s.Bytes())
+	value, err := d.DeserializeF64()
+	assert.NoError(t, err)
+	assert.Equal(t, 1.0, value)
+	assert.NoError(t, d.AssertEnd())
+}
+
+func TestF64RoundTripValues(t *testing.T) {
+	for _, want := range []float64{0, -122.4194, 37.7749, math.Pi} {
+		s := NewSerializer()
+		assert.NoError(t, s.SerializeF64(want))
+		got, err := NewDeserializer(s.Bytes()).DeserializeF64()
+		assert.NoError(t, err)
+		assert.Equal(t, want, got)
+	}
+
+	_, err := NewDeserializer([]byte{0x00, 0x00, 0x00}).DeserializeF64()
+	assert.EqualError(t, err, "reached end of postcard buffer")
+}

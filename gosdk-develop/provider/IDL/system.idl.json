@@ -199,6 +199,16 @@
     },
     {
       "args": [],
+      "discriminator": 22625,
+      "handler": "epoch_clock",
+      "kind": "view",
+      "name": "EpochClock",
+      "returns": {
+        "type": "EpochClockStatus"
+      }
+    },
+    {
+      "args": [],
       "discriminator": 17384,
       "handler": "upgrade_status",
       "kind": "view",
@@ -261,6 +271,77 @@
     }
   ],
   "types": [
+    {
+      "fields": [
+        {
+          "name": "epoch",
+          "type": "u64"
+        },
+        {
+          "name": "start_block",
+          "type": "u64"
+        },
+        {
+          "name": "start_timestamp_ms",
+          "type": "u64"
+        },
+        {
+          "name": "min_duration_ms",
+          "type": "u64"
+        },
+        {
+          "name": "boundary_block",
+          "type": "u64"
+        },
+        {
+          "name": "genesis_time_ms",
+          "type": "u64"
+        },
+        {
+          "name": "slot_interval_ms",
+          "type": "u64"
+        },
+        {
+          "name": "head_block",
+          "type": "u64"
+        },
+        {
+          "name": "head_timestamp_ms",
+          "type": "u64"
+        },
+        {
+          "name": "head_slot",
+          "type": "u64"
+        },
+        {
+          "name": "next_epoch_start_slot",
+          "type": "u64"
+        },
+        {
+          "name": "next_epoch_timestamp_ms",
+          "type": "u64"
+        },
+        {
+          "name": "freeze_slot",
+          "type": "option<u64>"
+        },
+        {
+          "name": "freeze_timestamp_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "membership_lead_slots",
+          "type": "u64"
+        },
+        {
+          "name": "validator_count",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "EpochClockStatus",
+      "typeTag": 16548066561249137185
+    },
     {
       "fields": [
         {

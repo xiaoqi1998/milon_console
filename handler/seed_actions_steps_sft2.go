@@ -345,8 +345,6 @@ func actSftReadbackRest(x *seedActCtx) seedStepOutcome {
 		{"FreezeAuthority", provider.Args{"sft": tok.Address}},
 		{"TotalBalanceOf", provider.Args{"sft": tok.Address, "owner": holder.Address}},
 		{"TotalSupply", provider.Args{"sft": tok.Address}},
-		{"TotalSupplyStatus", provider.Args{"sft": tok.Address}},
-		{"TotalBalanceStatus", provider.Args{"sft": tok.Address, "owner": holder.Address}},
 	}
 	okN, failN := 0, 0
 	for _, v := range views {

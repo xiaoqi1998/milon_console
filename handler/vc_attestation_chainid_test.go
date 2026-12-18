@@ -9,7 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	milon "github.com/milon-labs/milon-go-sdk"
+	"milon-api-server/client"
+
 	"github.com/milon-labs/milon-go-sdk/crypto"
 
 	"github.com/gin-gonic/gin"
@@ -20,11 +21,12 @@ import (
 // chain id 是 VC 签名摘要的组成部分（见 vcAttestationDigest）：链端按自己
 // 的 chain id 重算摘要校验，缺省值与链不一致时签发的凭证链端不认。
 //
-// 开发集群的 chain id 是 10010（SDK 内置 milon.DevNetChainId）。旧缺省值
-// 900000001 属于迁移前的链，链端换链后没同步，导致缺省签发的凭证摘要对不上。
+// 开发集群的 chain id 是 10010（client.DevNetChainId，与 SDK 内置
+// milon.DevNet.ChainId 一致）。旧缺省值 900000001 属于迁移前的链，链端换链后
+// 没同步，导致缺省签发的凭证摘要对不上。
 func TestVcAttestationDefaultChainID(t *testing.T) {
-	if defaultChainID != int(milon.DevNetChainId) {
-		t.Fatalf("缺省 chain id 应为 %d（与开发集群一致）, got %d", milon.DevNetChainId, defaultChainID)
+	if defaultChainID != int(client.DevNetChainId) {
+		t.Fatalf("缺省 chain id 应为 %d（与开发集群一致）, got %d", client.DevNetChainId, defaultChainID)
 	}
 }
 

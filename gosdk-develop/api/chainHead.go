@@ -2,22 +2,20 @@ package api
 
 import (
 	"fmt"
-
 	"github.com/milon-labs/milon-go-sdk/postcard"
 )
 
-// ChainHead is the chain tip view returned by the chain_head RPC method.
-//
-// Field order is the wire order. The node gained a trailing genesis block
-// hash (2026-11); it is decoded when present and left zero when absent, so
-// the same struct works against nodes of both generations.
 type ChainHead struct {
 	ChainId        uint64
 	BlockHeight    uint64
 	BlockHash      TxHash
 	TimestampMsecs uint64
-	// GenesisHash is the hash of the genesis (block 0). Older nodes omit it;
-	// it then stays zero.
+	// GenesisHash is the hash of block zero, stable for the lifetime of the
+	// chain instance (node wire: api/rpc/wire/src/envelope.rs::ChainHead).
+	//
+	// The node gained this trailing field in 2026-11. It is decoded when
+	// present and left zero when absent, so the same struct works against
+	// nodes of both generations.
 	GenesisHash TxHash
 }
 
@@ -39,12 +37,7 @@ func (ch *ChainHead) MarshalPostcard(serializer *postcard.Serializer) error {
 		return fmt.Errorf("failed to serialize TimestampMsecs: %w", err)
 	}
 
-	// The genesis hash is only written when known. A zero hash means the
-	// caller never learned it, and emitting 32 zero bytes would be
-	// indistinguishable from a real (impossible) hash.
-	if ch.GenesisHash != (TxHash{}) {
-		serializer.SerializeFixedBytes(ch.GenesisHash[:])
-	}
+	serializer.SerializeFixedBytes(ch.GenesisHash[:])
 
 	return nil
 }

@@ -433,17 +433,30 @@
     {
       "fields": [
         {
-          "name": "head",
-          "type": "Address"
-        },
-        {
-          "name": "tail",
-          "type": "Address"
+          "name": "due",
+          "type": "option<u64>"
         }
       ],
       "kind": "struct",
-      "name": "HongbaoCleanupQueueState",
-      "typeTag": 15368332371917600846
+      "name": "HongbaoDeadlineIndexEntry",
+      "typeTag": 10691994562106507724
+    },
+    {
+      "kind": "enum",
+      "name": "HongbaoTaskKind",
+      "typeTag": 8424445461662700325,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Cleanup"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Refund"
+        }
+      ]
     },
     {
       "fields": [
@@ -454,11 +467,19 @@
         {
           "name": "hongbao_id",
           "type": "Address"
+        },
+        {
+          "name": "kind",
+          "type": "HongbaoTaskKind"
+        },
+        {
+          "name": "failed_refund_attempts",
+          "type": "u8"
         }
       ],
       "kind": "struct",
-      "name": "HongbaoRefundTask",
-      "typeTag": 6446521873242842029
+      "name": "HongbaoScheduledTask",
+      "typeTag": 17750469179519829016
     },
     {
       "fields": [
@@ -572,34 +593,39 @@
   ],
   "resources": [
     {
-      "name": "_HongbaoCleanupQueue",
-      "type": "HongbaoCleanupQueueState",
-      "typeTag": 15368332371917600846
-    },
-    {
-      "name": "_HongbaoCleanupNext",
-      "type": "Address",
-      "typeTag": 17438174819379414968
-    },
-    {
-      "name": "_HongbaoRefundHeapSize",
-      "type": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "name": "_HongbaoRefundTask",
-      "type": "HongbaoRefundTask",
-      "typeTag": 6446521873242842029
-    },
-    {
-      "name": "_HongbaoRefundSlot",
-      "type": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "name": "_HongbaoCleanupDue",
+      "name": "_HongbaoScheduledDueCount",
       "type": "u64",
       "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_HongbaoScheduledDeadlineHeapSize",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_HongbaoScheduledDeadlineNode",
+      "type": "HongbaoDeadlineIndexEntry",
+      "typeTag": 10691994562106507724
+    },
+    {
+      "name": "_HongbaoScheduledDeadlinePosition",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_HongbaoScheduledShardSize",
+      "type": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "name": "_HongbaoScheduledShardTask",
+      "type": "HongbaoScheduledTask",
+      "typeTag": 17750469179519829016
+    },
+    {
+      "name": "_HongbaoScheduledTaskPosition",
+      "type": "u32",
+      "typeTag": 5560783464435099345
     },
     {
       "name": "_HongbaoMessage",

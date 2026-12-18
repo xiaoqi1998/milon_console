@@ -1,6 +1,7 @@
 package postcard
 
 import (
+	"encoding/binary"
 	"fmt"
 	"math"
 	"math/big"
@@ -122,6 +123,15 @@ func (d *Deserializer) DeserializeI64() (int64, error) {
 
 func (d *Deserializer) DeserializeEnumVariant() (uint32, error) {
 	return d.DeserializeU32()
+}
+
+// DeserializeF64 reads an f64 encoded as 8 bytes IEEE 754 little-endian.
+func (d *Deserializer) DeserializeF64() (float64, error) {
+	raw, err := d.DeserializeFixedBytes(8)
+	if err != nil {
+		return 0, err
+	}
+	return math.Float64frombits(binary.LittleEndian.Uint64(raw)), nil
 }
 
 func (d *Deserializer) AssertEnd() error {

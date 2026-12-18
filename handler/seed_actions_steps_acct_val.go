@@ -3,9 +3,9 @@ package handler
 
 import (
 	"crypto/sha256"
-	"strings"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/milon-labs/milon-go-sdk/api"
@@ -347,7 +347,7 @@ func seedValKeys(a *SeedPlanAccount) (consPub, blsPub, blsProof, edPub string, e
 	return consPub, blsPub, blsProof, edPub, nil
 }
 
-// actValLifecycle 验证人生命周期:TopUpSelfStake→JoinValidator→ExitValidator→
+// actValLifecycle 验证人生命周期:TopUpSelfStake→ExitValidator→
 // RequestPoolRewardConfig→ClaimPoolCommission→SweepPoolResidual。
 // 注册成功才可达;每步失败容忍(权限/状态类)。
 func actValLifecycle(x *seedActCtx) seedStepOutcome {
@@ -385,17 +385,9 @@ func actValLifecycle(x *seedActCtx) seedStepOutcome {
 			detail = append(detail, fmt.Sprintf("TopUp=%d", topUp))
 		}
 	}
-	// JoinValidator / ExitValidator(取决于当前是否在集合中)
-	if _, err := seedSendSingle(r.mc, "validator", "JoinValidator", provider.Args{
-		"owner": owner.Address,
-	}, owner); err != nil {
-		detail = append(detail, "Join 容忍:"+truncateErr(err))
-	} else {
-		detail = append(detail, "Join")
-	}
 	// RequestPoolRewardConfig(佣金配置)
 	if _, err := seedSendSingle(r.mc, "validator", "RequestPoolRewardConfig", provider.Args{
-		"owner": owner.Address,
+		"owner":  owner.Address,
 		"config": map[string]any{"commission_rate_bps": uint64(500), "commission_recipient": owner.Address},
 	}, owner); err != nil {
 		r.logf("    ⚠ request_pool_reward_config(容忍): %v", err)
