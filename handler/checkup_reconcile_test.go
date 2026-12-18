@@ -377,6 +377,80 @@ func TestReconcileAccountsBalanceDirty(t *testing.T) {
 	assertItem(t, items, "L2.account.Acc1.did_alias", CheckupStatusPass, "")
 }
 
+// TestReconcileAccountsDidAliasSuffix 复现线上脏数据误报:
+// 链上 DID 文档 alias = {alias:"seed-admin", suffix:3001},scan 索引
+// rpc_account.alias = "seed-admin-3001"(完整名)。二者其实一致,
+// 但只取 alias 主体会得到 "seed-admin" ≠ "seed-admin-3001" → 误判脏数据。
+func TestReconcileAccountsDidAliasSuffix(t *testing.T) {
+	shrinkCheckupReconcileDelay(t)
+	newFakeCheckupScan(t, map[string]any{
+		"/index/account/Acc1": map[string]any{
+			"mil_info": map[string]any{
+				"balance": json.Number("1000"),
+				"rpc_account": map[string]any{
+					"alias":    "seed-admin-3001",
+					"did_name": map[string]any{"alias": "seed-admin", "suffix": json.Number("3001")},
+				},
+			},
+		},
+	})
+	reader := &fakeCheckupReader{
+		balanceFn: func(addr string) (uint64, error) { return 1000, nil },
+		viewFn: func(app, method string, args map[string]any) (any, error) {
+			switch method {
+			case "FrozenOf":
+				return uint64(0), nil
+			case "Document":
+				// 链上真实解码形态:alias 为 DidName{alias,suffix} 结构
+				return map[string]any{
+					"alias": map[string]any{"alias": "seed-admin", "suffix": uint32(3001)},
+				}, nil
+			}
+			return nil, fmt.Errorf("unexpected %s.%s", app, method)
+		},
+	}
+	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
+	items := reconcileAccounts(cc, checkupTargets{Accounts: []checkupTarget{{Kind: "account", Address: "Acc1"}}})
+	it := assertItem(t, items, "L2.account.Acc1.did_alias", CheckupStatusPass, "")
+	if it.Evidence["onchain"] != "seed-admin-3001" {
+		t.Fatalf("链上侧应归一化为完整名, got %v", it.Evidence["onchain"])
+	}
+}
+
+// TestReconcileAccountsDidAliasSuffixMismatch 后缀真不一致时应报脏数据
+// (而不是被「忽略后缀」的口径掩盖)。
+func TestReconcileAccountsDidAliasSuffixMismatch(t *testing.T) {
+	shrinkCheckupReconcileDelay(t)
+	newFakeCheckupScan(t, map[string]any{
+		"/index/account/Acc1": map[string]any{
+			"mil_info": map[string]any{
+				"balance":     json.Number("1000"),
+				"rpc_account": map[string]any{"alias": "seed-admin-9999"},
+			},
+		},
+	})
+	reader := &fakeCheckupReader{
+		balanceFn: func(addr string) (uint64, error) { return 1000, nil },
+		viewFn: func(app, method string, args map[string]any) (any, error) {
+			switch method {
+			case "FrozenOf":
+				return uint64(0), nil
+			case "Document":
+				return map[string]any{
+					"alias": map[string]any{"alias": "seed-admin", "suffix": uint32(3001)},
+				}, nil
+			}
+			return nil, fmt.Errorf("unexpected %s.%s", app, method)
+		},
+	}
+	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
+	items := reconcileAccounts(cc, checkupTargets{Accounts: []checkupTarget{{Kind: "account", Address: "Acc1"}}})
+	it := assertItem(t, items, "L2.account.Acc1.did_alias", CheckupStatusFail, CheckupCatDirty)
+	if it.Evidence["onchain"] != "seed-admin-3001" || it.Evidence["index"] != "seed-admin-9999" {
+		t.Fatalf("evidence 应保留两侧原值: %+v", it.Evidence)
+	}
+}
+
 func TestReconcileAccountsScanDownAPIError(t *testing.T) {
 	newFakeCheckupScan(t, map[string]any{})
 	reader := &fakeCheckupReader{

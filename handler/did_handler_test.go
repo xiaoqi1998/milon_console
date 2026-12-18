@@ -312,6 +312,26 @@ func TestDidDocumentAliasName(t *testing.T) {
 	}
 }
 
+// TestDidDocumentFullName 从 Document view 值提取「alias-后缀」完整名。
+// 链上 DID 别名是 DidName{alias,suffix} 结构,而 scan 索引暴露的是拼接后的
+// 完整名(如 seed-admin-3001)。对账时必须还原完整名,否则会因丢后缀误判脏数据。
+func TestDidDocumentFullName(t *testing.T) {
+	if got := didDocumentFullName(didTestDoc(nil, nil, "")); got != "" {
+		t.Errorf("无别名应返回空串, got %q", got)
+	}
+	if got := didDocumentFullName(didTestDoc(map[string]any{"alias": "alice", "suffix": uint32(7)}, nil, "")); got != "alice-7" {
+		t.Errorf("完整名 = %q, want alice-7", got)
+	}
+	// suffix 为 0 → 只返回 alias 主体(后缀 0 不构成有效后缀名)
+	if got := didDocumentFullName(didTestDoc(map[string]any{"alias": "alice", "suffix": uint32(0)}, nil, "")); got != "alice" {
+		t.Errorf("suffix=0 完整名 = %q, want alice", got)
+	}
+	// alias 为空 → 无有效名
+	if got := didDocumentFullName(didTestDoc(map[string]any{"alias": "", "suffix": uint32(7)}, nil, "")); got != "" {
+		t.Errorf("alias 为空应返回空串, got %q", got)
+	}
+}
+
 // TestIsDidNotFoundErr document 查询端点对「未创建」的判定。
 func TestIsDidNotFoundErr(t *testing.T) {
 	if isDidNotFoundErr("view identity.Document failed: DidAlreadyExists") {

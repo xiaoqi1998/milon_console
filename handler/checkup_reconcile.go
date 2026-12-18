@@ -1035,7 +1035,9 @@ func reconcileAccounts(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			return frozen, fv, nil
 		}))
 
-		// 3) did_alias:链上 DID 文档 alias vs mil_info.rpc_account.alias(都为空=pass)
+		// 3) did_alias:链上 DID 文档完整名(DidName{alias,suffix} → "alias-后缀")
+		//    vs mil_info.rpc_account.alias(都为空=pass)。
+		//    链上存结构体、索引存拼接名,须先归一化再比,否则会因丢后缀误判脏数据。
 		items = append(items, reconcileL2Field(cc, "account", t, "did_alias", func() (any, any, error) {
 			if r == nil {
 				return nil, nil, fmt.Errorf("链上客户端不可用")
@@ -1051,7 +1053,7 @@ func reconcileAccounts(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 				}
 			case v != nil:
 				if m, ok := v.(map[string]any); ok {
-					onAlias = didDocumentAliasName(m)
+					onAlias = didDocumentFullName(m)
 				} else if isDidNotFoundErr(checkupViewFailureMsg(v)) {
 					// DID 未创建(view 失败载荷 1025)→ 空别名
 				} else {
@@ -1069,6 +1071,12 @@ func reconcileAccounts(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			idxAlias := ""
 			if rpc != nil {
 				idxAlias = checkupScalarText(checkupMapGetFold(rpc, "alias"))
+				// 索引只暴露 did_name 结构、未填拼接名时,用结构自行还原完整名兜底
+				if idxAlias == "" {
+					if dn, ok := checkupMapGetFold(rpc, "did_name").(map[string]any); ok {
+						idxAlias = didDocumentFullName(map[string]any{"alias": dn})
+					}
+				}
 			}
 			return onAlias, idxAlias, nil
 		}))

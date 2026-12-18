@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"encoding/json"
 	"fmt"
 	"math/rand"
 	"net/http"
@@ -264,6 +265,77 @@ func didDocumentAliasName(doc map[string]any) string {
 	}
 	name, _ := aliasMap["alias"].(string)
 	return name
+}
+
+// didDocumentFullName 从 Document view 值提取「alias-后缀」完整名(无别名返回空串)。
+// 链上 DID 别名是 DidName{alias,suffix} 结构,而 scan 索引暴露的是拼接后的
+// 完整名(如 seed-admin-3001)。对账时须用完整名比对,否则会因丢后缀误判脏数据。
+// 后缀为 0 时不拼后缀(0 不构成有效后缀名)。
+func didDocumentFullName(doc map[string]any) string {
+	if doc == nil {
+		return ""
+	}
+	aliasMap, ok := doc["alias"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	name, _ := aliasMap["alias"].(string)
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return ""
+	}
+	suffix, ok := checkupDidNameSuffix(aliasMap["suffix"])
+	if !ok || suffix == 0 {
+		return name
+	}
+	return name + "-" + strconv.FormatUint(uint64(suffix), 10)
+}
+
+// checkupDidNameSuffix 从 DidName.suffix 的原始解码值取数字后缀。
+// 解码可能给出 uint32/uint64/int/json.Number 等形态,取不到返回 false。
+func checkupDidNameSuffix(v any) (uint64, bool) {
+	switch x := v.(type) {
+	case nil:
+		return 0, false
+	case uint32:
+		return uint64(x), true
+	case uint64:
+		return x, true
+	case uint16:
+		return uint64(x), true
+	case uint8:
+		return uint64(x), true
+	case uint:
+		return uint64(x), true
+	case int:
+		if x < 0 {
+			return 0, false
+		}
+		return uint64(x), true
+	case int64:
+		if x < 0 {
+			return 0, false
+		}
+		return uint64(x), true
+	case int32:
+		if x < 0 {
+			return 0, false
+		}
+		return uint64(x), true
+	case float64:
+		if x < 0 {
+			return 0, false
+		}
+		return uint64(x), true
+	case json.Number:
+		u, err := strconv.ParseUint(strings.TrimSpace(x.String()), 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		return u, true
+	default:
+		return 0, false
+	}
 }
 
 // isDidNotFoundErr 判断链端错误是否为 DID 未创建(DidNotFound/1025)。
