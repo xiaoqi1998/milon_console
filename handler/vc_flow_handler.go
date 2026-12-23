@@ -426,8 +426,7 @@ func vcFlowCredentialID(mc *milon.Client, issuerAddr crypto.Address, schema stri
 	if err != nil || !flowViewOK(v) {
 		return ""
 	}
-	s, _ := v.(string)
-	return s
+	return credentialIDViewText(v)
 }
 
 // vcFlowDisclose 由 user(subject)披露一张凭证。幂等:该 (subject, credential_id)

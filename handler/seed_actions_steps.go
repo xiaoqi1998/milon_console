@@ -638,6 +638,15 @@ func actMsCreate(x *seedActCtx) seedStepOutcome {
 
 // ---------- tokens ----------
 
+// tokenCreateMetadataMap 构造 token.Create / CreateWithCompliance 的 metadata 入参。
+func tokenCreateMetadataMap(name, symbol string, decimals uint32, icon, uri string) map[string]any {
+	return map[string]any{
+		"name": name, "symbol": symbol,
+		"decimals": decimals, "icon": icon, "uri": uri,
+		"max_supply": nil, // 2026-12-23 起 Metadata 新增必填键 option<u64>,nil 表示不限量
+	}
+}
+
 // actTokCreate 创建代币(资源账户签指令,admin 付 gas)。
 func actTokCreate(x *seedActCtx) seedStepOutcome {
 	r := x.r
@@ -647,10 +656,7 @@ func actTokCreate(x *seedActCtx) seedStepOutcome {
 	if spec == nil || tok == nil {
 		return x.failf("代币 %q 不在计划中", x.target)
 	}
-	metadata := map[string]any{
-		"name": spec.Name, "symbol": spec.Symbol,
-		"decimals": uint32(spec.Decimals), "icon": spec.IconURL, "uri": spec.URI,
-	}
+	metadata := tokenCreateMetadataMap(spec.Name, spec.Symbol, uint32(spec.Decimals), spec.IconURL, spec.URI)
 	txHash, err := seedSendDual(r.mc, seedTokenApp, "Create", provider.Args{
 		"token": tok.Address, "owner": admin.Address, "metadata": metadata,
 	}, tok, admin)
@@ -1490,9 +1496,9 @@ func actCmpCredentialID(x *seedActCtx) seedStepOutcome {
 	if f, ok := v.(*api.ApiFailure); ok {
 		return seedStepOutcome{Err: fmt.Errorf("credential id: %s", f.Message)}
 	}
-	credID, ok := v.(string)
-	if !ok {
-		return x.failf("credential id: 意外返回类型 %T", v)
+	credID := credentialIDViewText(v)
+	if credID == "" {
+		return x.failf("credential id: 意外返回或无效 %T", v)
 	}
 	return x.ok("凭证 ID = "+shortAddr(credID), map[string]any{
 		"symbol": c.Symbol, "credentialId": credID, "issuer": issuerName, "schema": schema,
@@ -1521,10 +1527,7 @@ func actCmpCreateToken(x *seedActCtx) seedStepOutcome {
 	if credID == "" {
 		return x.failf("凭证 ID 未知(cmp.credential_id 未完成)")
 	}
-	metadata := map[string]any{
-		"name": c.Name, "symbol": c.Symbol,
-		"decimals": uint32(c.Decimals), "icon": c.IconURL, "uri": c.URI,
-	}
+	metadata := tokenCreateMetadataMap(c.Name, c.Symbol, uint32(c.Decimals), c.IconURL, c.URI)
 	txHash, err := seedSendDual(r.mc, seedTokenApp, "CreateWithCompliance", provider.Args{
 		"token": tok.Address, "owner": owner.Address,
 		"metadata": metadata, "credential_id": credID,

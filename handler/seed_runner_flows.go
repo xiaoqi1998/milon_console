@@ -20,7 +20,7 @@ func seedVcCredentialID(mc *milon.Client, issuer, schema string) (string, error)
 	if f, ok := v.(*api.ApiFailure); ok {
 		return "", fmt.Errorf("credential id: %s", f.Message)
 	}
-	credID, _ := v.(string)
+	credID := credentialIDViewText(v)
 	if credID == "" {
 		return "", fmt.Errorf("credential id 为空(issuer=%s schema=%s)", issuer, schema)
 	}

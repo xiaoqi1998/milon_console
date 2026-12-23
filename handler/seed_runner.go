@@ -407,7 +407,7 @@ func seedHasValidVc(mc *milon.Client, subject, issuer, schema string) (bool, err
 	if f, ok := idv.(*api.ApiFailure); ok {
 		return false, fmt.Errorf("%s", f.Message)
 	}
-	credID, _ := idv.(string)
+	credID := credentialIDViewText(idv)
 	if credID == "" {
 		return false, nil
 	}

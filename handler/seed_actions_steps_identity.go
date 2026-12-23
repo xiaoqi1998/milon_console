@@ -348,8 +348,5 @@ func mustCredentialID(r *seedRunner, issuerAddr, schema string) string {
 	if err != nil {
 		return ""
 	}
-	if s, ok := v.(string); ok {
-		return s
-	}
-	return ""
+	return credentialIDViewText(v)
 }

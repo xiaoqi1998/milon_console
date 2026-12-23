@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/milon-labs/milon-go-sdk/provider"
@@ -101,6 +102,29 @@ func coerceValue(pd *provider.Provider, typeName string, value any) (any, error)
 		return out, nil
 	}
 
+	// array<T;N>(如 identity/token 的 credential_id: array<u8;16>)
+	if elemType, size, ok := parseArray(typeName); ok {
+		if elemType == "u8" {
+			return coerceFixedByteArray(value, size, typeName)
+		}
+		items, err := toSlice(value)
+		if err != nil {
+			return nil, fmt.Errorf("expects an array: %w", err)
+		}
+		if len(items) != size {
+			return nil, fmt.Errorf("%s expects %d elements, got %d", typeName, size, len(items))
+		}
+		out := make([]any, size)
+		for i, item := range items {
+			coerced, err := coerceValue(pd, elemType, item)
+			if err != nil {
+				return nil, fmt.Errorf("array[%d]: %w", i, err)
+			}
+			out[i] = coerced
+		}
+		return out, nil
+	}
+
 	// tuple<T1,T2,...>
 	if tupleTypes, ok := parseTuple(typeName); ok {
 		items, err := toSlice(value)
@@ -184,6 +208,63 @@ func coerceValue(pd *provider.Provider, typeName string, value any) (any, error)
 
 	// Everything else passes through unchanged.
 	return value, nil
+}
+
+// credentialIDViewText 把 CredentialId 视图返回值(array<u8;16> 解码为 []byte)归一为
+// 0x 前缀 hex 字符串,供步骤记录、params 字符串参数复用;非法值返回空串。
+func credentialIDViewText(v any) string {
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	if isNilValue(v) {
+		return ""
+	}
+	items, err := toSlice(v)
+	if err != nil || len(items) != 16 {
+		return ""
+	}
+	b := make([]byte, 16)
+	for i, item := range items {
+		n, err := toUint64(item)
+		if err != nil || n > 255 {
+			return ""
+		}
+		b[i] = byte(n)
+	}
+	return "0x" + hex.EncodeToString(b)
+}
+
+// coerceFixedByteArray 把 array<u8;N> 入参统一转成定长 []byte,兼容 hex 字符串(可带 0x)、
+// []byte/[N]byte 以及 JSON 数字数组;严格要求 N 字节。
+func coerceFixedByteArray(value any, size int, typeName string) ([]byte, error) {
+	if s, ok := value.(string); ok {
+		hs := strings.TrimSpace(s)
+		hs = strings.TrimPrefix(strings.TrimPrefix(hs, "0x"), "0X")
+		b, err := hex.DecodeString(hs)
+		if err != nil {
+			return nil, fmt.Errorf("%s expects hex string of %d bytes: %w", typeName, size, err)
+		}
+		if len(b) != size {
+			return nil, fmt.Errorf("%s expects %d bytes, got %d", typeName, size, len(b))
+		}
+		return b, nil
+	}
+	items, err := toSlice(value)
+	if err != nil {
+		return nil, fmt.Errorf("%s expects hex string or %d-byte array, got %T", typeName, size, value)
+	}
+	if len(items) != size {
+		return nil, fmt.Errorf("%s expects %d bytes, got %d", typeName, size, len(items))
+	}
+	out := make([]byte, size)
+	for i, item := range items {
+		n, err := toUint64(item)
+		if err != nil || n > 255 {
+			return nil, fmt.Errorf("%s[%d] invalid byte value %v", typeName, i, item)
+		}
+		out[i] = byte(n)
+	}
+	return out, nil
 }
 
 // coerceEnumValue handles enum variant value coercion.
@@ -400,6 +481,22 @@ func parseWrapped(typeName, wrapper string) (string, bool) {
 		return "", false
 	}
 	return strings.TrimSpace(typeName[len(prefix) : len(typeName)-1]), true
+}
+
+func parseArray(typeName string) (string, int, bool) {
+	inner, ok := parseWrapped(typeName, "array")
+	if !ok {
+		return "", 0, false
+	}
+	parts := splitTopLevel(inner, ';')
+	if len(parts) != 2 {
+		return "", 0, false
+	}
+	size, err := strconv.Atoi(strings.TrimSpace(parts[1]))
+	if err != nil || size < 0 {
+		return "", 0, false
+	}
+	return strings.TrimSpace(parts[0]), size, true
 }
 
 func parseMap(typeName string) (string, string, bool) {
