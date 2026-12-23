@@ -95,6 +95,16 @@ type NodeCapabilityResult struct {
 	BodyNodeCapability *api.NodeCapabilityView
 }
 
+type GetEpochInfoResult struct {
+	HTTPResponseBody []byte
+	BodyEpochInfo    *api.EpochInfoView
+}
+
+type ValidatorLocationsResult struct {
+	HTTPResponseBody       []byte
+	BodyValidatorLocations []api.ValidatorLocationView
+}
+
 type BatchGetAccountResult struct {
 	HTTPResponseBody      []byte
 	BodyBatchAccountViews []*api.BatchGetAccountItem
@@ -991,6 +1001,64 @@ func (c *rpcClientV1) GetNodeCapability(opts ...RequestOption) (*NodeCapabilityR
 	return &NodeCapabilityResult{
 		HTTPResponseBody:   apiResponse.Body,
 		BodyNodeCapability: capability,
+	}, nil
+}
+
+// GetEpochInfo fetches the epoch clock and validator set (RPC method 35).
+// epoch nil queries the current committed epoch; non-nil queries that specific
+// committed epoch. Request body is postcard Option<u64>; response body is
+// postcard EpochInfoView.
+func (c *rpcClientV1) GetEpochInfo(epoch *uint64, opts ...RequestOption) (*GetEpochInfoResult, error) {
+	o := applyRequestOptions(opts)
+
+	serializer := postcard.NewSerializer()
+	if err := postcard.SerializeOption(serializer, epoch, func(s *postcard.Serializer, value uint64) error {
+		return s.SerializeU64(value)
+	}); err != nil {
+		return nil, fmt.Errorf("failed to serialize epoch: %w", err)
+	}
+
+	apiResponse, err := c.callJsonRPC(o.ctx, lib.MethodTypeGetEpochInfo, serializer.Bytes(), o.requestID)
+	if err != nil {
+		return nil, err
+	}
+
+	epochInfo, err := decodePostcardBody[api.EpochInfoView](apiResponse.Body, "EpochInfo", c.typeResolver)
+	if err != nil {
+		return nil, err
+	}
+
+	return &GetEpochInfoResult{
+		HTTPResponseBody: apiResponse.Body,
+		BodyEpochInfo:    epochInfo,
+	}, nil
+}
+
+// GetValidatorLocations fetches the known validator locations (RPC method
+// 300). Request body is empty; response body is postcard
+// Vec<ValidatorLocationView>.
+func (c *rpcClientV1) GetValidatorLocations(opts ...RequestOption) (*ValidatorLocationsResult, error) {
+	o := applyRequestOptions(opts)
+
+	apiResponse, err := c.callJsonRPC(o.ctx, lib.MethodTypeValidatorLocations, []byte{}, o.requestID)
+	if err != nil {
+		return nil, err
+	}
+
+	locations, err := decodeBatchSeq(c, apiResponse.Body, "ValidatorLocations", func(d *postcard.Deserializer) (api.ValidatorLocationView, error) {
+		var location api.ValidatorLocationView
+		if err := location.UnmarshalPostcard(d); err != nil {
+			return location, err
+		}
+		return location, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return &ValidatorLocationsResult{
+		HTTPResponseBody:       apiResponse.Body,
+		BodyValidatorLocations: locations,
 	}, nil
 }
 

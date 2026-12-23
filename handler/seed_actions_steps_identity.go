@@ -2,9 +2,8 @@
 package handler
 
 import (
-	"encoding/hex"
-	"strings"
 	"fmt"
+	"strings"
 
 	"github.com/milon-labs/milon-go-sdk/provider"
 )
@@ -33,18 +32,18 @@ func actIdnKeys(x *seedActCtx) seedStepOutcome {
 	if x.target != who.Name {
 		return x.skip("非目标用户,跳过(只对 " + who.Name + " 执行)")
 	}
-	// 演示公钥:取另一个用户的公钥(增删闭环;签名者仍是 who,不影响他人 DID)
-	demoPub := ""
-	if other := r.seedPickUser("", 1); other != nil && other.Address != who.Address && other.PUB != nil {
-		demoPub = hex.EncodeToString(other.PUB.Bytes)
+	// 演示密钥:取另一个用户的地址作 AnySigner 槽位(增删闭环;签名者仍是 who,不影响他人 DID)
+	// 2026-12-23 SDK 同步：AddKey/UpdateKey 改为 (subject, key: AnySigner, label)，不再收 input{public_key}。
+	demoKey := ""
+	if other := r.seedPickUser("", 1); other != nil && other.Address != who.Address {
+		demoKey = other.Address
 	}
-	if demoPub == "" {
-		return x.skip("无可用演示公钥(需要第二个用户)")
+	if demoKey == "" {
+		return x.skip("无可用演示密钥地址(需要第二个用户)")
 	}
 	// 1) AddKey
 	txAdd, err := seedSendSingle(r.mc, vcFlowIdentityApp, "AddKey", provider.Args{
-		"subject": who.Address,
-		"input":   map[string]any{"public_key": demoPub, "label": "seed-demo-key"},
+		"subject": who.Address, "key": demoKey, "label": "seed-demo-key",
 	}, who)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("add_key %s: %w", who.Name, err)}
@@ -59,10 +58,9 @@ func actIdnKeys(x *seedActCtx) seedStepOutcome {
 		return x.skip("AddKey 后回读不到新密钥 id(Keys view 形态待校准)")
 	}
 	detail := []string{fmt.Sprintf("AddKey id=%d", keyID)}
-	// 2) UpdateKey(同公钥换标签)
+	// 2) UpdateKey(同密钥换标签；新版参数 subject/id/key/label)
 	if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "UpdateKey", provider.Args{
-		"subject": who.Address, "id": keyID,
-		"input": map[string]any{"public_key": demoPub, "label": "seed-demo-key-v2"},
+		"subject": who.Address, "id": keyID, "key": demoKey, "label": "seed-demo-key-v2",
 	}, who); err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("update_key %s: %w", who.Name, err)}
 	}
@@ -163,95 +161,22 @@ func actIdnServices(x *seedActCtx) seedStepOutcome {
 	})
 }
 
-// actIdnDeactivate 停用牺牲用户的 DID(不可逆——停用后 identity 写操作全拒)。
+// actIdnDeactivate DID 停用：2026-12-23 SDK 同步后新版 identity IDL 已移除 Deactivate 指令与 Deactivated view
+// （DID 不再支持停用）。本动作保留为显式 skip 并在步骤结果里标注 Block。
 func actIdnDeactivate(x *seedActCtx) seedStepOutcome {
-	r := x.r
-	who := r.seedVictimUser(x.params.Str("user", ""))
-	if who == nil {
-		return x.skip("无用户可作牺牲品")
+	who := x.r.seedVictimUser(x.params.Str("user", ""))
+	name := "?"
+	if who != nil {
+		name = who.Name
 	}
-	if x.target != who.Name {
-		return x.skip("非牺牲用户,跳过(只对 " + who.Name + " 执行)")
-	}
-	// 已停用则幂等跳过
-	if v, err := flowCallView(r.mc, vcFlowIdentityApp, "Deactivated", provider.Args{"subject": who.Address}); err == nil {
-		if b, ok := v.(bool); ok && b {
-			return x.skip(who.Name + " 的 DID 已停用(不可逆),跳过")
-		}
-	}
-	txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "Deactivate", provider.Args{
-		"subject": who.Address,
-	}, who)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("deactivate %s: %w", who.Name, err)}
-	}
-	// 回读自证
-	deactivated := false
-	if v, verr := flowCallView(r.mc, vcFlowIdentityApp, "Deactivated", provider.Args{"subject": who.Address}); verr == nil {
-		if b, ok := v.(bool); ok {
-			deactivated = b
-		}
-	}
-	return x.ok(fmt.Sprintf("%s DID 已停用(不可逆) 回读=%v", who.Name, deactivated), map[string]any{
-		"user": who.Name, "txHash": txHash, "readback": deactivated,
-	})
+	return x.skip("Block:identity.Deactivate 已随 2026-12-23 SDK 同步下线（新版 DID 不再支持停用），" + name + " 的 DID 停用动作不可执行")
 }
 
-// actIdnOrgAdmin 组织管理实测:UpdateOrganizationCapabilities→(牺牲组织)DeactivateOrganization。
-// 只对牺牲组织(第二个 issuer,如 kycorg2)执行;不存在则 skip。
+// actIdnOrgAdmin 组织管理：2026-12-23 SDK 同步后新版 identity IDL 移除组织层
+// （UpdateOrganizationCapabilities / OrganizationStatus / DeactivateOrganization 等全部删除），
+// 本动作保留为显式 skip。
 func actIdnOrgAdmin(x *seedActCtx) seedStepOutcome {
-	r := x.r
-	orgName := x.params.Str("org", "")
-	if orgName == "" {
-		// 找第二个 issuer 作牺牲组织(第一个 kycorg 是合规主线,不动)
-		if len(r.plan.VcIssuers) >= 2 {
-			orgName = r.plan.VcIssuers[1].IssuerName
-		}
-	}
-	if orgName == "" {
-		return x.skip("无第二组织可作牺牲品(计划只有 1 个 issuer)")
-	}
-	if x.target != orgName {
-		return x.skip("非牺牲组织,跳过(只对 " + orgName + " 执行)")
-	}
-	org := r.acct(orgName)
-	if org == nil {
-		return x.skip("牺牲组织不在计划中")
-	}
-	schema := "SeedKyc1"
-	for _, vi := range r.plan.VcIssuers {
-		if vi.IssuerName == orgName && vi.Schema != "" {
-			schema = vi.Schema
-		}
-	}
-	detail := []string{}
-	// 1) 更新能力(roles/schemas 保持原语义,只验证入口可达)
-	if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "UpdateOrganizationCapabilities", provider.Args{
-		"subject": org.Address, "roles": []any{"VcIssuer"}, "credential_schemas": []any{schema},
-	}, org); err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("update_org_caps %s: %w", orgName, err)}
-	}
-	detail = append(detail, "UpdateCapabilities")
-	// 2) 回读
-	status := ""
-	if v, verr := flowCallView(r.mc, vcFlowIdentityApp, "OrganizationStatus", provider.Args{"subject": org.Address}); verr == nil {
-		if s, ok := v.(string); ok {
-			status = s
-		}
-	}
-	detail = append(detail, "Status="+status)
-	// 3) 停用(不可逆,牺牲组织专用)
-	if x.params.Bool("deactivate", true) {
-		if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "DeactivateOrganization", provider.Args{
-			"subject": org.Address,
-		}, org); err != nil {
-			return seedStepOutcome{Err: fmt.Errorf("deactivate_org %s: %w", orgName, err)}
-		}
-		detail = append(detail, "DeactivateOrganization(不可逆)")
-	}
-	return x.ok(fmt.Sprintf("%s: %v", orgName, detail), map[string]any{
-		"org": orgName, "schema": schema, "status": status,
-	})
+	return x.skip("Block:identity 组织层指令（UpdateOrganizationCapabilities/OrganizationStatus/DeactivateOrganization）已随 2026-12-23 SDK 同步下线，组织管理动作不可执行")
 }
 
 // actIdnVcAdmin 凭证管理实测:RemoveVcDisclosure(subject 侧撤披露)→UnfreezeVcAttestation(issuer 侧解冻)。
@@ -300,12 +225,14 @@ func actIdnVcAdmin(x *seedActCtx) seedStepOutcome {
 				schema = "SeedKyc1"
 			}
 			if issuer != nil {
+				// 2026-12-23 SDK 同步：RemoveVcDisclosure 改为 (subject, credential_id)，不再按 issuer/schema 定位。
+				credID := mustCredentialID(r, issuer.Address, schema)
 				if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RemoveVcDisclosure", provider.Args{
-					"subject": user.Address, "issuer": issuer.Address, "credential_schema": schema,
+					"subject": user.Address, "credential_id": credID,
 				}, user); err != nil {
-					// 1032 无披露记录 / issuer 不匹配(该用户凭证来自另一 issuer 或被 vc.revoke 过)
-					if seedHasCode(err.Error(), 1032) || seedDomainAlreadyExists(err.Error()) ||
-						strings.Contains(strings.ToLower(err.Error()), "issuer is not") {
+					// 1068 无披露记录 / 1032 凭证不存在
+					if seedHasCode(err.Error(), 1032, 1068) || seedDomainAlreadyExists(err.Error()) ||
+						strings.Contains(strings.ToLower(err.Error()), "not disclosed") {
 						detail = append(detail, "撤披露容忍(无记录/issuer 不符)")
 					} else {
 						return seedStepOutcome{Err: fmt.Errorf("remove_disclosure: %w", err)}
@@ -337,6 +264,10 @@ func actIdnReadbackRest(x *seedActCtx) seedStepOutcome {
 		issuer = r.acct("admin")
 	}
 	schema := "SeedKyc1"
+	// 2026-12-23 SDK 同步：新版 identity IDL 移除 Deactivated / DisclosedVcSchemas / HasValidVcFromIssuer /
+// AcceptedVcIssuers / AcceptedVcIssuerIndexMeta / VcAttestationCore / VcAttestationLifecycle / Organization* 等 view，
+	// 改为 DisclosedCredentialIds / DisclosedVcs / HasValidCredential / CredentialMetadata / CredentialSchemas /
+	// CredentialDefinition / CredentialId / VcLifecycle / VcAttestation / Key / Service。
 	views := []struct {
 		name string
 		args provider.Args
@@ -345,66 +276,56 @@ func actIdnReadbackRest(x *seedActCtx) seedStepOutcome {
 		{"Document", provider.Args{"subject": who.Address}},
 		{"KeyIndex", provider.Args{"subject": who.Address}},
 		{"Keys", provider.Args{"subject": who.Address}},
+		{"Key", provider.Args{"subject": who.Address, "id": 0}},
 		{"ServiceIndex", provider.Args{"subject": who.Address}},
 		{"Services", provider.Args{"subject": who.Address}},
+		{"Service", provider.Args{"subject": who.Address, "id": 0}},
 		{"Alias", provider.Args{"subject": who.Address}},
 		{"Avatar", provider.Args{"subject": who.Address}},
 		{"UpdatedAt", provider.Args{"subject": who.Address}},
-		{"Deactivated", provider.Args{"subject": who.Address}},
-		{"DisclosedVcSchemas", provider.Args{"subject": who.Address}},
+		{"DisclosedCredentialIds", provider.Args{"subject": who.Address}},
+		{"DisclosedVcs", provider.Args{"subject": who.Address, "offset": 0, "limit": 10}},
 	}
 	if issuer != nil {
+		credID := mustCredentialID(r, issuer.Address, schema)
 		views = append(views,
 			struct {
 				name string
 				args provider.Args
-			}{"HasValidVcFromIssuer", provider.Args{
-				"subject": who.Address, "issuer": issuer.Address, "credential_schema": schema}},
+			}{"CredentialSchemas", provider.Args{"issuer": issuer.Address}},
 			struct {
 				name string
 				args provider.Args
-			}{"AcceptedVcIssuers", provider.Args{"subject": who.Address, "credential_schema": schema}},
-			struct {
-				name string
-				args provider.Args
-			}{"AcceptedVcIssuerIndexMeta", provider.Args{"subject": who.Address, "credential_schema": schema}},
-			struct {
-				name string
-				args provider.Args
-			}{"VcAttestationCore", provider.Args{
-				"subject": who.Address, "issuer": issuer.Address, "credential_schema": schema}},
-			struct {
-				name string
-				args provider.Args
-			}{"VcAttestationLifecycle", provider.Args{
-				"subject": who.Address, "issuer": issuer.Address, "credential_schema": schema}},
-			struct {
-				name string
-				args provider.Args
-			}{"CredentialId", provider.Args{
-				"issuer": issuer.Address, "credential_schema": schema}},
-			struct {
-				name string
-				args provider.Args
-			}{"CredentialDefinition", provider.Args{
-				"credential_id": mustCredentialID(r, issuer.Address, schema)}},
-			struct {
-				name string
-				args provider.Args
-			}{"OrganizationCapabilities", provider.Args{"subject": issuer.Address}},
-			struct {
-				name string
-				args provider.Args
-			}{"OrganizationStatus", provider.Args{"subject": issuer.Address}},
-			struct {
-				name string
-				args provider.Args
-			}{"OrganizationUpdatedAt", provider.Args{"subject": issuer.Address}},
+			}{"CredentialId", provider.Args{"issuer": issuer.Address, "credential_schema": schema}},
 			struct {
 				name string
 				args provider.Args
 			}{"NameBinding", provider.Args{"name": "seed-" + who.Name}},
 		)
+		if credID != "" {
+			views = append(views,
+				struct {
+					name string
+					args provider.Args
+				}{"HasValidCredential", provider.Args{"subject": who.Address, "credential_id": credID}},
+				struct {
+					name string
+					args provider.Args
+				}{"VcLifecycle", provider.Args{"subject": who.Address, "credential_id": credID}},
+				struct {
+					name string
+					args provider.Args
+				}{"VcAttestation", provider.Args{"subject": who.Address, "credential_id": credID}},
+				struct {
+					name string
+					args provider.Args
+				}{"CredentialMetadata", provider.Args{"credential_id": credID}},
+				struct {
+					name string
+					args provider.Args
+				}{"CredentialDefinition", provider.Args{"credential_id": credID}},
+			)
+		}
 	}
 	okN, failN := 0, 0
 	for _, v := range views {

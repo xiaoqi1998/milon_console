@@ -1137,7 +1137,13 @@ func actSftPostFreeze(x *seedActCtx) seedStepOutcome {
 }
 
 // actSftPostMerge 合并两个 tokenId。
+// 2026-12-23 SDK 同步：新版 sftoken IDL 已移除 Merge 指令，本动作直接跳过。
 func actSftPostMerge(x *seedActCtx) seedStepOutcome {
+	return x.skip("新版 sftoken IDL 已移除 Merge 指令，sft.post_merge 动作跳过")
+}
+
+// actSftPostMergeLegacy 旧实现（保留备查，不再被目录引用）。
+func actSftPostMergeLegacy(x *seedActCtx) seedStepOutcome {
 	sftKey, _ := seedSplitSceneTarget(x.target)
 	ids := x.r.sftTokenIds(x.target)
 	if len(ids) < 2 {
@@ -1427,16 +1433,10 @@ func actVcLifecycle(x *seedActCtx, kind string) seedStepOutcome {
 	schema := x.params.Str("schema", vi.Schema)
 	switch kind {
 	case "freeze":
-		v, err := flowCallView(r.mc, vcFlowIdentityApp, "CredentialId", provider.Args{
-			"issuer": issuer.Address, "credential_schema": schema,
-		})
-		if err != nil {
-			return seedStepOutcome{Err: err}
+		credID, cerr := seedVcCredentialID(r.mc, issuer.Address, schema)
+		if cerr != nil {
+			return seedStepOutcome{Err: cerr}
 		}
-		if f, ok := v.(*api.ApiFailure); ok {
-			return seedStepOutcome{Err: fmt.Errorf("credential id: %s", f.Message)}
-		}
-		credID, _ := v.(string)
 		txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "FreezeVcAttestation", provider.Args{
 			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID,
 		}, issuer)
@@ -1447,14 +1447,20 @@ func actVcLifecycle(x *seedActCtx, kind string) seedStepOutcome {
 			"issuer": issuerName, "schema": schema, "credentialId": credID,
 		})
 	case "revoke":
-		txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RevokeVcAttestation", provider.Args{
-			"issuer": issuer.Address, "subject": subject.Address, "credential_schema": schema,
+		// 2026-12-23 SDK 同步：RevokeVcAttestation(按 schema) → RevokeVcThrough(按 credential_id + through_serial)。
+		credID, cerr := seedVcCredentialID(r.mc, issuer.Address, schema)
+		if cerr != nil {
+			return seedStepOutcome{Err: cerr}
+		}
+		serial := seedVcLastSerial(r.mc, subject.Address, credID)
+		txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RevokeVcThrough", provider.Args{
+			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID, "through_serial": serial,
 		}, issuer)
 		if err != nil {
 			return seedStepOutcome{Err: fmt.Errorf("revoke vc %s→%s: %w", issuerName, user, err)}
 		}
 		return x.txOk(txHash, "凭证已撤销", map[string]any{
-			"issuer": issuerName, "schema": schema,
+			"issuer": issuerName, "schema": schema, "credentialId": credID, "throughSerial": serial,
 		})
 	}
 	return x.failf("未知生命周期操作 %q", kind)

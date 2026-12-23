@@ -340,7 +340,8 @@ func actStkRewards(x *seedActCtx) seedStepOutcome {
 		if staker == nil {
 			continue
 		}
-		cHash, cerr := seedSendSingle(r.mc, seedStakingApp, "ClaimRewards", provider.Args{
+		// 2026-12-23 SDK 同步：staking.ClaimRewards 改名为 staking.ClaimDefaultRewards（池默认奖励代币领取）
+		cHash, cerr := seedSendSingle(r.mc, seedStakingApp, "ClaimDefaultRewards", provider.Args{
 			"owner": staker.Address, "pool_id": poolID,
 		}, staker)
 		if cerr != nil {

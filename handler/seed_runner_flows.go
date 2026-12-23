@@ -3,10 +3,43 @@ package handler
 import (
 	"fmt"
 
+	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/api"
 	"github.com/milon-labs/milon-go-sdk/crypto"
 	"github.com/milon-labs/milon-go-sdk/provider"
 )
+
+// seedVcCredentialID 查 (issuer, credential_schema) 对应的凭证 ID（identity.CredentialId view）。
+func seedVcCredentialID(mc *milon.Client, issuer, schema string) (string, error) {
+	v, err := flowCallView(mc, vcFlowIdentityApp, "CredentialId", provider.Args{
+		"issuer": issuer, "credential_schema": schema,
+	})
+	if err != nil {
+		return "", err
+	}
+	if f, ok := v.(*api.ApiFailure); ok {
+		return "", fmt.Errorf("credential id: %s", f.Message)
+	}
+	credID, _ := v.(string)
+	if credID == "" {
+		return "", fmt.Errorf("credential id 为空(issuer=%s schema=%s)", issuer, schema)
+	}
+	return credID, nil
+}
+
+// seedVcLastSerial 读 VcLifecycle 的 last_serial（用于 RevokeVcThrough 全量撤销）。
+func seedVcLastSerial(mc *milon.Client, subject, credID string) uint64 {
+	if v, err := flowCallView(mc, vcFlowIdentityApp, "VcLifecycle", provider.Args{
+		"subject": subject, "credential_id": credID,
+	}); err == nil {
+		if m, ok := v.(map[string]any); ok {
+			if n, ok := seedCoerceInt(m["last_serial"]); ok && n > 0 {
+				return uint64(n)
+			}
+		}
+	}
+	return 0
+}
 
 func parseSeedAddr(addrStr string) crypto.Address {
 	addr, err := parseSeedAddress(addrStr)
@@ -123,26 +156,9 @@ func (r *seedRunner) seedSftPostOps(sftSpec SeedSftSpec, sc SeedScenario, rec ma
 			}
 			r.state.Mark("sft", stage, map[string]any{"op": "freeze", "tokenId": tid})
 		case "merge":
-			if len(tokenIds) < 2 {
-				r.logf("  [%s/%s] merge 需 ≥2 token,该 slot 仅 %d,跳过", sftSpec.Key, sc.Key, len(tokenIds))
-				r.state.Mark("sft", stage, map[string]any{"op": "merge", "skipped": "insufficient-tokens"})
-				break
-			}
-			holder := r.acct(op.By)
-			from, to := tokenIds[0], tokenIds[1]
-			_, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Merge", provider.Args{
-				"owner": holder.Address, "sft": sftAddr,
-				"from_token_id": from, "to_token_id": to,
-			}, holder)
-			if err != nil && !seedHasCode(err.Error(), 1282, 1283) {
-				return fmt.Errorf("merge token: %w", err)
-			}
-			if err != nil {
-				r.logf("  [%s/%s] merge %d→%d 已完成,跳过", sftSpec.Key, sc.Key, from, to)
-			} else {
-				r.logf("  [%s/%s] merge token %d → %d ✓", sftSpec.Key, sc.Key, from, to)
-			}
-			r.state.Mark("sft", stage, map[string]any{"op": "merge", "from": from, "to": to})
+			// 2026-12-23 SDK 同步：新版 sftoken IDL 已移除 Merge 指令，后置合并操作跳过。
+			r.logf("  [%s/%s] 新版 sftoken IDL 已移除 Merge，跳过 merge 后置操作", sftSpec.Key, sc.Key)
+			r.state.Mark("sft", stage, map[string]any{"op": "merge", "skipped": "idl-merge-removed"})
 		default:
 			return fmt.Errorf("未知后置操作 %q", op.Op)
 		}
@@ -221,17 +237,11 @@ func (r *seedRunner) seedVcLifecycle(op SeedLifecycleOp) error {
 	}
 	switch op.Kind {
 	case "freeze":
-		v, err := flowCallView(r.mc, vcFlowIdentityApp, "CredentialId", provider.Args{
-			"issuer": issuer.Address, "credential_schema": vi.Schema,
-		})
-		if err != nil {
-			return err
+		credID, cerr := seedVcCredentialID(r.mc, issuer.Address, vi.Schema)
+		if cerr != nil {
+			return cerr
 		}
-		if f, ok := v.(*api.ApiFailure); ok {
-			return fmt.Errorf("credential id: %s", f.Message)
-		}
-		credID, _ := v.(string)
-		_, err = seedSendSingle(r.mc, vcFlowIdentityApp, "FreezeVcAttestation", provider.Args{
+		_, err := seedSendSingle(r.mc, vcFlowIdentityApp, "FreezeVcAttestation", provider.Args{
 			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID,
 		}, issuer)
 		// 新节点码表与老 IDL 文档不一致(实测重复冻结报 1073),按消息语义容忍
@@ -239,23 +249,32 @@ func (r *seedRunner) seedVcLifecycle(op SeedLifecycleOp) error {
 			return err
 		}
 	case "revoke":
-		_, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RevokeVcAttestation", provider.Args{
-			"issuer": issuer.Address, "subject": subject.Address, "credential_schema": vi.Schema,
+		// 2026-12-23 SDK 同步：RevokeVcAttestation(按 schema) → RevokeVcThrough(按 credential_id + through_serial)。
+		credID, cerr := seedVcCredentialID(r.mc, issuer.Address, vi.Schema)
+		if cerr != nil {
+			return cerr
+		}
+		serial := seedVcLastSerial(r.mc, subject.Address, credID)
+		_, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RevokeVcThrough", provider.Args{
+			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID, "through_serial": serial,
 		}, issuer)
-		if err != nil && !containsFold(err.Error(), "revoked") && !seedHasCode(err.Error(), 1033) {
+		if err != nil && !containsFold(err.Error(), "revoked") && !seedHasCode(err.Error(), 1033, 1083, 1084) {
 			return err
 		}
 	default:
 		return fmt.Errorf("未知生命周期操作 %q", op.Kind)
 	}
-	// 链上状态回读
-	v, err := flowCallView(r.mc, vcFlowIdentityApp, "VcAttestationLifecycle", provider.Args{
-		"subject": subject.Address, "credential_schema": vi.Schema, "issuer": issuer.Address,
-	})
-	if err == nil {
-		r.logf("  %s %s→%s ✓ 链上状态=%v", op.Kind, op.IssuerName, op.User, v)
+	// 链上状态回读（2026-12-23 SDK 同步：VcAttestationLifecycle → VcLifecycle(subject, credential_id)）
+	if credID, cerr := seedVcCredentialID(r.mc, issuer.Address, vi.Schema); cerr == nil {
+		if v, err := flowCallView(r.mc, vcFlowIdentityApp, "VcLifecycle", provider.Args{
+			"subject": subject.Address, "credential_id": credID,
+		}); err == nil {
+			r.logf("  %s %s→%s ✓ 链上状态=%v", op.Kind, op.IssuerName, op.User, v)
+		} else {
+			r.logf("  %s %s→%s ✓(状态回读失败: %v)", op.Kind, op.IssuerName, op.User, err)
+		}
 	} else {
-		r.logf("  %s %s→%s ✓(状态回读失败: %v)", op.Kind, op.IssuerName, op.User, err)
+		r.logf("  %s %s→%s ✓(状态回读失败: %v)", op.Kind, op.IssuerName, op.User, cerr)
 	}
 	return nil
 }

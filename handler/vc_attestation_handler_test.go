@@ -39,7 +39,7 @@ func TestVcAttestationVector(t *testing.T) {
 	credentialHash := sha256.Sum256([]byte(credentialJSON))
 
 	validUntilMs := int64(1_900_000_000_000)
-	digest := vcAttestationDigest(900_000_001, subjectAddr.Bytes[:], issuerAddr.Bytes[:], 0, "KycLevelCredential", credentialHash[:], &validUntilMs)
+	digest := vcAttestationDigest(900_000_001, subjectAddr.Bytes[:], issuerAddr.Bytes[:], 0, "KycLevelCredential", 1, credentialHash[:], &validUntilMs)
 
 	sig := issuerSK.SignEd25519(digest[:])
 	if err := sig.Verify(digest[:], issuerPub); err != nil {
@@ -57,7 +57,8 @@ func TestVcAttestationVector(t *testing.T) {
 	if issuerAddr.ToBase58() != "3pHqrfVpw4ziiWZ2S6graADk8sXu" {
 		t.Errorf("issuer mismatch: %s", issuerAddr.ToBase58())
 	}
-	if hex.EncodeToString(sig.Bytes) != "ce58f196aece3c8a1fcca9a553f7cfed8f00414d23d9607856acf4015d064085372629b6f71bd2d08f3461eb8cb3aa0ee05e5a3058ce40d3fa252d46c7f8ff08" {
+	// 2026-12-23 SDK 同步：摘要升级 v2（域 milon.identity.vc-attestation.v2，含 serial=1），向量随之更新。
+	if hex.EncodeToString(sig.Bytes) != "3d41451a59e58db9c1bf4742ec7c8f256214333207605837f67c0abc33ca04cc345c080ae873d9610028cc9d217e331fba47dd1ab21a36cba510a9b3d94cdc08" {
 		t.Errorf("signature mismatch: %s", hex.EncodeToString(sig.Bytes))
 	}
 }
@@ -120,7 +121,7 @@ func TestVcAttestationFnDsa512Vector(t *testing.T) {
 	credentialJSON := `{"credentialSubject":{"id":"did:milon:subject","kycLevel":2},"id":"urn:uuid:12345678-1234-5678-1234-567812345678","issuer":"did:milon:issuer","type":["VerifiableCredential","KycLevelCredential"]}`
 	credentialHash := sha256.Sum256([]byte(credentialJSON))
 	validUntilMs := int64(1_900_000_000_000)
-	digest := vcAttestationDigest(900_000_001, subjectAddr.Bytes[:], addr.Bytes[:], 0, "Change", credentialHash[:], &validUntilMs)
+	digest := vcAttestationDigest(900_000_001, subjectAddr.Bytes[:], addr.Bytes[:], 0, "Change", 1, credentialHash[:], &validUntilMs)
 
 	sig, err := signVcAttestationDigest(sk, pub, digest[:])
 	if err != nil {

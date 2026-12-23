@@ -396,9 +396,23 @@ func sumU64(vs []uint64) uint64 {
 }
 
 // seedHasValidVc 查 subject 是否持有指定 issuer+schema 的有效凭证。
+// 2026-12-23 SDK 同步：HasValidVcFromIssuer 已下线 → CredentialId(issuer, schema) + HasValidCredential(subject, credential_id)。
 func seedHasValidVc(mc *milon.Client, subject, issuer, schema string) (bool, error) {
-	v, err := flowCallView(mc, vcFlowIdentityApp, "HasValidVcFromIssuer", provider.Args{
-		"subject": subject, "issuer": issuer, "credential_schema": schema,
+	idv, err := flowCallView(mc, vcFlowIdentityApp, "CredentialId", provider.Args{
+		"issuer": issuer, "credential_schema": schema,
+	})
+	if err != nil {
+		return false, err
+	}
+	if f, ok := idv.(*api.ApiFailure); ok {
+		return false, fmt.Errorf("%s", f.Message)
+	}
+	credID, _ := idv.(string)
+	if credID == "" {
+		return false, nil
+	}
+	v, err := flowCallView(mc, vcFlowIdentityApp, "HasValidCredential", provider.Args{
+		"subject": subject, "credential_id": credID,
 	})
 	if err != nil {
 		return false, err

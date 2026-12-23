@@ -245,13 +245,6 @@
       "name": "VoteInit"
     },
     {
-      "args": [],
-      "discriminator": 37954,
-      "handler": "sweep_expired_votes",
-      "kind": "entry",
-      "name": "SweepExpiredVotes"
-    },
-    {
       "args": [
         {
           "name": "owner",
@@ -502,30 +495,11 @@
         {
           "name": "bitmap",
           "type": "Bitmap64"
-        },
-        {
-          "name": "sweep_expires_at_ms",
-          "type": "u64"
         }
       ],
       "kind": "struct",
       "name": "VoteOccupancy",
       "typeTag": 3131795771474447668
-    },
-    {
-      "fields": [
-        {
-          "name": "expires_at_ms",
-          "type": "u64"
-        },
-        {
-          "name": "owner",
-          "type": "Address"
-        }
-      ],
-      "kind": "struct",
-      "name": "VoteSweepOwner",
-      "typeTag": 16828239814514078564
     },
     {
       "kind": "builtin",
@@ -596,28 +570,12 @@
     },
     {
       "name": "_VoteSlot",
+      "ttl": {
+        "gc": true,
+        "source": "value.expires_at_ms"
+      },
       "type": "VoteMeta",
       "typeTag": 17310772253093986646
-    },
-    {
-      "name": "_VoteSweepHeapSize",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_VoteSweepHeapNode",
-      "type": "VoteSweepOwner",
-      "typeTag": 16828239814514078564
-    },
-    {
-      "name": "_VoteSweepOwnerPosition",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_VoteSweepShards",
-      "type": "bytes",
-      "typeTag": 10405529814227927951
     }
   ],
   "constants": [
@@ -640,16 +598,6 @@
       "name": "MAX_VOTE_TTL_MS",
       "type": "u64",
       "value": "24 * 3_600_000"
-    },
-    {
-      "name": "VOTE_SWEEP_FEE",
-      "type": "u64",
-      "value": 100000
-    },
-    {
-      "name": "VOTE_SWEEP_SPONSOR_SEED",
-      "type": "u64",
-      "value": 1
     },
     {
       "name": "MAX_VOTE_PROPOSAL_BYTES",
@@ -802,14 +750,9 @@
       "name": "PubkeyModeForbidden"
     },
     {
-      "code": 285,
-      "message": "Vote sweep fee balance insufficient",
-      "name": "VoteSweepFeeInsufficient"
-    },
-    {
       "code": 286,
-      "message": "Vote wake registration rejected",
-      "name": "VoteWakeRejected"
+      "message": "Vote expiry rejected",
+      "name": "VoteExpiryRejected"
     },
     {
       "code": 287,

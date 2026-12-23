@@ -1,14 +1,17 @@
 package milon
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
 	"time"
 
 	"github.com/btcsuite/btcutil/base58"
+	"github.com/milon-labs/milon-go-sdk/crypto"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
@@ -83,6 +86,12 @@ const streamMaxRecvMsgSize = 64 << 20
 // tlsPort is the port treated as TLS: public gRPC endpoints are published on 443
 const tlsPort = "443"
 
+// streamPath is the v2 stream service path (milon_grpc_core::STREAM_PATH_V2); the node also keeps the legacy v1 route.
+const streamPath = "/milon.grpc.v2.Stream/Bidi"
+
+// blockEnvelopeChecksumDomain is the domain of block_envelope_checksum, matching milon_crypto's BLOCK_ENVELOPE_DOMAIN.
+const blockEnvelopeChecksumDomain = "grpc-block-envelope-v2"
+
 // NewBlockStream connects to the node's gRPC bidirectional stream
 //
 // The transport is picked by port: 443 is assumed to be TLS. Public nodes sit behind
@@ -116,7 +125,7 @@ func NewBlockStream(ctx context.Context, addr string) (*BlockStream, error) {
 		StreamName:    "Bidi",
 		ServerStreams: true,
 		ClientStreams: true,
-	}, "/milon.grpc.v1.Stream/Bidi")
+	}, streamPath)
 	if err != nil {
 		conn.Close()
 		return nil, err
@@ -215,7 +224,8 @@ func decodeStreamFrame(payload []byte) (*StreamFrame, error) {
 		if _, err = r.varint(); err != nil { //schemaSetID
 			return nil, err
 		}
-		if _, err = r.fixed(32); err != nil { //payloadChecksum
+		payloadChecksum, err := r.fixed(32) //payloadChecksum
+		if err != nil {
 			return nil, err
 		}
 
@@ -224,6 +234,15 @@ func decodeStreamFrame(payload []byte) (*StreamFrame, error) {
 			return nil, err
 		}
 		frame.BlockRawLen = len(blockRaw)
+
+		// block_envelope_checksum: domain-separated BLAKE3 over length-delimited block_raw followed by every raw tx history
+		hasher := crypto.AcquireHasher([]byte(blockEnvelopeChecksumDomain))
+		defer crypto.ReleaseHasher(hasher)
+		writePart := func(part []byte) {
+			hasher.Write(binary.BigEndian.AppendUint64(nil, uint64(len(part))))
+			hasher.Write(part)
+		}
+		writePart(blockRaw)
 
 		txCount, err := r.varint()
 		if err != nil {
@@ -235,6 +254,7 @@ func decodeStreamFrame(payload []byte) (*StreamFrame, error) {
 			if err != nil {
 				return nil, err
 			}
+			writePart(txHistory)
 			fh, err := decodeFramedHistory(txHistory)
 			if err != nil {
 				// A single decode failure = the decoder is out of sync with the on-chain protocol (e.g. a protocol upgrade changed the postcard fields); it is a systemic anomaly:
@@ -243,6 +263,12 @@ func decodeStreamFrame(payload []byte) (*StreamFrame, error) {
 				return nil, fmt.Errorf("%w: tx[%d] at block %d: %v", ErrTxDecode, i, frame.BlockHeight, err)
 			}
 			frame.Histories = append(frame.Histories, fh)
+		}
+
+		var computed [32]byte
+		hasher.Sum(computed[:0])
+		if !bytes.Equal(computed[:], payloadChecksum) {
+			return nil, fmt.Errorf("block %d payload checksum mismatch: header %x computed %x", frame.BlockHeight, payloadChecksum, computed)
 		}
 	case FrameKindCaughtUp:
 		frame.CaughtUpHeight, err = r.varint()

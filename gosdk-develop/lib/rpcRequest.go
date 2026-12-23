@@ -37,6 +37,7 @@ const (
 	MethodTypeEventsByTxHash      MethodType = 25
 	MethodTypeBatchEventsByTxHash MethodType = 26
 	MethodTypeNodeCapability      MethodType = 30
+	MethodTypeGetEpochInfo        MethodType = 35
 
 	// --- Query block / tx (50-149, step 5)
 	MethodTypeGetBlockByHeight       MethodType = 50
@@ -53,6 +54,9 @@ const (
 	MethodTypeBatchGetResourcePathByHash MethodType = 160
 	MethodTypeGetAccessValue             MethodType = 165
 	MethodTypeBatchGetAccessValue        MethodType = 166
+
+	// --- Validator / network query (300-349, step 5)
+	MethodTypeValidatorLocations MethodType = 300
 )
 
 // methodTypeNames maps every known RPC method to its name so error messages
@@ -70,6 +74,7 @@ var methodTypeNames = map[MethodType]string{
 	MethodTypeEventsByTxHash:             "events_by_tx_hash",
 	MethodTypeBatchEventsByTxHash:        "batch_events_by_tx_hash",
 	MethodTypeNodeCapability:             "node_capability",
+	MethodTypeGetEpochInfo:               "get_epoch_info",
 	MethodTypeGetBlockByHeight:           "get_block_by_height",
 	MethodTypeBatchGetBlockByHeight:      "batch_get_block_by_height",
 	MethodTypeGetTxByHash:                "get_tx_by_hash",
@@ -82,6 +87,7 @@ var methodTypeNames = map[MethodType]string{
 	MethodTypeBatchGetResourcePathByHash: "batch_get_resource_path_by_hash",
 	MethodTypeGetAccessValue:             "get_access_value",
 	MethodTypeBatchGetAccessValue:        "batch_get_access_value",
+	MethodTypeValidatorLocations:         "validator_locations",
 }
 
 // String returns the RPC method name, falling back to the numeric value for

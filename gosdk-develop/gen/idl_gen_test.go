@@ -59,3 +59,24 @@ func TestDecodeView_UsesSingleViewBody(t *testing.T) {
 		}
 	})
 }
+
+// TestDefaultIDLs_CarryResourceTTL guards the TTL metadata carried by the
+// generated inline IDLs: NewClient loads gen.DefaultIDLs, so a regenerated
+// file without ttl.fields would silently decode Stored envelopes as their
+// logical value type.
+func TestDefaultIDLs_CarryResourceTTL(t *testing.T) {
+	for _, idl := range DefaultIDLs {
+		if idl.Metadata.Name != "sftoken" {
+			continue
+		}
+		resource, ok := provider.NewProvider(idl).GetResourceByName("_Approval")
+		if !ok {
+			t.Fatal("sftoken _Approval not found")
+		}
+		if resource.TTL == nil || len(resource.TTL.Fields) != 2 {
+			t.Fatalf("sftoken _Approval TTL = %+v, want Stored envelope fields", resource.TTL)
+		}
+		return
+	}
+	t.Fatal("generated IDLs carry no sftoken app")
+}

@@ -105,16 +105,16 @@ func TestVcAttestationDefaultChainIDVector(t *testing.T) {
 	credentialHash := sha256.Sum256([]byte(credentialJSON))
 
 	validUntilMs := int64(1_900_000_000_000)
-	digest := vcAttestationDigest(defaultChainID, subjectAddr.Bytes[:], issuerAddr.Bytes[:], 0, "KycLevelCredential", credentialHash[:], &validUntilMs)
+	digest := vcAttestationDigest(defaultChainID, subjectAddr.Bytes[:], issuerAddr.Bytes[:], 0, "KycLevelCredential", 1, credentialHash[:], &validUntilMs)
 
 	sig := issuerSK.SignEd25519(digest[:])
 	if err := sig.Verify(digest[:], issuerPub); err != nil {
 		t.Fatal(err)
 	}
 
-	// 向量取自缺省 chain id = 10010 时的签名；改缺省值会让本用例失败，
-	// 提示需要同步更新向量（链换 id 时凭证摘要随之变化）。
-	const wantSig = "c9e3342df4615bfe6f832b91b46c9a3aa0f00b91804b369483de5a1212416defd2b777796328630a67005f4a7b08b89d4734f690c695dec9245c8385311cf00a"
+	// 向量取自缺省 chain id = 10010 时的签名（2026-12-23 SDK 同步：摘要升级 v2，含 serial=1）；
+	// 改缺省值会让本用例失败，提示需要同步更新向量（链换 id 时凭证摘要随之变化）。
+	const wantSig = "9f49a20f8bf683400275a88797bc23a436ee7d477a3bf4e5bef86094a729ce5f1521c8a2e46cbaa13d4f9427e057152596e5e09740869a6a3f468aa123fc690f"
 	gotSig := hex.EncodeToString(sig.Bytes)
 	if gotSig != wantSig {
 		t.Errorf("缺省 chain id 下的签名向量不匹配\n got: %s\nwant: %s", gotSig, wantSig)

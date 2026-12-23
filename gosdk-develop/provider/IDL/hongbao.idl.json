@@ -47,148 +47,19 @@
           "type": "u64"
         },
         {
-          "name": "rules",
-          "role": "input",
-          "type": "HongbaoRules"
-        },
-        {
-          "name": "message",
-          "role": "input",
-          "type": "option<String>"
-        }
-      ],
-      "discriminator": 18087,
-      "handler": "create_equal_hongbao",
-      "kind": "entry",
-      "name": "CreateEqualHongbao"
-    },
-    {
-      "args": [
-        {
-          "name": "creator",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "prize",
-          "role": "input",
-          "type": "HongbaoPrize"
-        },
-        {
-          "name": "total_amount",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "claim_count",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "rules",
-          "role": "input",
-          "type": "HongbaoRules"
-        },
-        {
-          "name": "message",
-          "role": "input",
-          "type": "option<String>"
-        }
-      ],
-      "discriminator": 58535,
-      "handler": "create_lucky_hongbao",
-      "kind": "entry",
-      "name": "CreateLuckyHongbao"
-    },
-    {
-      "args": [
-        {
-          "name": "creator",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "prize",
-          "role": "input",
-          "type": "HongbaoPrize"
-        },
-        {
-          "name": "total_amount",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "claim_count",
-          "role": "input",
-          "type": "u64"
-        },
-        {
           "name": "allocation",
           "role": "input",
           "type": "HongbaoAllocation"
         },
         {
-          "name": "credential_ids",
+          "name": "eligibility",
           "role": "input",
-          "type": "vec<String>"
+          "type": "HongbaoEligibility"
         },
         {
-          "name": "expires_at_ms",
+          "name": "window",
           "role": "input",
-          "type": "option<u64>"
-        },
-        {
-          "name": "message",
-          "role": "input",
-          "type": "option<String>"
-        }
-      ],
-      "discriminator": 58422,
-      "handler": "create_credential_hongbao",
-      "kind": "entry",
-      "name": "CreateCredentialHongbao"
-    },
-    {
-      "args": [
-        {
-          "name": "creator",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "prize",
-          "role": "input",
-          "type": "HongbaoPrize"
-        },
-        {
-          "name": "total_amount",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "claim_count",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "allocation",
-          "role": "input",
-          "type": "HongbaoAllocation"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "min_amount",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "expires_at_ms",
-          "role": "input",
-          "type": "option<u64>"
+          "type": "HongbaoWindow"
         },
         {
           "name": "message",
@@ -196,51 +67,10 @@
           "type": "option<String>"
         }
       ],
-      "discriminator": 7544,
-      "handler": "create_sft_hongbao",
+      "discriminator": 62164,
+      "handler": "create_hongbao",
       "kind": "entry",
-      "name": "CreateSftHongbao"
-    },
-    {
-      "args": [
-        {
-          "name": "hongbao_id",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 7348,
-      "handler": "schedule_hongbao_refund",
-      "kind": "entry",
-      "name": "ScheduleHongbaoRefund"
-    },
-    {
-      "args": [
-        {
-          "name": "hongbao_id",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 48002,
-      "handler": "run_hongbao_refund",
-      "kind": "entry",
-      "name": "RunHongbaoRefund",
-      "sponsor": true
-    },
-    {
-      "args": [
-        {
-          "name": "hongbao_id",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 34188,
-      "handler": "run_hongbao_cleanup",
-      "kind": "entry",
-      "name": "RunHongbaoCleanup",
-      "sponsor": true
+      "name": "CreateHongbao"
     },
     {
       "args": [
@@ -279,12 +109,12 @@
           "type": "Address"
         }
       ],
-      "discriminator": 49362,
-      "handler": "hongbao_info",
+      "discriminator": 34631,
+      "handler": "hongbao_task_due_ms",
       "kind": "view",
-      "name": "HongbaoInfo",
+      "name": "HongbaoTaskDueMs",
       "returns": {
-        "type": "HongbaoState"
+        "type": "option<u64>"
       }
     },
     {
@@ -295,12 +125,33 @@
           "type": "Address"
         }
       ],
-      "discriminator": 23341,
-      "handler": "hongbao_settlement",
+      "discriminator": 49362,
+      "handler": "hongbao_info",
       "kind": "view",
-      "name": "HongbaoSettlement",
+      "name": "HongbaoInfo",
       "returns": {
-        "type": "HongbaoSettlement"
+        "type": "HongbaoInfo"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "hongbao_id",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "claimant",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 60067,
+      "handler": "has_claimed",
+      "kind": "view",
+      "name": "HasClaimed",
+      "returns": {
+        "type": "bool"
       }
     },
     {
@@ -351,16 +202,6 @@
         {
           "fields": [
             {
-              "name": "credential_id",
-              "type": "String"
-            }
-          ],
-          "kind": "struct",
-          "name": "Credential"
-        },
-        {
-          "fields": [
-            {
               "name": "addresses",
               "type": "vec<Address>"
             }
@@ -371,7 +212,7 @@
         {
           "fields": [
             {
-              "name": "sft",
+              "name": "token",
               "type": "Address"
             },
             {
@@ -380,29 +221,43 @@
             }
           ],
           "kind": "struct",
-          "name": "SftHolding"
+          "name": "TokenHolding"
         },
         {
           "fields": [
             {
               "name": "credential_ids",
-              "type": "vec<String>"
+              "type": "vec<array<u8;16>>"
             }
           ],
           "kind": "struct",
           "name": "Credentials"
+        },
+        {
+          "fields": [
+            {
+              "name": "sft",
+              "type": "Address"
+            },
+            {
+              "name": "slot_id",
+              "type": "u64"
+            },
+            {
+              "name": "min_amount",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "SftSlotHolding"
         }
       ]
     },
     {
       "fields": [
         {
-          "name": "credential_id",
-          "type": "option<String>"
-        },
-        {
-          "name": "recipients",
-          "type": "vec<Address>"
+          "name": "starts_at_ms",
+          "type": "option<u64>"
         },
         {
           "name": "expires_at_ms",
@@ -410,8 +265,8 @@
         }
       ],
       "kind": "struct",
-      "name": "HongbaoRules",
-      "typeTag": 15233837739232145944
+      "name": "HongbaoWindow",
+      "typeTag": 18051002524430637349
     },
     {
       "kind": "enum",
@@ -431,55 +286,31 @@
       ]
     },
     {
-      "fields": [
-        {
-          "name": "due",
-          "type": "option<u64>"
-        }
-      ],
-      "kind": "struct",
-      "name": "HongbaoDeadlineIndexEntry",
-      "typeTag": 10691994562106507724
-    },
-    {
       "kind": "enum",
-      "name": "HongbaoTaskKind",
-      "typeTag": 8424445461662700325,
+      "name": "HongbaoStatus",
+      "typeTag": 13709754405072481967,
       "variants": [
         {
           "fields": [],
           "kind": "unit",
-          "name": "Cleanup"
+          "name": "Scheduled"
         },
         {
           "fields": [],
           "kind": "unit",
-          "name": "Refund"
+          "name": "Active"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Exhausted"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Expired"
         }
       ]
-    },
-    {
-      "fields": [
-        {
-          "name": "due",
-          "type": "u64"
-        },
-        {
-          "name": "hongbao_id",
-          "type": "Address"
-        },
-        {
-          "name": "kind",
-          "type": "HongbaoTaskKind"
-        },
-        {
-          "name": "failed_refund_attempts",
-          "type": "u8"
-        }
-      ],
-      "kind": "struct",
-      "name": "HongbaoScheduledTask",
-      "typeTag": 17750469179519829016
     },
     {
       "fields": [
@@ -512,6 +343,10 @@
           "type": "u64"
         },
         {
+          "name": "starts_at_ms",
+          "type": "u64"
+        },
+        {
           "name": "expires_at_ms",
           "type": "u64"
         },
@@ -524,8 +359,51 @@
           "type": "HongbaoEligibility"
         },
         {
-          "name": "claimed_recipients",
-          "type": "u32"
+          "name": "status",
+          "type": "HongbaoStatus"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoInfo",
+      "typeTag": 3654104130650115461
+    },
+    {
+      "fields": [
+        {
+          "name": "creator",
+          "type": "Address"
+        },
+        {
+          "name": "hongbao_id",
+          "type": "Address"
+        },
+        {
+          "name": "prize",
+          "type": "HongbaoPrize"
+        },
+        {
+          "name": "total_amount",
+          "type": "u64"
+        },
+        {
+          "name": "claim_count",
+          "type": "u64"
+        },
+        {
+          "name": "starts_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "allocation",
+          "type": "HongbaoAllocation"
+        },
+        {
+          "name": "eligibility",
+          "type": "HongbaoEligibility"
         }
       ],
       "kind": "struct",
@@ -535,30 +413,57 @@
     {
       "fields": [
         {
-          "name": "creator",
-          "type": "Address"
-        },
-        {
-          "name": "status",
-          "type": "u8"
-        },
-        {
-          "name": "claim_records",
+          "name": "remaining_amount",
           "type": "u64"
         },
         {
-          "name": "cleanup_cursor",
+          "name": "claimed_count",
           "type": "u64"
         }
       ],
       "kind": "struct",
-      "name": "HongbaoSettlement",
-      "typeTag": 5588666060635835217
+      "name": "HongbaoProgress",
+      "typeTag": 7218324602658515401
+    },
+    {
+      "fields": [
+        {
+          "name": "seed",
+          "type": "B256"
+        },
+        {
+          "name": "scheduled",
+          "type": "bool"
+        },
+        {
+          "name": "state",
+          "type": "HongbaoState"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoRecord",
+      "typeTag": 13197718875248833411
+    },
+    {
+      "fields": [
+        {
+          "name": "address",
+          "type": "option<Address>"
+        }
+      ],
+      "kind": "struct",
+      "name": "HongbaoClaimant",
+      "typeTag": 17123472686359041403
     },
     {
       "kind": "builtin",
       "name": "Address",
       "typeTag": 17438174819379414968
+    },
+    {
+      "kind": "builtin",
+      "name": "B256",
+      "typeTag": 12016729314829497160
     },
     {
       "kind": "builtin",
@@ -572,11 +477,6 @@
     },
     {
       "kind": "builtin",
-      "name": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "kind": "builtin",
       "name": "u64",
       "typeTag": 5563585020063213298
     },
@@ -584,48 +484,13 @@
       "kind": "builtin",
       "name": "u8",
       "typeTag": 631772817358541784
-    },
-    {
-      "kind": "builtin",
-      "name": "B256",
-      "typeTag": 12016729314829497160
     }
   ],
   "resources": [
     {
-      "name": "_HongbaoScheduledDueCount",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_HongbaoScheduledDeadlineHeapSize",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_HongbaoScheduledDeadlineNode",
-      "type": "HongbaoDeadlineIndexEntry",
-      "typeTag": 10691994562106507724
-    },
-    {
-      "name": "_HongbaoScheduledDeadlinePosition",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_HongbaoScheduledShardSize",
-      "type": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "name": "_HongbaoScheduledShardTask",
-      "type": "HongbaoScheduledTask",
-      "typeTag": 17750469179519829016
-    },
-    {
-      "name": "_HongbaoScheduledTaskPosition",
-      "type": "u32",
-      "typeTag": 5560783464435099345
+      "name": "_HongbaoProgress",
+      "type": "HongbaoProgress",
+      "typeTag": 7218324602658515401
     },
     {
       "name": "_HongbaoMessage",
@@ -634,13 +499,8 @@
     },
     {
       "name": "_Hongbao",
-      "type": "HongbaoState",
-      "typeTag": 2670100776839009147
-    },
-    {
-      "name": "_HongbaoUsed",
-      "type": "B256",
-      "typeTag": 12016729314829497160
+      "type": "HongbaoRecord",
+      "typeTag": 13197718875248833411
     },
     {
       "name": "_HongbaoClaimed",
@@ -648,27 +508,12 @@
       "typeTag": 14785269867199075517
     },
     {
-      "name": "_HongbaoClaimIndex",
-      "type": "Address",
-      "typeTag": 17438174819379414968
-    },
-    {
-      "name": "_HongbaoSettlement",
-      "type": "HongbaoSettlement",
-      "typeTag": 5588666060635835217
-    },
-    {
-      "name": "_HongbaoClaimApp",
-      "type": "u8",
-      "typeTag": 631772817358541784
+      "name": "_HongbaoClaimantAt",
+      "type": "HongbaoClaimant",
+      "typeTag": 17123472686359041403
     }
   ],
   "constants": [
-    {
-      "name": "HONGBAO_CLEANUP_INTERVAL_MS",
-      "type": "u64",
-      "value": 1000
-    },
     {
       "name": "MAX_HONGBAO_CLAIMS",
       "type": "u64",
@@ -690,14 +535,14 @@
       "value": 8
     },
     {
+      "name": "MAX_HONGBAO_START_DELAY_MS",
+      "type": "u64",
+      "value": 2592000000
+    },
+    {
       "name": "DEFAULT_HONGBAO_EXPIRATION_MS",
       "type": "u64",
       "value": 86400000
-    },
-    {
-      "name": "HONGBAO_CLEANUP_BATCH",
-      "type": "u64",
-      "value": 64
     },
     {
       "name": "MAX_HONGBAO_MESSAGE_BYTES",
@@ -726,6 +571,58 @@
       ],
       "name": "HongbaoCreated",
       "typeTag": 4232758973818914431
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "hongbao_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "claimant",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "claimed_count",
+          "type": "u64"
+        }
+      ],
+      "name": "HongbaoClaimed",
+      "typeTag": 3274231030094228130
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "hongbao_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "creator",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "prize",
+          "type": "HongbaoPrize"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "HongbaoFreezeCancelled",
+      "typeTag": 18051817095572016409
     },
     {
       "fields": [
@@ -827,6 +724,11 @@
       "message": "Transparent SftError",
       "name": "SftError",
       "transparent": true
+    },
+    {
+      "code": 2062,
+      "message": "hongbao not started: {0:?}",
+      "name": "HongbaoNotStarted"
     }
   ]
 }

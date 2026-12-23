@@ -351,6 +351,7 @@ func (h *SeedJobHandler) vcIssueOnlySign(c *gin.Context, plan SeedPlan, req vcIs
 					"issuer":            issuer.Address,
 					"issuer_key_id":     0,
 					"credential_schema": cred.Schema,
+					"serial":            uint64(1),
 					"credential_hash":   cred.CredentialHash,
 					"valid_until_ms":    cred.ValidUntilMs,
 					"issuer_signature":  cred.IssuerSignature,

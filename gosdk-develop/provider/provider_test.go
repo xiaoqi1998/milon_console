@@ -110,11 +110,12 @@ func TestProviderTokenEncodeAndDecode(t *testing.T) {
 		"token": token,
 		"owner": owner,
 		"metadata": map[string]any{
-			"name":     "TestCoin",
-			"symbol":   "TST",
-			"decimals": 6,
-			"icon":     "https://example.com/icon.png",
-			"uri":      "https://example.com/token.json",
+			"name":       "TestCoin",
+			"symbol":     "TST",
+			"decimals":   6,
+			"icon":       "https://example.com/icon.png",
+			"uri":        "https://example.com/token.json",
+			"max_supply": nil,
 		},
 	}
 
@@ -843,13 +844,15 @@ func TestDecodeDataByIDLTypeName(t *testing.T) {
 	pd, err := LoadProviderFromFile("./IDL/token.idl.json")
 	assert.NoError(t, err)
 
-	// token::Metadata struct: name(String) + symbol(String) + decimals(u8) + icon(String) + uri(String)
+	// token::Metadata struct: name(String) + symbol(String) + decimals(u8) + icon(String) + uri(String) + max_supply(option<u64>)
 	serializer := postcard.NewSerializer()
 	assert.NoError(t, serializer.SerializeStr("TestCoin"))
 	assert.NoError(t, serializer.SerializeStr("TST"))
 	assert.NoError(t, serializer.SerializeU8(6))
 	assert.NoError(t, serializer.SerializeStr("https://example.com/icon.png"))
 	assert.NoError(t, serializer.SerializeStr("https://example.com/token.json"))
+	// max_supply: option<u64> = None
+	assert.NoError(t, serializer.SerializeU8(0))
 	data := serializer.Bytes()
 
 	value, err := pd.DecodeDataByIDLTypeName("Metadata", data)
@@ -860,6 +863,7 @@ func TestDecodeDataByIDLTypeName(t *testing.T) {
 	assert.Equal(t, uint8(6), record["decimals"])
 	assert.Equal(t, "https://example.com/icon.png", record["icon"])
 	assert.Equal(t, "https://example.com/token.json", record["uri"])
+	assert.Nil(t, record["max_supply"])
 
 	// trailing bytes must error
 	_, err = pd.DecodeDataByIDLTypeName("Metadata", append(append([]byte{}, data...), 0xAA))

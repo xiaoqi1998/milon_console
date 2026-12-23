@@ -162,6 +162,10 @@ func validateSftFlowRequest(req sftFlowRequest) error {
 		if req.Merge.FromTokenId > 0 && req.Merge.FromTokenId == req.Merge.ToTokenId {
 			return fmt.Errorf("merge.fromTokenId and toTokenId must differ(源与目标不能是同一个 token)")
 		}
+		// 2026-12-23 SDK 同步：新版 sftoken IDL 已移除 Merge 指令，合并步骤下线。
+		if req.Merge.FromTokenId > 0 {
+			return fmt.Errorf("merge 已下线：2026-12-23 SDK 同步后新版 sftoken IDL 不再提供 Merge 指令，请省略 merge 字段")
+		}
 	}
 
 	if req.Transfer != nil {
@@ -372,15 +376,8 @@ func (h *SftFlowHandler) SftFlow(c *gin.Context) {
 		}
 	}
 
-	// [5] 合并
-	if req.Merge != nil && req.Merge.FromTokenId > 0 {
-		merge, merr := sftFlowMerge(mc, sftAddr, req.Merge, ownerAddr, ownerSK, ownerPub)
-		resp.Merge = merge
-		if merr != nil {
-			fail("merge", merr)
-			return
-		}
-	}
+	// [5] 合并（2026-12-23 SDK 同步：新版 sftoken IDL 移除 Merge 指令，步骤已下线，
+	// 请求带有效 merge 参数会在 validateSftFlowRequest 被拒）
 
 	// [6] 转移
 	if req.Transfer != nil {
@@ -590,36 +587,6 @@ func sftFlowMintOne(mc *milon.Client, sftAddr crypto.Address, slotId uint64, d s
 		return result, err
 	}
 	result.TokenId = tokenId
-	return result, nil
-}
-
-// sftFlowMerge 合并:把签名者在 from_token 的全部份额并入同 slot 的 to_token;
-// 合并份额从 TokenTransferredEvent 提取。
-func sftFlowMerge(mc *milon.Client, sftAddr crypto.Address, opts *sftFlowMergeOptions, ownerAddr crypto.Address, ownerSK crypto.SecretKeyer, ownerPub *crypto.PublicKey) (*sftFlowMergeResult, error) {
-	result := &sftFlowMergeResult{FromTokenId: opts.FromTokenId, ToTokenId: opts.ToTokenId}
-	pd, ok := mc.GetAllPd()[sftFlowIdentityApp]
-	if !ok {
-		return nil, fmt.Errorf("IDL app %q not found", sftFlowIdentityApp)
-	}
-	args := provider.Args{
-		"owner":        ownerAddr.ToBase58(),
-		"sft":          sftAddr.ToBase58(),
-		"from_token_id": opts.FromTokenId,
-		"to_token_id":  opts.ToTokenId,
-	}
-	tx, err := flowBuildTx(mc, sftFlowIdentityApp, "Merge", args, ownerAddr, ownerSK, ownerPub)
-	if err != nil {
-		return nil, err
-	}
-	history, txHash, err := sftFlowSendWait(mc, tx)
-	if err != nil {
-		result.TxHash = txHash
-		return result, err
-	}
-	result.TxHash = txHash
-	if amount, aerr := sftFlowEventU64(mc, pd, history, "TokenTransferredEvent", "amount"); aerr == nil {
-		result.MergedAmount = amount
-	}
 	return result, nil
 }
 

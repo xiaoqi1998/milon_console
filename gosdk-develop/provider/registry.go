@@ -311,10 +311,13 @@ func (m *IDLRegistry) DecodeResourceDataByTag(typeTag uint64, data []byte) (map[
 		// cannot miss; ok is intentionally ignored.
 		matchedResource, _ := matchedProvider.GetResourceByTypeTag(typeTag)
 
+		// Non-gc TTL resources persist a Stored envelope; the logical Type is
+		// not the stored layout, so decode against the resource's wire type.
+		decodeType := matchedProvider.ResourceDecodeTypeName(matchedResource)
 		offset := 0
-		value, err := matchedProvider.deserializeValue(matchedResource.Type, data, &offset)
+		value, err := matchedProvider.deserializeValue(decodeType, data, &offset)
 		if err != nil {
-			return nil, fmt.Errorf("failed to decode resource '%s' (%s): %w", matchedResource.Name, matchedResource.Type, err)
+			return nil, fmt.Errorf("failed to decode resource '%s' (%s): %w", matchedResource.Name, decodeType, err)
 		}
 
 		// Verify no unparsed data remains

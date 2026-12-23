@@ -13,7 +13,7 @@ import (
 
 // real IDLs the scanner loads; exercised so the equivalence check runs against
 // production type shapes rather than only synthetic ones.
-var addrTestIDLs = []string{"account", "token", "identity", "sftoken", "staking", "system", "dex", "funds", "commission", "lucky_box", "social"}
+var addrTestIDLs = []string{"account", "token", "identity", "sftoken", "staking", "system", "dex", "funds", "commission", "social"}
 
 // TestDecodeInstructionAddresses_SetEquivalence builds a valid wire for every
 // entry instruction across the real IDLs and asserts the read-only fast path

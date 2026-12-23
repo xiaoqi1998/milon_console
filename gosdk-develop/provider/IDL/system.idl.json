@@ -198,6 +198,42 @@
       "name": "CloseVote"
     },
     {
+      "args": [
+        {
+          "name": "source",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "event",
+          "role": "input",
+          "type": "u32"
+        }
+      ],
+      "discriminator": 58563,
+      "handler": "deliver_event",
+      "kind": "entry",
+      "name": "DeliverEvent"
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "role": "input",
+          "type": "B256"
+        },
+        {
+          "name": "generation",
+          "role": "input",
+          "type": "B256"
+        }
+      ],
+      "discriminator": 11484,
+      "handler": "run_scheduled_task",
+      "kind": "entry",
+      "name": "RunScheduledTask"
+    },
+    {
       "args": [],
       "discriminator": 22625,
       "handler": "epoch_clock",
@@ -341,6 +377,123 @@
       "kind": "struct",
       "name": "EpochClockStatus",
       "typeTag": 16548066561249137185
+    },
+    {
+      "fields": [
+        {
+          "name": "app_id",
+          "type": "u8"
+        },
+        {
+          "name": "day",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "GcAppDay",
+      "typeTag": 8881416132565958370
+    },
+    {
+      "fields": [
+        {
+          "name": "ordinary",
+          "type": "vec<GcAppDay>"
+        },
+        {
+          "name": "next_app",
+          "type": "u8"
+        },
+        {
+          "name": "paged",
+          "type": "u64"
+        },
+        {
+          "name": "head",
+          "type": "u64"
+        },
+        {
+          "name": "tail",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "GcSchedule",
+      "typeTag": 4327052047543349208
+    },
+    {
+      "fields": [
+        {
+          "name": "day",
+          "type": "u64"
+        },
+        {
+          "name": "entry",
+          "type": "GcEntry"
+        }
+      ],
+      "kind": "struct",
+      "name": "GcContinuation",
+      "typeTag": 1713939978238996678
+    },
+    {
+      "fields": [
+        {
+          "name": "app_id",
+          "type": "u8"
+        },
+        {
+          "name": "key",
+          "type": "bytes"
+        }
+      ],
+      "kind": "struct",
+      "name": "GcEntry",
+      "typeTag": 8404272003049404967
+    },
+    {
+      "fields": [
+        {
+          "name": "hash",
+          "type": "B144"
+        },
+        {
+          "name": "path",
+          "type": "bytes"
+        }
+      ],
+      "kind": "struct",
+      "name": "TtlTarget",
+      "typeTag": 8252472100767981296
+    },
+    {
+      "fields": [
+        {
+          "name": "root",
+          "type": "TtlTarget"
+        },
+        {
+          "name": "created_day",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "TtlGroup",
+      "typeTag": 6900459856413288116
+    },
+    {
+      "fields": [
+        {
+          "name": "group_id",
+          "type": "option<B256>"
+        }
+      ],
+      "kind": "struct",
+      "name": "TtlField",
+      "typeTag": 8594508386562218815
     },
     {
       "fields": [
@@ -655,18 +808,69 @@
     {
       "fields": [
         {
-          "name": "due_timestamp_ms",
-          "type": "option<u64>"
+          "name": "app_id",
+          "type": "u8"
+        },
+        {
+          "name": "key",
+          "type": "bytes"
+        },
+        {
+          "name": "due",
+          "type": "u64"
+        },
+        {
+          "name": "generation",
+          "type": "B256"
+        },
+        {
+          "name": "slot",
+          "type": "u32"
         }
       ],
       "kind": "struct",
-      "name": "WakeRecord",
-      "typeTag": 14699626089141530756
+      "name": "ScheduledTaskRecord",
+      "typeTag": 9922871195579573780
+    },
+    {
+      "fields": [
+        {
+          "name": "due",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "B256"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScheduledTaskHeapEntry",
+      "typeTag": 8725459166287179841
+    },
+    {
+      "fields": [
+        {
+          "name": "shard",
+          "type": "u8"
+        },
+        {
+          "name": "due",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScheduledTaskShardHead",
+      "typeTag": 16479446151429135449
     },
     {
       "kind": "builtin",
       "name": "Address",
       "typeTag": 17438174819379414968
+    },
+    {
+      "kind": "builtin",
+      "name": "B144",
+      "typeTag": 10728328186298815576
     },
     {
       "kind": "builtin",
@@ -719,6 +923,56 @@
       "name": "_EpochCommitment",
       "type": "B256",
       "typeTag": 12016729314829497160
+    },
+    {
+      "name": "_GcSchedule",
+      "type": "GcSchedule",
+      "typeTag": 4327052047543349208
+    },
+    {
+      "name": "_GcPending",
+      "type": "GcContinuation",
+      "typeTag": 1713939978238996678
+    },
+    {
+      "name": "_GcCalendar",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_GcBucketTail",
+      "type": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "name": "_GcExpiryPage",
+      "type": "vec<GcEntry>",
+      "typeTag": 9491146396392295924
+    },
+    {
+      "name": "_TtlGroup",
+      "type": "TtlGroup",
+      "typeTag": 6900459856413288116
+    },
+    {
+      "name": "_TtlSequence",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_TtlMemberCount",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_TtlGroupMember",
+      "type": "TtlTarget",
+      "typeTag": 8252472100767981296
+    },
+    {
+      "name": "_TtlField",
+      "type": "TtlField",
+      "typeTag": 8594508386562218815
     },
     {
       "name": "_BlockSeed",
@@ -806,17 +1060,42 @@
       "typeTag": 14542707920151212342
     },
     {
-      "name": "_AppWake",
-      "type": "WakeRecord",
-      "typeTag": 14699626089141530756
+      "name": "_ScheduledTask",
+      "type": "ScheduledTaskRecord",
+      "typeTag": 9922871195579573780
     },
     {
-      "name": "_WakeRegistry",
-      "type": "bytes",
-      "typeTag": 10405529814227927951
+      "name": "_ScheduledTaskHeapSize",
+      "type": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "name": "_ScheduledTaskHeapNode",
+      "type": "ScheduledTaskHeapEntry",
+      "typeTag": 8725459166287179841
+    },
+    {
+      "name": "_ScheduledTaskShardDeadlines",
+      "type": "vec<ScheduledTaskShardHead>",
+      "typeTag": 5608696025078607664
     }
   ],
   "constants": [
+    {
+      "name": "DAY",
+      "type": "u64",
+      "value": 86400000
+    },
+    {
+      "name": "MAX_KEY_BYTES",
+      "type": "usize",
+      "value": 64
+    },
+    {
+      "name": "MAX_PAGED_WEIGHT",
+      "type": "usize",
+      "value": "MAX_ENTRIES / 4"
+    },
     {
       "name": "BLOCK_SEED_RES_HINT",
       "type": "usize",
@@ -938,6 +1217,21 @@
       "code": 115,
       "message": "Upgrade state is corrupt: {0}",
       "name": "UpgradeStateCorrupt"
+    },
+    {
+      "code": 116,
+      "message": "GC registration rejected",
+      "name": "GcRejected"
+    },
+    {
+      "code": 117,
+      "message": "Invalid GC bucket",
+      "name": "InvalidGcBucket"
+    },
+    {
+      "code": 118,
+      "message": "Event delivery failed: {0}",
+      "name": "EventDeliveryFailed"
     }
   ]
 }

@@ -164,6 +164,15 @@ func TestValidateSftFlowRequest(t *testing.T) {
 		}
 	})
 
+	t.Run("merge 已随 2026-12-23 SDK 同步下线", func(t *testing.T) {
+		req := validFull
+		req.Merge = &sftFlowMergeOptions{FromTokenId: 2, ToTokenId: 1}
+		err := validateSftFlowRequest(req)
+		if err == nil || !strings.Contains(err.Error(), "已下线") {
+			t.Fatalf("expected merge offline error, got %v", err)
+		}
+	})
+
 	t.Run("transfer 需要 tokenId 与 to", func(t *testing.T) {
 		req := validFull
 		req.Transfer = &sftFlowTransferOptions{To: testSftFlowAddr(t)}

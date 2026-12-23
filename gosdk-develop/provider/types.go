@@ -72,10 +72,25 @@ type EnumVariant struct {
 // section. Name carries the "_" prefix (e.g. "_Sft"), Type is the IDL type
 // of the stored value and TypeTag identifies the resource itself; multiple
 // resources (e.g. several u64 counters) may share one TypeTag.
+//
+// TTL resources carry TTL metadata. A gc TTL resource still persists Type
+// directly; a non-gc TTL resource persists a generated Stored envelope
+// { value: Option<T>, group_id: Option<B256> } whose wire fields are listed
+// in TTL.Fields while Type names the logical value.
 type Resource struct {
-	Name    string `json:"name"`
-	Type    string `json:"type"` // IDL type name (u8, u16, ...)
-	TypeTag uint64 `json:"typeTag"`
+	Name    string       `json:"name"`
+	Type    string       `json:"type"` // IDL type name (u8, u16, ...)
+	TypeTag uint64       `json:"typeTag"`
+	TTL     *ResourceTTL `json:"ttl,omitempty"`
+}
+
+// ResourceTTL describes the TTL metadata of a resource. GC resources are
+// collected in place and persist Type; non-gc resources keep a Stored
+// envelope instead (Fields is set to the envelope's wire field types).
+type ResourceTTL struct {
+	Source string   `json:"source"`
+	GC     bool     `json:"gc,omitempty"`
+	Fields []string `json:"fields,omitempty"`
 }
 
 type Event struct {

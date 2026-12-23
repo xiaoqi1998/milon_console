@@ -160,14 +160,17 @@ func randomDidSuffix() uint32 {
 // buildDidDocInput 组装链上 DidDocumentInput wire map。
 // 注意:struct 参数必须用 map[string]any —— args_coerce 的 struct 分支按
 // 精确类型 map[string]any 断言(与 vcFlowEnsureDID 相同的坑)。
+// 2026-12-23 SDK 同步：新版 DidDocumentInput 改为 {subject_type, key_label, services, avatar_uri}，
+// 首把公钥不再放 doc.keys，而由 Create/CreateWithAlias 的 any_signer 槽 `key` 传入（见调用方）。
 func buildDidDocInput(subjectType, pubBase58 string, services []didServiceSpec, avatarURI string) map[string]any {
+	_ = pubBase58 // 兼容旧签名；公钥改由 key 槽位传入
 	wireServices := make([]any, 0, len(services))
 	for _, s := range services {
 		wireServices = append(wireServices, map[string]any{"label": s.Label, "service_endpoint": s.Endpoint})
 	}
 	return map[string]any{
 		"subject_type": subjectType,
-		"keys":         []any{map[string]any{"public_key": pubBase58, "label": didDefaultKeyLabel}},
+		"key_label":    didDefaultKeyLabel,
 		"services":     wireServices,
 		"avatar_uri":   avatarURI,
 	}
@@ -759,14 +762,24 @@ func (h *DidHandler) AddKey(c *gin.Context) {
 		return
 	}
 
-	input := map[string]any{"public_key": req.NewPublicKey}
+	// 2026-12-23 SDK 同步：新版 identity.AddKey(subject, key: AnySigner, label) 不再收 input{public_key}，
+// key 槽位传地址——由 newPublicKey 派生对应账户地址传入。
+	pk, perr := types.ParsePublicKey(req.NewPublicKey)
+	if perr != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid newPublicKey: "+perr.Error(), nil))
+		return
+	}
+	keyAddr, kerr := crypto.NewAddressFromPublicKey(pk)
+	if kerr != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "derive key address: "+kerr.Error(), nil))
+		return
+	}
+	var label any
 	if req.Label != nil && strings.TrimSpace(*req.Label) != "" {
-		input["label"] = strings.TrimSpace(*req.Label)
-	} else {
-		input["label"] = nil // option<String>:None
+		label = strings.TrimSpace(*req.Label)
 	}
 	txHash, err := didSend(mc, "AddKey", provider.Args{
-		"subject": addr.ToBase58(), "input": input,
+		"subject": addr.ToBase58(), "key": keyAddr.ToBase58(), "label": label,
 	}, addr, sk, pub)
 	if err != nil {
 		h.fail(c, "DidAddKey", err)
@@ -803,14 +816,23 @@ func (h *DidHandler) UpdateKey(c *gin.Context) {
 		return
 	}
 
-	input := map[string]any{"public_key": req.NewPublicKey}
+	// 2026-12-23 SDK 同步：新版 identity.UpdateKey(subject, id, key: AnySigner, label) 不再收 input{public_key}。
+	pk, perr := types.ParsePublicKey(req.NewPublicKey)
+	if perr != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid newPublicKey: "+perr.Error(), nil))
+		return
+	}
+	keyAddr, kerr := crypto.NewAddressFromPublicKey(pk)
+	if kerr != nil {
+		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "derive key address: "+kerr.Error(), nil))
+		return
+	}
+	var label any
 	if req.Label != nil && strings.TrimSpace(*req.Label) != "" {
-		input["label"] = strings.TrimSpace(*req.Label)
-	} else {
-		input["label"] = nil
+		label = strings.TrimSpace(*req.Label)
 	}
 	txHash, err := didSend(mc, "UpdateKey", provider.Args{
-		"subject": addr.ToBase58(), "id": *req.Id, "input": input,
+		"subject": addr.ToBase58(), "id": *req.Id, "key": keyAddr.ToBase58(), "label": label,
 	}, addr, sk, pub)
 	if err != nil {
 		h.fail(c, "DidUpdateKey", err)
@@ -857,31 +879,12 @@ func (h *DidHandler) RemoveKey(c *gin.Context) {
 	}, "ok"))
 }
 
-// Deactivate 处理 POST /api/tool/did/deactivate(停用后 identity 写操作均被拒,错误 1026)。
+// Deactivate 处理 POST /api/tool/did/deactivate。
+// 2026-12-23 SDK 同步：新版 identity IDL 已移除 Deactivate 指令（及 Deactivated 视图），
+// 端点保留但直接返回 410，提示该能力已下线；不再向链端发送不存在的指令。
 func (h *DidHandler) Deactivate(c *gin.Context) {
-	var req didMutateBase
-	if !h.bindMutate(c, "DidDeactivate", &req) {
-		return
-	}
-	sk, pub, addr, ok := h.resolve(c, "DidDeactivate", &req)
-	if !ok {
-		return
-	}
-	mc := h.didClient(c, "DidDeactivate")
-	if mc == nil {
-		return
-	}
-
-	txHash, err := didSend(mc, "Deactivate", provider.Args{
-		"subject": addr.ToBase58(),
-	}, addr, sk, pub)
-	if err != nil {
-		h.fail(c, "DidDeactivate", err)
-		return
-	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
-		"address": addr.ToBase58(), "txHash": txHash,
-	}, "ok"))
+	c.JSON(http.StatusGone, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+		"identity.Deactivate 已随 2026-12-23 SDK 同步下线：新版 identity IDL 不再提供 DID 停用指令", nil))
 }
 
 // Document 处理 GET /api/tool/did/:address/document:查询完整 DID 文档。
@@ -1057,14 +1060,14 @@ func didEnsureDocument(mc *milon.Client, addr crypto.Address, sk crypto.SecretKe
 			// CreateWithAlias 一步建齐 + 绑名;代填 suffix 撞名时 didBindAlias 自动换号重试
 			out := didBindAlias(opts.Alias, opts.Suffix, func(name map[string]any) (string, error) {
 				return didSend(mc, "CreateWithAlias", provider.Args{
-					"subject": addr.ToBase58(), "doc": docInput, "name": name,
+					"subject": addr.ToBase58(), "key": addr.ToBase58(), "doc": docInput, "name": name,
 				}, addr, sk, pub)
 			})
 			if out.Err != nil {
 				// AliasOptional:别名被其他地址占用(1028)时降级为不带别名创建——
 				// 别名是装饰性数据,DID 文档本体必须建成;本体也失败才返回错误
 				if opts.AliasOptional && isTolerableChainError(out.Err.Error(), "NameAlreadyBound", "1028", "already bound") {
-					txHash, cerr := didSend(mc, "Create", provider.Args{"subject": addr.ToBase58(), "doc": docInput}, addr, sk, pub)
+					txHash, cerr := didSend(mc, "Create", provider.Args{"subject": addr.ToBase58(), "key": addr.ToBase58(), "doc": docInput}, addr, sk, pub)
 					if cerr != nil {
 						if isTolerableChainError(cerr.Error(), "DidAlreadyExists", "1024") {
 							res.Create = flowStep{Skipped: true, Detail: "DID already exists on chain: " + cerr.Error()}
@@ -1082,7 +1085,7 @@ func didEnsureDocument(mc *milon.Client, addr crypto.Address, sk crypto.SecretKe
 			res.Create = flowStep{TxHash: out.TxHash, Detail: "created with alias"}
 			return res, nil
 		}
-		txHash, err := didSend(mc, "Create", provider.Args{"subject": addr.ToBase58(), "doc": docInput}, addr, sk, pub)
+		txHash, err := didSend(mc, "Create", provider.Args{"subject": addr.ToBase58(), "key": addr.ToBase58(), "doc": docInput}, addr, sk, pub)
 		if err != nil {
 			if isTolerableChainError(err.Error(), "DidAlreadyExists", "1024") {
 				res.Create = flowStep{Skipped: true, Detail: "DID already exists on chain: " + err.Error()}

@@ -74,16 +74,16 @@ func example(networkConfig milon.Network) {
 		panic("failed to encode Transfer[2] instruction:" + err.Error())
 	}
 
-	// ix3: InitPool(demoPool, "simulate batch credit") - initialize the credit pool
-	wire3, err := gen.Demo.InitPool.Args(demoPool, "simulate batch credit").Encode()
+	// ix3: ClaimFaucet(demoPool) - claim initial MIL for demoPool
+	wire3, err := gen.Token.ClaimFaucet.Args(demoPool).Encode()
 	if err != nil {
-		panic("failed to encode InitPool instruction:" + err.Error())
+		panic("failed to encode ClaimFaucet[demoPool] instruction:" + err.Error())
 	}
 
-	// ix4: BatchCredit(demoPool, [demoRecipient], 42) - batch credit
-	wire4, err := gen.Demo.BatchCredit.Args(demoPool, []*crypto.Address{demoRecipient}, 42).Encode()
+	// ix4: Transfer(demoPool -> demoRecipient, 1)
+	wire4, err := gen.Token.Transfer.Args(demoPool, api.MILToken, demoRecipient, transferAmount).Encode()
 	if err != nil {
-		panic("failed to encode BatchCredit instruction:" + err.Error())
+		panic("failed to encode Transfer[4] instruction:" + err.Error())
 	}
 
 	// ix5: Transfer(accountC -> accountD, 1)

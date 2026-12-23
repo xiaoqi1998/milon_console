@@ -132,35 +132,33 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("红包 %s: admin 余额付不起最小红包", victim), Class: seedErrDeferred}
 	}
 	expires := uint64(time.Now().UnixMilli()) + x.params.Uint("expiresInSec", 2)*1000
-	// HongbaoRules 三字段显式给(option 传 nil);资格模式(credential_id/
-	// recipients)必须恰好填一个(2026-12-11 实跑:全空报 "exactly one
-	// eligibility mode required")——用 recipients 名单资格(前两个用户)
-	rules := map[string]any{"credential_id": nil, "recipients": []any{}, "expires_at_ms": expires}
+	// 2026-12-23 SDK 同步：CreateEqualHongbao/CreateLuckyHongbao 合并为 hongbao.CreateHongbao 统一入口
+	// （allocation: Equal|Lucky；eligibility 枚举；window 结构体）。
+	recips := []any{}
 	if u1 := r.seedPickUser("", 0); u1 != nil {
-		recips := []any{u1.Address}
-		if u2 := r.seedPickUser("", 1); u2 != nil {
-			recips = append(recips, u2.Address)
-		}
-		rules["recipients"] = recips
+		recips = append(recips, u1.Address)
 	}
+	if u2 := r.seedPickUser("", 1); u2 != nil {
+		recips = append(recips, u2.Address)
+	}
+	eligibility := map[string]any{"variant": "Recipients", "fields": map[string]any{"addresses": recips}}
+	window := map[string]any{"starts_at_ms": nil, "expires_at_ms": expires}
 	msg := "seed-hongbao"
 	ids := map[string]string{}
 	for _, kind := range []string{"Equal", "Lucky"} {
-		method := "CreateEqualHongbao"
-		if kind == "Lucky" {
-			method = "CreateLuckyHongbao"
-		}
-		// prize 是带字段枚举 HongbaoPrize.Token{asset}(gosdk 同步 2026-12-11)
-		txHash, err := seedSendSingle(r.mc, seedHongbaoApp, method, provider.Args{
+		txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "CreateHongbao", provider.Args{
 			"creator": admin.Address,
 			"prize":   map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
 			"total_amount": total, "claim_count": uint64(2),
-			"rules": rules, "message": msg,
+			"allocation":  map[string]any{"variant": kind},
+			"eligibility": eligibility,
+			"window":      window,
+			"message":     msg,
 		}, admin)
 		if err != nil {
-			return seedStepOutcome{Err: fmt.Errorf("%s %s: %w", method, victim, err)}
+			return seedStepOutcome{Err: fmt.Errorf("CreateHongbao(%s) %s: %w", kind, victim, err)}
 		}
-		x.pushTx(txHash, method)
+		x.pushTx(txHash, "CreateHongbao:"+kind)
 		// hongbao_id 提取(见 seedHongbaoIdFromEvents 注)
 		id := ""
 		if res, evErr := r.mc.EventsByTxHash(txHash, nil); evErr == nil && res != nil && res.BodyEventsByTxHash != nil {
@@ -211,7 +209,8 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 		"claimant": claimant.Address, "hongbao_id": hb,
 	}, claimant)
 	if err != nil {
-		if seedHasCode(err.Error(), 530, 531, 526) {
+		// 2026-12-23 SDK 同步：新版 hongbao 错误码 —— 2054 资格不符 / 2055 已领 / 2050 已过期 / 2051 未过期 / 2052 仍进行中
+		if seedHasCode(err.Error(), 2054, 2055, 2050) {
 			return x.skip("领取被拒(资格/重复/过期): " + truncateErr(err))
 		}
 		return seedStepOutcome{Err: fmt.Errorf("claim %s by %s: %w", ids["equal"], claimant.Name, err)}
@@ -231,29 +230,14 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 		time.Sleep(500 * time.Millisecond)
 	}
 	detail := []string{"claimed"}
-	// 清算推进(StillActive 528 容忍:还没过期就跳过)
-	// RunHongbaoCleanup 是 sponsor 指令(gas 由链上赞助池代付,IDL 实证
-	// 无 Signer 槽)——用 payer-only 发送;拒绝签名者的报错是 sixth 类
-	// 「expected 0 authorizing accounts」
-	if txHash, err = seedSendPayerOnly(r.mc, seedHongbaoApp, "RunHongbaoCleanup", provider.Args{
-		"hongbao_id": hb,
-	}, claimant); err == nil {
-		x.pushTx(txHash, "RunHongbaoCleanup")
-		detail = append(detail, "cleanup")
-	} else if !seedHasCode(err.Error(), 528, 524) && !strings.Contains(err.Error(), "queue head") {
-		// queue head = 清算队列时序(必须从最早过期的红包清起,前面轮次的
-		// 过期红包排队中)——链端队列约束,不是缺陷,容忍
-		return seedStepOutcome{Err: fmt.Errorf("cleanup: %w", err)}
-	} else {
-		detail = append(detail, "cleanup 容忍(未到队列头/已清算)")
-	}
-	// 退款:直接 Refund 或 Schedule+Run(已在 claim 内过期,通常 Refund 可直接成)
+	// 2026-12-23 SDK 同步：RunHongbaoCleanup/RunHongbaoRefund/ScheduleHongbaoRefund 已随新版 hongbao IDL 下线，
+	// 过期清理由链上定时任务自动完成，这里只直接尝试 RefundHongbao。
 	if txHash, err = seedSendPayerOnly(r.mc, seedHongbaoApp, "RefundHongbao", provider.Args{
 		"hongbao_id": hb,
 	}, claimant); err == nil {
 		x.pushTx(txHash, "RefundHongbao")
 		detail = append(detail, "refunded")
-	} else if seedHasCode(err.Error(), 528, 527, 532) {
+	} else if seedHasCode(err.Error(), 2051, 2052, 2048) {
 		detail = append(detail, "refund 容忍:"+truncateErr(err))
 	} else {
 		return seedStepOutcome{Err: fmt.Errorf("refund: %w", err)}
@@ -304,10 +288,13 @@ func actTokReadbackRest(x *seedActCtx) seedStepOutcome {
 			}
 		}
 	}
-	if hbID != "" { // 红包 view 在 hongbao app(gosdk 同步 2026-12-11 解锁)
-		for _, name := range []string{"HongbaoInfo", "HongbaoSettlement", "HongbaoMessage"} {
-			a := provider.Args{"hongbao_id": hbID}
-			if name == "HongbaoMessage" {
+	if hbID != "" { // 红包 view 在 hongbao app；2026-12-23 SDK 同步：HongbaoSettlement 下线，补新版 5 个 view
+		for _, name := range []string{"HongbaoInfo", "HongbaoTaskDueMs", "HasClaimed", "HongbaoMessage", "CanClaimHongbao"} {
+			var a provider.Args
+			switch name {
+			case "HasClaimed", "CanClaimHongbao":
+				a = provider.Args{"hongbao_id": hbID, "claimant": admin.Address}
+			default:
 				a = provider.Args{"hongbao_id": hbID}
 			}
 			if _, err := flowCallView(r.mc, seedHongbaoApp, name, a); err == nil {

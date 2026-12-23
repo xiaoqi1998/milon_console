@@ -139,10 +139,7 @@
       "discriminator": 61791,
       "handler": "sweep_pool_residual",
       "kind": "entry",
-      "name": "SweepPoolResidual",
-      "returns": {
-        "type": "u64"
-      }
+      "name": "SweepPoolResidual"
     },
     {
       "args": [

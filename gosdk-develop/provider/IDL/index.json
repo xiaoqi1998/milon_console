@@ -59,11 +59,6 @@
       "app_id": 12,
       "idl": "./commission.idl.json",
       "name": "commission"
-    },
-    {
-      "app_id": 254,
-      "idl": "./demo.idl.json",
-      "name": "demo"
     }
   ],
   "errors": [
@@ -223,6 +218,11 @@
       "name": "ExplicitPaymentRequired"
     },
     {
+      "code": 32,
+      "message": "gas charge overflow",
+      "name": "GasChargeOverflow"
+    },
+    {
       "code": 64,
       "message": "context is not bound; call bind_context first",
       "name": "ContextNotBound"
@@ -276,6 +276,36 @@
       "code": 74,
       "message": "a current member signature is required: {0:?}",
       "name": "MemberSignatureRequired"
+    },
+    {
+      "code": 75,
+      "message": "expected exactly one signing key for account {0:?}",
+      "name": "SingleSigningKeyRequired"
+    },
+    {
+      "code": 76,
+      "message": "simulation requires a public key or signing slots for {0:?}",
+      "name": "SigningPlanRequired"
+    },
+    {
+      "code": 77,
+      "message": "registered account must specify signing slots instead of a direct public key: {0:?}",
+      "name": "SigningSlotsRequired"
+    },
+    {
+      "code": 78,
+      "message": "invalid deferred addition stage",
+      "name": "DeferredAddStage"
+    },
+    {
+      "code": 79,
+      "message": "deferred addition exceeds resource capacity",
+      "name": "DeferredAddOverflow"
+    },
+    {
+      "code": 80,
+      "message": "resource TTL rejected",
+      "name": "TtlRejected"
     }
   ]
 }

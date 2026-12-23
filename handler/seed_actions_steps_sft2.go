@@ -72,38 +72,9 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("balance token %d: %w", c.tokenID, berr)}
 	}
 	if bal < 2 {
-		// 补一份:admin Mint 同槽新 token 给持有人,再 Merge 进 c.tokenID
-		admin := r.acct("admin")
-		if admin == nil {
-			return x.skip("admin 不在计划中,无法补份额")
-		}
-		if _, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Mint", provider.Args{
-			"minter": admin.Address, "sft": c.sftAddr, "slot_id": c.slotID,
-			"to": c.holder.Address, "amount": uint64(1), "metadata": nil,
-		}, admin); merr != nil {
-			return x.skip(fmt.Sprintf("源余额 %d 不足且补铸失败(%v),跳过拆分", bal, truncateErr(merr)))
-		}
-		// 回读找到新 token 并 Merge
-		ids := r.sftTokenIds(x.target)
-		newID := uint64(0)
-		for _, id := range ids {
-			if id != c.tokenID {
-				newID = id
-			}
-		}
-		if newID == 0 {
-			return x.skip("补铸后回读不到新 token,跳过")
-		}
-		if _, merr := seedSendSingle(r.mc, sftFlowIdentityApp, "Merge", provider.Args{
-			"owner": c.holder.Address, "sft": c.sftAddr,
-			"from_token_id": newID, "to_token_id": c.tokenID,
-		}, c.holder); merr != nil {
-			return x.skip(fmt.Sprintf("补铸后 Merge 失败(%v),跳过拆分", truncateErr(merr)))
-		}
-		if bal2, e2 := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
-			"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address}); e2 == nil && bal2 < 2 {
-			return x.skip(fmt.Sprintf("Merge 后余额仍为 %d,跳过拆分", bal2))
-		}
+		// 2026-12-23 SDK 同步：新版 sftoken IDL 已移除 Merge 指令，无法再把补铸的新 token
+		// 并入源 token 凑够 ≥2 份；直接跳过拆分（不再补铸）。
+		return x.skip(fmt.Sprintf("源 token 余额 %d 不足 2 份；新版 sftoken IDL 已移除 Merge，无法合并凑份，跳过拆分", bal))
 	}
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Split", provider.Args{
 		"owner": c.holder.Address, "sft": c.sftAddr,
@@ -179,9 +150,11 @@ func actSftAttributes(x *seedActCtx) seedStepOutcome {
 		label  string
 	}{
 		// author 是显式 Signer 参数(IDL 实参名,缺了编码层直接拒)
-		{"SetSlotAttribute", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "attribute": attr}, "Attribute"},
-		{"SetSlotCoverUrl", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "cover_url": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
-		{"SetSlotUri", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "uri": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
+		// 2026-12-23 SDK 同步：SetSlotAttribute/SetSlotCoverUrl/SetSlotUri 三指令已合并为
+		// SetSlotMetadata(field: CoverUrl|Uri|Attribute, value)。
+		{"SetSlotMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "field": map[string]any{"variant": "Attribute"}, "value": attr}, "Attribute"},
+		{"SetSlotMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "field": map[string]any{"variant": "CoverUrl"}, "value": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
+		{"SetSlotMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "field": map[string]any{"variant": "Uri"}, "value": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
 	}
 	detail := []string{}
 	for _, s := range steps {

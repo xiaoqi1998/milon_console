@@ -18,8 +18,10 @@ import (
 
 // VC attestation 相关常量（与 Python scripts/generate_vc_attestation.py 一致，勿改）
 const (
-	// ATTESTATION_DOMAIN 凭证断言签名域
-	attestationDomain = "milon.identity.vc-attestation.v1"
+	// ATTESTATION_DOMAIN 凭证断言签名域。
+	// 2026-12-23 SDK 同步：新版 identity.DiscloseVcAttestation 引入 serial，摘要域升级为 v2
+	// （见 gosdk example/identity_demo/compliance_demo.go vcAttestationSigningDigest）。
+	attestationDomain = "milon.identity.vc-attestation.v2"
 	// identityAppID DiscloseVcAttestation 的 app id
 	identityAppID = 4
 	// defaultChainID 缺省链 ID（VC 签名摘要的组成部分）。
@@ -47,8 +49,9 @@ type generateVcAttestationRequest struct {
 	ChainID           *int64 `json:"chainId"`           // 链 ID，缺省 10010（与开发集群一致）
 	SubjectPrivateKey string `json:"subjectPrivateKey"` // subject 私钥（hex）—— 与 subjectAddress 二选一；同时传时以 subjectAddress 为准
 	SubjectAddress    string `json:"subjectAddress"`    // subject 地址（bs58，20 字节）—— 与 subjectPrivateKey 二选一；两者同时传时以此地址为准
-	IssuerKeyID       *int   `json:"issuerKeyId"`       // issuer 密钥索引，缺省 0
-	CredentialSchema  string `json:"credentialSchema"`  // 凭证 schema，缺省 KycLevelCredential
+	IssuerKeyID       *int    `json:"issuerKeyId"`       // issuer 密钥索引，缺省 0
+	CredentialSchema  string  `json:"credentialSchema"`  // 凭证 schema，缺省 KycLevelCredential
+	Serial            *uint64 `json:"serial"`            // 2026-12-23 SDK 同步：凭证序列号（新版 IDL 必填），缺省 1
 	CredentialJson    string `json:"credentialJson"`    // 凭证规范化 JSON 字符串（sha256 作为 credential_hash）
 	ValidUntilMs      *int64 `json:"validUntilMs"`      // 有效期毫秒时间戳；传 0 表示不过期（与 validUntil 二选一，显式传入优先）
 	ValidUntil        string `json:"validUntil"`        // 有效期 ISO8601（如 2027-08-24T00:00:00.000Z）
@@ -71,6 +74,7 @@ type vcDisclosureArgs struct {
 	Issuer           string `json:"issuer"`
 	IssuerKeyID      int    `json:"issuer_key_id"`
 	CredentialSchema string `json:"credential_schema"`
+	Serial           uint64 `json:"serial"` // 2026-12-23 SDK 同步：新版 IDL 新增 serial
 	CredentialHash   []int  `json:"credential_hash"`
 	ValidUntilMs     *int64 `json:"valid_until_ms"` // null 表示不过期
 	IssuerSignature  string `json:"issuer_signature"`
@@ -152,6 +156,12 @@ func (h *VcAttestationHandler) GenerateVcAttestation(c *gin.Context) {
 		issuerKeyID = *req.IssuerKeyID
 	}
 
+	// 2026-12-23 SDK 同步：新版 IDL 引入 serial（缺省 1）。
+	serial := uint64(1)
+	if req.Serial != nil {
+		serial = *req.Serial
+	}
+
 	credentialSchema := strings.TrimSpace(req.CredentialSchema)
 	if credentialSchema == "" {
 		credentialSchema = "KycLevelCredential"
@@ -217,13 +227,14 @@ func (h *VcAttestationHandler) GenerateVcAttestation(c *gin.Context) {
 	// ---- credential_hash = sha256(canonical_credential) ----
 	credentialHash := sha256.Sum256([]byte(credentialJSON))
 
-	// ---- 签名摘要（与 gosdk DiscloseVcAttestation digest 一致） ----
+	// ---- 签名摘要（与 gosdk DiscloseVcAttestation v2 digest 一致，含 serial） ----
 	signingDigest := vcAttestationDigest(
 		chainID,
 		subjectAddr.Bytes[:],
 		issuerAddr.Bytes[:],
 		issuerKeyID,
 		credentialSchema,
+		serial,
 		credentialHash[:],
 		validUntilForSign,
 	)
@@ -269,6 +280,7 @@ func (h *VcAttestationHandler) GenerateVcAttestation(c *gin.Context) {
 				Issuer:           issuerAddr.ToBase58(),
 				IssuerKeyID:      issuerKeyID,
 				CredentialSchema: credentialSchema,
+				Serial:           serial,
 				CredentialHash:   credentialHashList,
 				ValidUntilMs:     validUntilMsOut,
 				IssuerSignature:  issuerSignature,
@@ -344,11 +356,11 @@ func signVcAttestationDigest(sker crypto.SecretKeyer, pub *crypto.PublicKey, dig
 	return sig, nil
 }
 
-// vcAttestationDigest 构造 DiscloseVcAttestation 签名摘要。
-// 摘要 = Blake3(Milon-blake3 || milon.identity.vc-attestation.v1
+// vcAttestationDigest 构造 DiscloseVcAttestation 签名摘要（v2）。
+// 摘要 = Blake3(Milon-blake3 || milon.identity.vc-attestation.v2
 //
 //	|| u64le(chain_id) || 0x04 || subject || issuer || u8(issuer_key_id)
-//	|| u16le(len(schema)) || schema || credential_hash
+//	|| u16le(len(schema)) || schema || u64le(serial) || credential_hash
 //	|| u8(has_expiry) || u64le(valid_until_ms or 0))
 func vcAttestationDigest(
 	chainID int,
@@ -356,6 +368,7 @@ func vcAttestationDigest(
 	issuer []byte,
 	issuerKeyID int,
 	credentialSchema string,
+	serial uint64,
 	credentialHash []byte,
 	validUntilMs *int64,
 ) [32]byte {
@@ -375,6 +388,7 @@ func vcAttestationDigest(
 		[]byte{byte(issuerKeyID)},
 		u16le(len(schema)),
 		schema,
+		u64le(serial),
 		credentialHash,
 		[]byte{hasExpiry},
 		u64le(vUntil),

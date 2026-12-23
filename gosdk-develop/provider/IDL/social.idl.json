@@ -8,371 +8,6 @@
     {
       "args": [
         {
-          "name": "follower",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "target",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 1031,
-      "handler": "follow",
-      "kind": "entry",
-      "name": "Follow"
-    },
-    {
-      "args": [
-        {
-          "name": "follower",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "target",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 62356,
-      "handler": "unfollow",
-      "kind": "entry",
-      "name": "Unfollow"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "amount",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 12987,
-      "handler": "create_follow_sponsor",
-      "kind": "entry",
-      "name": "CreateFollowSponsor",
-      "returns": {
-        "type": "Address"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sponsor",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 63283,
-      "handler": "close_follow_sponsor",
-      "kind": "entry",
-      "name": "CloseFollowSponsor",
-      "returns": {
-        "type": "u64"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "follower",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "target",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "sponsor",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 14127,
-      "handler": "follow_sponsored",
-      "kind": "entry",
-      "name": "FollowSponsored",
-      "sponsor": true
-    },
-    {
-      "args": [
-        {
-          "name": "follower",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "target",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 49754,
-      "handler": "is_following",
-      "kind": "view",
-      "name": "IsFollowing",
-      "returns": {
-        "type": "bool"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "target",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 17041,
-      "handler": "follow_sponsor_address",
-      "kind": "view",
-      "name": "FollowSponsorAddress",
-      "returns": {
-        "type": "Address"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "sponsor",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 13614,
-      "handler": "follow_sponsor",
-      "kind": "view",
-      "name": "FollowSponsor",
-      "returns": {
-        "type": "FollowSponsor"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "uri",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 13067,
-      "handler": "upsert_social_profile",
-      "kind": "entry",
-      "name": "UpsertSocialProfile"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        }
-      ],
-      "discriminator": 23225,
-      "handler": "register_source_app",
-      "kind": "entry",
-      "name": "RegisterSourceApp",
-      "returns": {
-        "type": "u32"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "publisher",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 55820,
-      "handler": "add_source_app_publisher",
-      "kind": "entry",
-      "name": "AddSourceAppPublisher"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "publisher",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 62309,
-      "handler": "remove_source_app_publisher",
-      "kind": "entry",
-      "name": "RemoveSourceAppPublisher"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "new_owner",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 21283,
-      "handler": "transfer_source_app_owner",
-      "kind": "entry",
-      "name": "TransferSourceAppOwner"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        }
-      ],
-      "discriminator": 52796,
-      "handler": "deactivate_source_app",
-      "kind": "entry",
-      "name": "DeactivateSourceApp"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        }
-      ],
-      "discriminator": 55074,
-      "handler": "reactivate_source_app",
-      "kind": "entry",
-      "name": "ReactivateSourceApp"
-    },
-    {
-      "args": [
-        {
-          "name": "publisher",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "object_type",
-          "role": "input",
-          "type": "ObjectType"
-        },
-        {
-          "name": "object_id",
-          "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "content_hash",
-          "role": "input",
-          "type": "B256"
-        },
-        {
-          "name": "uri",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 32627,
-      "handler": "upsert_reference",
-      "kind": "entry",
-      "name": "UpsertReference"
-    },
-    {
-      "args": [
-        {
-          "name": "publisher",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "object_type",
-          "role": "input",
-          "type": "ObjectType"
-        },
-        {
-          "name": "object_id",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 41015,
-      "handler": "retire_reference",
-      "kind": "entry",
-      "name": "RetireReference"
-    },
-    {
-      "args": [
-        {
           "name": "creator",
           "role": "signer",
           "type": "Signer"
@@ -455,6 +90,29 @@
           "type": "Address"
         },
         {
+          "name": "requirement",
+          "role": "input",
+          "type": "option<SlotRequirement>"
+        }
+      ],
+      "discriminator": 60861,
+      "handler": "set_community_slot_requirement",
+      "kind": "entry",
+      "name": "SetCommunitySlotRequirement"
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "community_did",
+          "role": "input",
+          "type": "Address"
+        },
+        {
           "name": "new_owner",
           "role": "input",
           "type": "Address"
@@ -478,10 +136,10 @@
           "type": "Address"
         }
       ],
-      "discriminator": 32318,
-      "handler": "deactivate_community",
+      "discriminator": 53743,
+      "handler": "freeze_community",
       "kind": "entry",
-      "name": "DeactivateCommunity"
+      "name": "FreezeCommunity"
     },
     {
       "args": [
@@ -500,29 +158,6 @@
       "handler": "dissolve_community",
       "kind": "entry",
       "name": "DissolveCommunity"
-    },
-    {
-      "args": [
-        {
-          "name": "admin",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "community_did",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "member",
-          "role": "signer",
-          "type": "Signer"
-        }
-      ],
-      "discriminator": 15042,
-      "handler": "add_community_member",
-      "kind": "entry",
-      "name": "AddCommunityMember"
     },
     {
       "args": [
@@ -569,6 +204,86 @@
       "handler": "revoke_community_admin",
       "kind": "entry",
       "name": "RevokeCommunityAdmin"
+    },
+    {
+      "args": [
+        {
+          "name": "requester",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "target",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 47805,
+      "handler": "ensure_follower_credential",
+      "kind": "entry",
+      "name": "EnsureFollowerCredential",
+      "returns": {
+        "type": "array<u8;16>"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "follower",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "target",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 1031,
+      "handler": "follow",
+      "kind": "entry",
+      "name": "Follow"
+    },
+    {
+      "args": [
+        {
+          "name": "follower",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "target",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 62356,
+      "handler": "unfollow",
+      "kind": "entry",
+      "name": "Unfollow"
+    },
+    {
+      "args": [
+        {
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "community_did",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "member",
+          "role": "signer",
+          "type": "Signer"
+        }
+      ],
+      "discriminator": 42060,
+      "handler": "join_by_invitation",
+      "kind": "entry",
+      "name": "JoinByInvitation"
     },
     {
       "args": [
@@ -623,6 +338,32 @@
       "handler": "cancel_join_request",
       "kind": "entry",
       "name": "CancelJoinRequest"
+    },
+    {
+      "args": [
+        {
+          "name": "requester",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "community_did",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "applicants",
+          "role": "input",
+          "type": "vec<Address>"
+        }
+      ],
+      "discriminator": 40798,
+      "handler": "cleanup_join_requests",
+      "kind": "entry",
+      "name": "CleanupJoinRequests",
+      "returns": {
+        "type": "u32"
+      }
     },
     {
       "args": [
@@ -714,106 +455,28 @@
     {
       "args": [
         {
-          "name": "creator",
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        }
+      ],
+      "discriminator": 45886,
+      "handler": "register_origin",
+      "kind": "entry",
+      "name": "RegisterOrigin",
+      "returns": {
+        "type": "u32"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
           "role": "signer",
           "type": "Signer"
         },
         {
-          "name": "community_did",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "prize",
-          "role": "input",
-          "type": "HongbaoPrize"
-        },
-        {
-          "name": "total_amount",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "claim_count",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "allocation",
-          "role": "input",
-          "type": "HongbaoAllocation"
-        },
-        {
-          "name": "expires_at_ms",
-          "role": "input",
-          "type": "option<u64>"
-        },
-        {
-          "name": "message",
-          "role": "input",
-          "type": "option<String>"
-        }
-      ],
-      "discriminator": 7621,
-      "handler": "create_hongbao",
-      "kind": "entry",
-      "name": "CreateHongbao"
-    },
-    {
-      "args": [
-        {
-          "name": "claimant",
-          "role": "any_signer",
-          "type": "AnySigner"
-        },
-        {
-          "name": "hongbao_id",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 40045,
-      "handler": "claim_hongbao",
-      "kind": "entry",
-      "name": "ClaimHongbao",
-      "sponsor": true
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 5863,
-      "handler": "social_profile",
-      "kind": "view",
-      "name": "SocialProfile",
-      "returns": {
-        "type": "String"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "source_app_id",
-          "role": "input",
-          "type": "u32"
-        }
-      ],
-      "discriminator": 2147,
-      "handler": "source_app",
-      "kind": "view",
-      "name": "SourceApp",
-      "returns": {
-        "type": "SourceApp"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "source_app_id",
+          "name": "origin_id",
           "role": "input",
           "type": "u32"
         },
@@ -823,18 +486,163 @@
           "type": "Address"
         }
       ],
-      "discriminator": 14357,
-      "handler": "is_source_app_publisher",
-      "kind": "view",
-      "name": "IsSourceAppPublisher",
-      "returns": {
-        "type": "bool"
-      }
+      "discriminator": 12563,
+      "handler": "add_origin_publisher",
+      "kind": "entry",
+      "name": "AddOriginPublisher"
     },
     {
       "args": [
         {
-          "name": "source_app_id",
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "publisher",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 25574,
+      "handler": "remove_origin_publisher",
+      "kind": "entry",
+      "name": "RemoveOriginPublisher"
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "new_owner",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 19744,
+      "handler": "transfer_origin_owner",
+      "kind": "entry",
+      "name": "TransferOriginOwner"
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        }
+      ],
+      "discriminator": 14647,
+      "handler": "disable_origin_publishing",
+      "kind": "entry",
+      "name": "DisableOriginPublishing"
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        }
+      ],
+      "discriminator": 9516,
+      "handler": "enable_origin_publishing",
+      "kind": "entry",
+      "name": "EnableOriginPublishing"
+    },
+    {
+      "args": [
+        {
+          "name": "subject",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "uri",
+          "role": "input",
+          "type": "String"
+        }
+      ],
+      "discriminator": 13067,
+      "handler": "upsert_social_profile",
+      "kind": "entry",
+      "name": "UpsertSocialProfile"
+    },
+    {
+      "args": [
+        {
+          "name": "publisher",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "object_type",
+          "role": "input",
+          "type": "ObjectType"
+        },
+        {
+          "name": "object_id",
+          "role": "input",
+          "type": "String"
+        },
+        {
+          "name": "subject",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "content_hash",
+          "role": "input",
+          "type": "B256"
+        },
+        {
+          "name": "uri",
+          "role": "input",
+          "type": "String"
+        }
+      ],
+      "discriminator": 32627,
+      "handler": "upsert_reference",
+      "kind": "entry",
+      "name": "UpsertReference"
+    },
+    {
+      "args": [
+        {
+          "name": "publisher",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "origin_id",
           "role": "input",
           "type": "u32"
         },
@@ -849,12 +657,138 @@
           "type": "String"
         }
       ],
-      "discriminator": 7408,
-      "handler": "get_reference",
-      "kind": "view",
-      "name": "GetReference",
+      "discriminator": 41015,
+      "handler": "retire_reference",
+      "kind": "entry",
+      "name": "RetireReference"
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "amount",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 50822,
+      "handler": "fund_follow_sponsor",
+      "kind": "entry",
+      "name": "FundFollowSponsor",
       "returns": {
-        "type": "Reference"
+        "type": "Address"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "community_did",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 56112,
+      "handler": "fund_community_follow_sponsor",
+      "kind": "entry",
+      "name": "FundCommunityFollowSponsor",
+      "returns": {
+        "type": "Address"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        }
+      ],
+      "discriminator": 63283,
+      "handler": "close_follow_sponsor",
+      "kind": "entry",
+      "name": "CloseFollowSponsor",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "community_did",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 33557,
+      "handler": "close_community_follow_sponsor",
+      "kind": "entry",
+      "name": "CloseCommunityFollowSponsor",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "follower",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "target",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "sponsor",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 14127,
+      "handler": "follow_sponsored",
+      "kind": "entry",
+      "name": "FollowSponsored",
+      "sponsor": true
+    },
+    {
+      "args": [
+        {
+          "name": "community_did",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "member",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 39593,
+      "handler": "meets_community_slot_requirement",
+      "kind": "view",
+      "name": "MeetsCommunitySlotRequirement",
+      "returns": {
+        "type": "bool"
       }
     },
     {
@@ -913,20 +847,20 @@
     {
       "args": [
         {
-          "name": "community_did",
+          "name": "follower",
           "role": "input",
           "type": "Address"
         },
         {
-          "name": "member",
+          "name": "target",
           "role": "input",
           "type": "Address"
         }
       ],
-      "discriminator": 38404,
-      "handler": "join_request",
+      "discriminator": 49754,
+      "handler": "is_following",
       "kind": "view",
-      "name": "JoinRequest",
+      "name": "IsFollowing",
       "returns": {
         "type": "bool"
       }
@@ -944,10 +878,10 @@
           "type": "Address"
         }
       ],
-      "discriminator": 36616,
-      "handler": "community_membership",
+      "discriminator": 21765,
+      "handler": "has_pending_join_request",
       "kind": "view",
-      "name": "CommunityMembership",
+      "name": "HasPendingJoinRequest",
       "returns": {
         "type": "bool"
       }
@@ -955,20 +889,20 @@
     {
       "args": [
         {
-          "name": "hongbao_id",
+          "name": "community_did",
           "role": "input",
           "type": "Address"
         },
         {
-          "name": "claimant",
+          "name": "member",
           "role": "input",
           "type": "Address"
         }
       ],
-      "discriminator": 16618,
-      "handler": "can_claim_community_hongbao",
+      "discriminator": 10255,
+      "handler": "is_community_member",
       "kind": "view",
-      "name": "CanClaimCommunityHongbao",
+      "name": "IsCommunityMember",
       "returns": {
         "type": "bool"
       }
@@ -976,15 +910,110 @@
     {
       "args": [
         {
-          "name": "hongbao_id",
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        }
+      ],
+      "discriminator": 37653,
+      "handler": "get_origin",
+      "kind": "view",
+      "name": "GetOrigin",
+      "returns": {
+        "type": "Origin"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "publisher",
           "role": "input",
           "type": "Address"
         }
       ],
-      "discriminator": 54956,
-      "handler": "hongbao_community",
+      "discriminator": 55094,
+      "handler": "is_origin_publisher",
       "kind": "view",
-      "name": "HongbaoCommunity",
+      "name": "IsOriginPublisher",
+      "returns": {
+        "type": "bool"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "subject",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 5863,
+      "handler": "social_profile",
+      "kind": "view",
+      "name": "SocialProfile",
+      "returns": {
+        "type": "String"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "origin_id",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "object_type",
+          "role": "input",
+          "type": "ObjectType"
+        },
+        {
+          "name": "object_id",
+          "role": "input",
+          "type": "String"
+        }
+      ],
+      "discriminator": 7408,
+      "handler": "get_reference",
+      "kind": "view",
+      "name": "GetReference",
+      "returns": {
+        "type": "Reference"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "target",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 17041,
+      "handler": "follow_sponsor_address",
+      "kind": "view",
+      "name": "FollowSponsorAddress",
+      "returns": {
+        "type": "Address"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sponsor",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 13614,
+      "handler": "follow_sponsor",
+      "kind": "view",
+      "name": "FollowSponsor",
       "returns": {
         "type": "Address"
       }
@@ -1052,8 +1081,8 @@
         }
       ],
       "kind": "struct",
-      "name": "SourceApp",
-      "typeTag": 1060436512969659370
+      "name": "Origin",
+      "typeTag": 8225021480022946212
     },
     {
       "kind": "enum",
@@ -1102,12 +1131,35 @@
     {
       "fields": [
         {
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "name": "min_amount",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SlotRequirement",
+      "typeTag": 14422661318497904281
+    },
+    {
+      "fields": [
+        {
           "name": "owner",
           "type": "Address"
         },
         {
           "name": "join_mode",
           "type": "JoinMode"
+        },
+        {
+          "name": "slot_requirement",
+          "type": "option<SlotRequirement>"
         },
         {
           "name": "mutations_enabled",
@@ -1133,6 +1185,10 @@
           "type": "JoinMode"
         },
         {
+          "name": "slot_requirement",
+          "type": "option<SlotRequirement>"
+        },
+        {
           "name": "mutations_enabled",
           "type": "bool"
         },
@@ -1148,51 +1204,17 @@
     {
       "fields": [
         {
-          "name": "owner",
-          "type": "Address"
+          "name": "present",
+          "type": "bool"
         },
         {
-          "name": "active",
-          "type": "bool"
+          "name": "since_ms",
+          "type": "u64"
         }
       ],
       "kind": "struct",
-      "name": "FollowSponsor",
-      "typeTag": 14805218812742557103
-    },
-    {
-      "kind": "enum",
-      "name": "HongbaoAllocation",
-      "typeTag": 15274201522340999007,
-      "variants": [
-        {
-          "fields": [],
-          "kind": "unit",
-          "name": "Equal"
-        },
-        {
-          "fields": [],
-          "kind": "unit",
-          "name": "Lucky"
-        }
-      ]
-    },
-    {
-      "kind": "enum",
-      "name": "HongbaoPrize",
-      "typeTag": 1808264402603946323,
-      "variants": [
-        {
-          "fields": [
-            {
-              "name": "asset",
-              "type": "Address"
-            }
-          ],
-          "kind": "struct",
-          "name": "Token"
-        }
-      ]
+      "name": "RelationSince",
+      "typeTag": 2241789141171412132
     },
     {
       "kind": "builtin",
@@ -1223,6 +1245,11 @@
       "kind": "builtin",
       "name": "u64",
       "typeTag": 5563585020063213298
+    },
+    {
+      "kind": "builtin",
+      "name": "u8",
+      "typeTag": 631772817358541784
     }
   ],
   "resources": [
@@ -1232,12 +1259,12 @@
       "typeTag": 8566531010829758022
     },
     {
-      "name": "_SourceApp",
-      "type": "SourceApp",
-      "typeTag": 1060436512969659370
+      "name": "_Origin",
+      "type": "Origin",
+      "typeTag": 8225021480022946212
     },
     {
-      "name": "_SourcePublisher",
+      "name": "_OriginPublisher",
       "type": "bool",
       "typeTag": 14785269867199075517
     },
@@ -1252,6 +1279,11 @@
       "typeTag": 14953250702271763066
     },
     {
+      "name": "_CommunityOwner",
+      "type": "Address",
+      "typeTag": 17438174819379414968
+    },
+    {
       "name": "_CommunityAdmin",
       "type": "bool",
       "typeTag": 14785269867199075517
@@ -1262,42 +1294,32 @@
       "typeTag": 14785269867199075517
     },
     {
-      "name": "_SourceAppSequence",
+      "name": "_OriginSequence",
       "type": "u32",
       "typeTag": 5560783464435099345
     },
     {
-      "name": "_CommunityCreatorCount",
-      "type": "u32",
-      "typeTag": 5560783464435099345
+      "name": "_CommunityMember",
+      "type": "RelationSince",
+      "typeTag": 2241789141171412132
     },
     {
-      "name": "_CommunityHongbao",
+      "name": "_Follow",
+      "type": "RelationSince",
+      "typeTag": 2241789141171412132
+    },
+    {
+      "name": "_FollowSponsor",
       "type": "Address",
       "typeTag": 17438174819379414968
     },
     {
-      "name": "_Follow",
-      "type": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
-      "name": "_FollowSponsor",
-      "type": "FollowSponsor",
-      "typeTag": 14805218812742557103
-    },
-    {
-      "name": "_CommunityMemberCount",
+      "name": "_CommunityRemainingSeats",
       "type": "u32",
       "typeTag": 5560783464435099345
     }
   ],
   "constants": [
-    {
-      "name": "MAX_COMMUNITIES_PER_CREATOR",
-      "type": "u32",
-      "value": 8
-    },
     {
       "name": "MAX_MEMBERS_PER_COMMUNITY",
       "type": "u32",
@@ -1307,6 +1329,21 @@
       "name": "MAX_MEMBERS_PER_REMOVAL",
       "type": "usize",
       "value": 64
+    },
+    {
+      "name": "MAX_REQUESTS_PER_CLEANUP",
+      "type": "usize",
+      "value": 64
+    },
+    {
+      "name": "FOLLOWER",
+      "type": "str",
+      "value": "dyn:Follower"
+    },
+    {
+      "name": "COMMUNITY_MEMBER",
+      "type": "str",
+      "value": "dyn:CommunityMember"
     }
   ],
   "errors": [
@@ -1322,8 +1359,8 @@
     },
     {
       "code": 2562,
-      "message": "community controller must be a personal or organization DID",
-      "name": "InvalidCommunityController"
+      "message": "community owner must be a personal or organization DID",
+      "name": "InvalidCommunityOwner"
     },
     {
       "code": 2563,
@@ -1332,48 +1369,48 @@
     },
     {
       "code": 2564,
-      "message": "source app not found: {0}",
-      "name": "SourceAppNotFound"
+      "message": "origin not found: {0}",
+      "name": "OriginNotFound"
     },
     {
       "code": 2565,
-      "message": "source app already exists: {0}",
-      "name": "SourceAppAlreadyExists"
+      "message": "origin already exists: {0}",
+      "name": "OriginAlreadyExists"
     },
     {
       "code": 2566,
-      "message": "source app publishing is disabled: {0}",
-      "name": "SourceAppPublishingDisabled"
+      "message": "origin publishing is disabled: {0}",
+      "name": "OriginPublishingDisabled"
     },
     {
       "code": 2567,
-      "message": "source app owner required: {0:?}",
-      "name": "SourceAppOwnerRequired"
+      "message": "origin owner required: {0:?}",
+      "name": "OriginOwnerRequired"
     },
     {
       "code": 2568,
-      "message": "source app publisher required: app={0}, signer={1:?}",
-      "name": "SourceAppPublisherRequired"
+      "message": "origin publisher required: origin_id={0}, signer={1:?}",
+      "name": "OriginPublisherRequired"
     },
     {
       "code": 2569,
-      "message": "publisher already exists: app={0}, signer={1:?}",
+      "message": "publisher already exists: origin_id={0}, signer={1:?}",
       "name": "PublisherAlreadyExists"
     },
     {
       "code": 2570,
-      "message": "publisher not found: app={0}, signer={1:?}",
+      "message": "publisher not found: origin_id={0}, signer={1:?}",
       "name": "PublisherNotFound"
     },
     {
       "code": 2571,
-      "message": "a source app owner cannot be removed as its publisher",
+      "message": "an origin owner cannot be removed as its publisher",
       "name": "CannotRemoveOwnerPublisher"
     },
     {
       "code": 2572,
-      "message": "source app ID sequence is exhausted",
-      "name": "SourceAppIdExhausted"
+      "message": "origin ID sequence is exhausted",
+      "name": "OriginIdExhausted"
     },
     {
       "code": 2573,
@@ -1391,11 +1428,6 @@
       "name": "ReferenceRetired"
     },
     {
-      "code": 2576,
-      "message": "reference is not retired",
-      "name": "ReferenceNotRetired"
-    },
-    {
       "code": 2577,
       "message": "reference revision is exhausted",
       "name": "ReferenceRevisionExhausted"
@@ -1404,11 +1436,6 @@
       "code": 2578,
       "message": "community not found: {0}",
       "name": "CommunityNotFound"
-    },
-    {
-      "code": 2579,
-      "message": "community already exists: {0}",
-      "name": "CommunityAlreadyExists"
     },
     {
       "code": 2580,
@@ -1473,8 +1500,8 @@
     },
     {
       "code": 2592,
-      "message": "community creation limit reached for DID: {0:?}",
-      "name": "CommunityCreationLimitReached"
+      "message": "unsupported follow sponsor target: {0}",
+      "name": "UnsupportedFollowSponsorTarget"
     },
     {
       "code": 2593,
@@ -1494,84 +1521,99 @@
     },
     {
       "code": 2596,
-      "message": "Transparent HongbaoError",
-      "name": "HongbaoError",
-      "transparent": true
-    },
-    {
-      "code": 2597,
-      "message": "community hongbao not found: {0:?}",
-      "name": "CommunityHongbaoNotFound"
-    },
-    {
-      "code": 2598,
       "message": "the community owner cannot leave",
       "name": "CannotLeaveCommunityOwner"
     },
     {
-      "code": 2599,
+      "code": 2597,
       "message": "community is dissolved: {0}",
       "name": "CommunityDissolved"
     },
     {
-      "code": 2600,
+      "code": 2598,
       "message": "cannot follow yourself",
       "name": "CannotFollowSelf"
     },
     {
-      "code": 2601,
+      "code": 2599,
       "message": "already following: {0:?}",
       "name": "AlreadyFollowing"
     },
     {
-      "code": 2602,
+      "code": 2600,
       "message": "not following: {0:?}",
       "name": "NotFollowing"
     },
     {
-      "code": 2603,
+      "code": 2601,
       "message": "follow sponsor funding amount must be positive",
       "name": "InvalidFollowSponsorAmount"
     },
     {
-      "code": 2604,
+      "code": 2602,
       "message": "invalid follow sponsor address: {0:?}",
       "name": "InvalidFollowSponsor"
     },
     {
-      "code": 2605,
+      "code": 2603,
       "message": "follow sponsor not found: {0:?}",
       "name": "FollowSponsorNotFound"
     },
     {
-      "code": 2606,
-      "message": "follow sponsorship has already been used for this pair",
-      "name": "FollowSponsorshipAlreadyUsed"
-    },
-    {
       "code": 2607,
-      "message": "follow sponsor owner required: {0:?}",
-      "name": "FollowSponsorOwnerRequired"
-    },
-    {
-      "code": 2608,
-      "message": "follow sponsor is closed: {0:?}",
-      "name": "FollowSponsorClosed"
-    },
-    {
-      "code": 2609,
       "message": "the inviting community administrator must pay for this instruction: {0:?}",
       "name": "CommunityAdminPayerRequired"
     },
     {
-      "code": 2610,
+      "code": 2608,
       "message": "a member removal must contain between 1 and 64 addresses",
       "name": "InvalidMemberRemovalCount"
     },
     {
-      "code": 2611,
+      "code": 2609,
       "message": "remove all members other than the community owner before dissolution",
       "name": "CommunityOwnerMustBeLastMember"
+    },
+    {
+      "code": 2610,
+      "message": "social profile not found: {0}",
+      "name": "ProfileNotFound"
+    },
+    {
+      "code": 2611,
+      "message": "community is not dissolved: {0}",
+      "name": "CommunityNotDissolved"
+    },
+    {
+      "code": 2612,
+      "message": "request cleanup must contain between 1 and 64 addresses",
+      "name": "InvalidRequestCleanupCount"
+    },
+    {
+      "code": 2613,
+      "message": "an origin publisher must be a personal or organization DID",
+      "name": "InvalidPublisherDid"
+    },
+    {
+      "code": 2614,
+      "message": "a follower, community member or administrator must be a personal or organization DID: {0}",
+      "name": "InvalidSocialParticipant"
+    },
+    {
+      "code": 2615,
+      "message": "Transparent SftError",
+      "name": "SftError",
+      "transparent": true
+    },
+    {
+      "code": 2616,
+      "message": "slot holding threshold must be positive",
+      "name": "InvalidSlotThreshold"
+    },
+    {
+      "code": 2617,
+      "message": "member does not meet the slot holding requirement: {0}",
+      "name": "SlotHoldingRequired"
     }
   ]
 }

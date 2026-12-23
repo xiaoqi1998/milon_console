@@ -351,6 +351,24 @@ func TestIDLRegistry_DecodeResourceDataByTag(t *testing.T) {
 	assert.Equal(t, addressBytes, addr.Bytes[:])
 }
 
+func TestIDLRegistry_DecodeResourceDataByTag_TTLEnvelope(t *testing.T) {
+	pd := loadProviders(t, "commission")["commission"]
+	reg, err := NewIDLRegistry(map[string]*Provider{"commission": pd})
+	assert.NoError(t, err)
+
+	// Non-gc TTL resource: Stored { value: Option<bool>, group_id: Option<B256> }
+	// with value=Some(true), group_id=None -> 0x01 0x01 0x00.
+	decoded, err := reg.DecodeResourceDataByTag(resourceTagOf(t, pd, "_CollectionSftReceived"), []byte{0x01, 0x01, 0x00})
+	assert.NoError(t, err)
+	assert.Equal(t, "_CollectionSftReceived", decoded["resource_name"])
+	assert.Equal(t, "bool", decoded["resource_type"])
+
+	data, ok := decoded["data"].(map[string]any)
+	assert.True(t, ok)
+	assert.Equal(t, true, data["value"])
+	assert.Nil(t, data["group_id"])
+}
+
 func TestIDLRegistry_DecodeResourceDataByTag_Errors(t *testing.T) {
 	pd := loadProviders(t, "token")["token"]
 	reg, err := NewIDLRegistry(map[string]*Provider{"token": pd})

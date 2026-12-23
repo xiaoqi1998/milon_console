@@ -350,6 +350,11 @@
           "type": "Address"
         },
         {
+          "name": "key",
+          "role": "any_signer",
+          "type": "AnySigner"
+        },
+        {
           "name": "doc",
           "role": "input",
           "type": "DidDocumentInput"
@@ -359,6 +364,37 @@
       "handler": "initialize_market_did",
       "kind": "entry",
       "name": "InitializeMarketDid"
+    },
+    {
+      "args": [
+        {
+          "name": "authority",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "market_id",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "key",
+          "role": "any_signer",
+          "type": "AnySigner"
+        },
+        {
+          "name": "label",
+          "role": "input",
+          "type": "option<String>"
+        }
+      ],
+      "discriminator": 30751,
+      "handler": "add_market_did_key",
+      "kind": "entry",
+      "name": "AddMarketDidKey",
+      "returns": {
+        "type": "u8"
+      }
     },
     {
       "args": [
@@ -386,6 +422,11 @@
           "name": "credential_schema",
           "role": "input",
           "type": "String"
+        },
+        {
+          "name": "serial",
+          "role": "input",
+          "type": "u64"
         },
         {
           "name": "credential_hash",
@@ -842,7 +883,7 @@
         },
         {
           "name": "vault_seed",
-          "type": "u64"
+          "type": "B256"
         },
         {
           "name": "base_lot_atoms",
@@ -901,7 +942,7 @@
         },
         {
           "name": "vault_seed",
-          "type": "u64"
+          "type": "B256"
         },
         {
           "name": "status",
@@ -1166,7 +1207,7 @@
         },
         {
           "name": "vault_seed",
-          "type": "u64"
+          "type": "B256"
         }
       ],
       "kind": "struct",
@@ -1345,10 +1386,6 @@
     {
       "fields": [
         {
-          "name": "vault_seed",
-          "type": "u64"
-        },
-        {
           "name": "status",
           "type": "u8"
         }
@@ -1379,8 +1416,8 @@
           "type": "DidSubjectType"
         },
         {
-          "name": "keys",
-          "type": "vec<DidKeyInput>"
+          "name": "key_label",
+          "type": "option<String>"
         },
         {
           "name": "services",
@@ -1394,21 +1431,6 @@
       "kind": "struct",
       "name": "DidDocumentInput",
       "typeTag": 8309071724875749370
-    },
-    {
-      "fields": [
-        {
-          "name": "public_key",
-          "type": "PublicKey"
-        },
-        {
-          "name": "label",
-          "type": "option<String>"
-        }
-      ],
-      "kind": "struct",
-      "name": "DidKeyInput",
-      "typeTag": 15014017011896880766
     },
     {
       "fields": [
@@ -1441,9 +1463,14 @@
           "name": "Organization"
         },
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Community"
+          "fields": [
+            {
+              "name": "0",
+              "type": "u8"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Application"
         }
       ]
     },
@@ -1456,11 +1483,6 @@
       "kind": "builtin",
       "name": "B256",
       "typeTag": 12016729314829497160
-    },
-    {
-      "kind": "builtin",
-      "name": "PublicKey",
-      "typeTag": 12784977254987571496
     },
     {
       "kind": "builtin",
@@ -1575,16 +1597,6 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_NextMarketSeed",
-      "type": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "name": "_MarketSeedOwner",
-      "type": "Address",
-      "typeTag": 17438174819379414968
-    },
-    {
       "name": "_AmmConfig",
       "type": "AmmConfigState",
       "typeTag": 16434333257679736300
@@ -1678,7 +1690,7 @@
         {
           "indexed": false,
           "name": "vault_seed",
-          "type": "u64"
+          "type": "B256"
         },
         {
           "indexed": false,
@@ -1782,6 +1794,11 @@
           "indexed": false,
           "name": "credential_schema",
           "type": "String"
+        },
+        {
+          "indexed": false,
+          "name": "serial",
+          "type": "u64"
         },
         {
           "indexed": false,
@@ -1958,7 +1975,7 @@
         },
         {
           "indexed": false,
-          "name": "fee_sequence",
+          "name": "fee_event_index",
           "type": "option<u32>"
         }
       ],
@@ -2063,7 +2080,7 @@
         {
           "indexed": false,
           "name": "vault_seed",
-          "type": "u64"
+          "type": "B256"
         },
         {
           "indexed": false,
@@ -2293,13 +2310,13 @@
     },
     {
       "code": 1539,
-      "message": "market seed space exhausted",
-      "name": "MarketSeedExhausted"
+      "message": "market creation requires an execution instruction",
+      "name": "MissingMarketInstruction"
     },
     {
       "code": 1540,
-      "message": "market seed already allocated: {0}",
-      "name": "MarketSeedAlreadyAllocated"
+      "message": "market instruction index out of bounds: {0}",
+      "name": "InvalidMarketInstructionIndex"
     },
     {
       "code": 1541,
@@ -2475,6 +2492,16 @@
       "code": 1575,
       "message": "ask tick {0} is above 200% of reference tick {1}",
       "name": "AskAboveReferenceBand"
+    },
+    {
+      "code": 1576,
+      "message": "quote token is not a registered reward asset: {0:?}",
+      "name": "UnregisteredQuoteAsset"
+    },
+    {
+      "code": 1577,
+      "message": "invalid reward asset registry",
+      "name": "InvalidRewardRegistry"
     }
   ]
 }

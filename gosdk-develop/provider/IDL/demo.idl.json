@@ -403,7 +403,7 @@
       "kind": "entry",
       "name": "OpenGasSponsorPool",
       "returns": {
-        "type": "u64"
+        "type": "Address"
       },
       "signer_lookups": {
         "admin": {
@@ -428,9 +428,9 @@
           "type": "Address"
         },
         {
-          "name": "sponsor_seed",
+          "name": "sponsor",
           "role": "input",
-          "type": "u64"
+          "type": "Address"
         },
         {
           "name": "amount",
@@ -461,13 +461,6 @@
       "handler": "schedule_wake",
       "kind": "entry",
       "name": "ScheduleWake"
-    },
-    {
-      "args": [],
-      "discriminator": 9624,
-      "handler": "run_scheduled_wake",
-      "kind": "entry",
-      "name": "RunScheduledWake"
     },
     {
       "args": [
@@ -688,9 +681,9 @@
     {
       "args": [
         {
-          "name": "sponsor_seed",
+          "name": "sponsor",
           "role": "input",
-          "type": "u64"
+          "type": "Address"
         }
       ],
       "discriminator": 38217,
@@ -729,34 +722,59 @@
       "typeTag": 3534747969634751777
     },
     {
-      "fields": [
+      "kind": "enum",
+      "name": "InboundPolicy",
+      "typeTag": 4157878976755813618,
+      "variants": [
         {
-          "name": "seed",
-          "type": "u64"
+          "fields": [],
+          "kind": "unit",
+          "name": "Accept"
         },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Reject"
+        },
+        {
+          "fields": [
+            {
+              "name": "seed",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "Forward"
+        },
+        {
+          "fields": [
+            {
+              "name": "first",
+              "type": "Address"
+            },
+            {
+              "name": "second",
+              "type": "Address"
+            },
+            {
+              "name": "first_bps",
+              "type": "u16"
+            }
+          ],
+          "kind": "struct",
+          "name": "Split"
+        }
+      ]
+    },
+    {
+      "fields": [
         {
           "name": "operator",
           "type": "Address"
         },
         {
-          "name": "reject_inbound",
-          "type": "bool"
-        },
-        {
-          "name": "forward_seed",
-          "type": "u64"
-        },
-        {
-          "name": "split_bps",
-          "type": "u16"
-        },
-        {
-          "name": "split_first",
-          "type": "Address"
-        },
-        {
-          "name": "split_second",
-          "type": "Address"
+          "name": "inbound",
+          "type": "InboundPolicy"
         }
       ],
       "kind": "struct",
@@ -846,11 +864,6 @@
     },
     {
       "kind": "builtin",
-      "name": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
-      "kind": "builtin",
       "name": "i16",
       "typeTag": 3092775683940386555
     },
@@ -892,6 +905,11 @@
       "typeTag": 6116235401568728262
     },
     {
+      "name": "_OrderVaultSeed",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
       "name": "_OrderSeed",
       "type": "u64",
       "typeTag": 5563585020063213298
@@ -927,36 +945,14 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_NextSponsorSeed",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
       "name": "_SponsorPool",
       "type": "Address",
       "typeTag": 17438174819379414968
     },
     {
-      "name": "_PoolSponsor",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_WakeWork",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
       "name": "_WakeFired",
       "type": "u64",
       "typeTag": 5563585020063213298
-    }
-  ],
-  "constants": [
-    {
-      "name": "WAKE_SPONSOR_SEED",
-      "type": "u64",
-      "value": 65000
     }
   ],
   "events": [
@@ -1041,7 +1037,7 @@
     },
     {
       "code": 65031,
-      "message": "Demo gas sponsor pool not found: seed {0}",
+      "message": "Demo gas sponsor pool not found: {0:?}",
       "name": "SponsorPoolNotFound"
     },
     {
@@ -1058,6 +1054,11 @@
       "code": 65034,
       "message": "Demo randomness unavailable: {0}",
       "name": "RandomnessUnavailable"
+    },
+    {
+      "code": 65035,
+      "message": "Demo order seed exhausted",
+      "name": "OrderSeedExhausted"
     }
   ]
 }

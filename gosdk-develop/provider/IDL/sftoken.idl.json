@@ -51,9 +51,9 @@
           "type": "SlotData"
         },
         {
-          "name": "is_transferable",
+          "name": "policy",
           "role": "input",
-          "type": "bool"
+          "type": "SlotPolicy"
         }
       ],
       "discriminator": 56115,
@@ -146,75 +146,6 @@
           "type": "Address"
         },
         {
-          "name": "new",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 33676,
-      "handler": "transfer_mint_authority",
-      "kind": "entry",
-      "name": "TransferMintAuthority"
-    },
-    {
-      "args": [
-        {
-          "name": "current",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "new",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 57787,
-      "handler": "transfer_update_author",
-      "kind": "entry",
-      "name": "TransferUpdateAuthor"
-    },
-    {
-      "args": [
-        {
-          "name": "current",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "new",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 26719,
-      "handler": "transfer_freeze_authority",
-      "kind": "entry",
-      "name": "TransferFreezeAuthority"
-    },
-    {
-      "args": [
-        {
-          "name": "current",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
           "name": "new_recipient",
           "role": "input",
           "type": "Address"
@@ -256,7 +187,7 @@
     {
       "args": [
         {
-          "name": "author",
+          "name": "owner",
           "role": "signer",
           "type": "Signer"
         },
@@ -271,15 +202,38 @@
           "type": "u64"
         },
         {
-          "name": "attribute",
+          "name": "mint_limit",
           "role": "input",
-          "type": "String"
+          "type": "option<u64>"
         }
       ],
-      "discriminator": 3272,
-      "handler": "set_slot_attribute",
+      "discriminator": 61244,
+      "handler": "set_slot_mint_limit",
       "kind": "entry",
-      "name": "SetSlotAttribute"
+      "name": "SetSlotMintLimit"
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 31821,
+      "handler": "lock_slot_policy",
+      "kind": "entry",
+      "name": "LockSlotPolicy"
     },
     {
       "args": [
@@ -299,15 +253,20 @@
           "type": "u64"
         },
         {
-          "name": "cover_url",
+          "name": "field",
+          "role": "input",
+          "type": "MetadataField"
+        },
+        {
+          "name": "value",
           "role": "input",
           "type": "String"
         }
       ],
-      "discriminator": 15677,
-      "handler": "set_slot_cover_url",
+      "discriminator": 50845,
+      "handler": "set_slot_metadata",
       "kind": "entry",
-      "name": "SetSlotCoverUrl"
+      "name": "SetSlotMetadata"
     },
     {
       "args": [
@@ -322,20 +281,25 @@
           "type": "Address"
         },
         {
-          "name": "slot_id",
+          "name": "token_id",
           "role": "input",
           "type": "u64"
         },
         {
-          "name": "uri",
+          "name": "field",
+          "role": "input",
+          "type": "MetadataField"
+        },
+        {
+          "name": "value",
           "role": "input",
           "type": "String"
         }
       ],
-      "discriminator": 28914,
-      "handler": "set_slot_uri",
+      "discriminator": 35072,
+      "handler": "set_token_metadata",
       "kind": "entry",
-      "name": "SetSlotUri"
+      "name": "SetTokenMetadata"
     },
     {
       "args": [
@@ -365,6 +329,11 @@
           "type": "u64"
         },
         {
+          "name": "remaining_supply",
+          "role": "input",
+          "type": "option<u64>"
+        },
+        {
           "name": "metadata",
           "role": "input",
           "type": "option<MetadataOverride>"
@@ -377,6 +346,70 @@
       "returns": {
         "type": "u64"
       }
+    },
+    {
+      "args": [
+        {
+          "name": "minter",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "items",
+          "role": "input",
+          "type": "vec<MintItem>"
+        }
+      ],
+      "discriminator": 51281,
+      "handler": "mint_batch",
+      "kind": "entry",
+      "name": "MintBatch",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "minter",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "token_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "to",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 28778,
+      "handler": "mint_more",
+      "kind": "entry",
+      "name": "MintMore"
     },
     {
       "args": [
@@ -465,90 +498,6 @@
     {
       "args": [
         {
-          "name": "author",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "token_id",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "attribute",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 50607,
-      "handler": "set_token_attribute",
-      "kind": "entry",
-      "name": "SetTokenAttribute"
-    },
-    {
-      "args": [
-        {
-          "name": "author",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "token_id",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "cover_url",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 58854,
-      "handler": "set_token_cover_url",
-      "kind": "entry",
-      "name": "SetTokenCoverUrl"
-    },
-    {
-      "args": [
-        {
-          "name": "author",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "token_id",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "uri",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 50621,
-      "handler": "set_token_uri",
-      "kind": "entry",
-      "name": "SetTokenUri"
-    },
-    {
-      "args": [
-        {
           "name": "owner",
           "role": "signer",
           "type": "Signer"
@@ -570,6 +519,11 @@
         },
         {
           "name": "amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at_ms",
           "role": "input",
           "type": "u64"
         }
@@ -656,34 +610,6 @@
           "type": "Address"
         },
         {
-          "name": "from_token_id",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "to_token_id",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 110,
-      "handler": "merge",
-      "kind": "entry",
-      "name": "Merge"
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "sft",
-          "role": "input",
-          "type": "Address"
-        },
-        {
           "name": "token_id",
           "role": "input",
           "type": "u64"
@@ -741,6 +667,129 @@
       "handler": "transfer_from",
       "kind": "entry",
       "name": "TransferFrom"
+    },
+    {
+      "args": [
+        {
+          "name": "current",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "new",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 33676,
+      "handler": "transfer_mint_authority",
+      "kind": "entry",
+      "name": "TransferMintAuthority"
+    },
+    {
+      "args": [
+        {
+          "name": "current",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 25438,
+      "handler": "abandon_mint_authority",
+      "kind": "entry",
+      "name": "AbandonMintAuthority"
+    },
+    {
+      "args": [
+        {
+          "name": "current",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "new",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 57787,
+      "handler": "transfer_update_author",
+      "kind": "entry",
+      "name": "TransferUpdateAuthor"
+    },
+    {
+      "args": [
+        {
+          "name": "current",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 18955,
+      "handler": "abandon_update_authority",
+      "kind": "entry",
+      "name": "AbandonUpdateAuthority"
+    },
+    {
+      "args": [
+        {
+          "name": "current",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "new",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 26719,
+      "handler": "transfer_freeze_authority",
+      "kind": "entry",
+      "name": "TransferFreezeAuthority"
+    },
+    {
+      "args": [
+        {
+          "name": "current",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 3985,
+      "handler": "abandon_freeze_authority",
+      "kind": "entry",
+      "name": "AbandonFreezeAuthority"
     },
     {
       "args": [
@@ -829,10 +878,52 @@
           "type": "u64"
         }
       ],
+      "discriminator": 65105,
+      "handler": "slot_policy",
+      "kind": "view",
+      "name": "SlotPolicy",
+      "returns": {
+        "type": "SlotPolicy"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
       "discriminator": 16363,
       "handler": "is_slot_transferable",
       "kind": "view",
       "name": "IsSlotTransferable",
+      "returns": {
+        "type": "bool"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 64046,
+      "handler": "is_slot_active",
+      "kind": "view",
+      "name": "IsSlotActive",
       "returns": {
         "type": "bool"
       }
@@ -856,6 +947,27 @@
       "name": "Token",
       "returns": {
         "type": "Metadata"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "token_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 25888,
+      "handler": "token_info",
+      "kind": "view",
+      "name": "TokenInfo",
+      "returns": {
+        "type": "TokenInfo"
       }
     },
     {
@@ -1034,6 +1146,74 @@
           "type": "Address"
         },
         {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "owner",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 39943,
+      "handler": "slot_balance_of",
+      "kind": "view",
+      "name": "SlotBalanceOf",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 56203,
+      "handler": "slot_total_supply",
+      "kind": "view",
+      "name": "SlotTotalSupply",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 63569,
+      "handler": "slot_total_minted",
+      "kind": "view",
+      "name": "SlotTotalMinted",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
           "name": "owner",
           "role": "input",
           "type": "Address"
@@ -1059,6 +1239,32 @@
       "handler": "total_supply",
       "kind": "view",
       "name": "TotalSupply",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "owner",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 30838,
+      "handler": "active_slot_balance_of",
+      "kind": "view",
+      "name": "ActiveSlotBalanceOf",
       "returns": {
         "type": "u64"
       }
@@ -1133,6 +1339,59 @@
     {
       "fields": [
         {
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "name": "root_token_id",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "TokenDefinition",
+      "typeTag": 8225041907079778083
+    },
+    {
+      "fields": [
+        {
+          "name": "supply",
+          "type": "u64"
+        },
+        {
+          "name": "remaining_supply",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Supply",
+      "typeTag": 17142707281048319438
+    },
+    {
+      "fields": [
+        {
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "name": "root_token_id",
+          "type": "u64"
+        },
+        {
+          "name": "supply",
+          "type": "u64"
+        },
+        {
+          "name": "remaining_supply",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "TokenInfo",
+      "typeTag": 5852234332476195210
+    },
+    {
+      "fields": [
+        {
           "name": "metadata",
           "type": "option<MetadataOverride>"
         }
@@ -1140,6 +1399,118 @@
       "kind": "struct",
       "name": "SlotData",
       "typeTag": 16053204672031418177
+    },
+    {
+      "fields": [
+        {
+          "name": "transferable",
+          "type": "bool"
+        },
+        {
+          "name": "mint_limit",
+          "type": "option<u64>"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "locked",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "SlotPolicy",
+      "typeTag": 6521497663431787467
+    },
+    {
+      "fields": [
+        {
+          "name": "exists",
+          "type": "bool"
+        },
+        {
+          "name": "policy",
+          "type": "SlotPolicy"
+        }
+      ],
+      "kind": "struct",
+      "name": "SlotDefinition",
+      "typeTag": 2227442088823153300
+    },
+    {
+      "fields": [
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "Approval",
+      "typeTag": 11454112555964424518
+    },
+    {
+      "kind": "enum",
+      "name": "AuthorityKind",
+      "typeTag": 14332924890471346088,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Mint"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Update"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Freeze"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "delegate",
+          "type": "Address"
+        },
+        {
+          "name": "abandoned",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "AuthorityGrant",
+      "typeTag": 226450291251527380
+    },
+    {
+      "kind": "enum",
+      "name": "MetadataField",
+      "typeTag": 18196286702372054124,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "CoverUrl"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Uri"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Attribute"
+        }
+      ]
     },
     {
       "fields": [
@@ -1155,6 +1526,74 @@
       "kind": "struct",
       "name": "Royalty",
       "typeTag": 15605079096527761999
+    },
+    {
+      "fields": [
+        {
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "remaining_supply",
+          "type": "option<u64>"
+        },
+        {
+          "name": "metadata",
+          "type": "option<MetadataOverride>"
+        }
+      ],
+      "kind": "struct",
+      "name": "MintItem",
+      "typeTag": 14074544951537428274
+    },
+    {
+      "fields": [
+        {
+          "name": "token_id",
+          "type": "u64"
+        },
+        {
+          "name": "owner",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "ExpiringPosition",
+      "typeTag": 18403138690679671525
+    },
+    {
+      "fields": [
+        {
+          "name": "exists",
+          "type": "bool"
+        },
+        {
+          "name": "mint_limit",
+          "type": "option<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "SlotLedger",
+      "typeTag": 7830625772642704595
+    },
+    {
+      "fields": [
+        {
+          "name": "frozen",
+          "type": "bool"
+        },
+        {
+          "name": "position",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PositionState",
+      "typeTag": 13018745423538724946
     },
     {
       "kind": "builtin",
@@ -1184,6 +1623,16 @@
   ],
   "resources": [
     {
+      "name": "_SftAuthority",
+      "type": "AuthorityGrant",
+      "typeTag": 226450291251527380
+    },
+    {
+      "name": "_SftFrozenPositionCount",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
       "name": "_SftBalance",
       "type": "u64",
       "typeTag": 5563585020063213298
@@ -1192,6 +1641,26 @@
       "name": "_SftTotalSupply",
       "type": "u64",
       "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_SlotBalance",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_SlotIssuance",
+      "type": "Supply",
+      "typeTag": 17142707281048319438
+    },
+    {
+      "name": "_PositionCount",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_Position",
+      "type": "ExpiringPosition",
+      "typeTag": 18403138690679671525
     },
     {
       "name": "_SftOwner",
@@ -1214,24 +1683,9 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_SftNextTokenId",
+      "name": "_SftTokenSequence",
       "type": "u64",
       "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_SftMintPermission",
-      "type": "Address",
-      "typeTag": 17438174819379414968
-    },
-    {
-      "name": "_SftUpdatePermission",
-      "type": "Address",
-      "typeTag": 17438174819379414968
-    },
-    {
-      "name": "_SftFreezePermission",
-      "type": "Address",
-      "typeTag": 17438174819379414968
     },
     {
       "name": "_Slot",
@@ -1239,14 +1693,18 @@
       "typeTag": 16053204672031418177
     },
     {
-      "name": "_SlotExists",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "name": "_SlotLedger",
+      "type": "SlotLedger",
+      "typeTag": 7830625772642704595
     },
     {
-      "name": "_SlotTransferable",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "name": "_SlotDefinition",
+      "ttl": {
+        "gc": true,
+        "source": "value.expiry()"
+      },
+      "type": "SlotDefinition",
+      "typeTag": 2227442088823153300
     },
     {
       "name": "_Token",
@@ -1254,14 +1712,14 @@
       "typeTag": 15244655057074605074
     },
     {
-      "name": "_TokenSlotId",
-      "type": "u64",
-      "typeTag": 5563585020063213298
+      "name": "_TokenDefinition",
+      "type": "TokenDefinition",
+      "typeTag": 8225041907079778083
     },
     {
       "name": "_TokenSupply",
-      "type": "u64",
-      "typeTag": 5563585020063213298
+      "type": "Supply",
+      "typeTag": 17142707281048319438
     },
     {
       "name": "_TokenBalance",
@@ -1269,17 +1727,135 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_TokenFrozen",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "name": "_TokenPosition",
+      "type": "PositionState",
+      "typeTag": 13018745423538724946
     },
     {
       "name": "_Approval",
+      "ttl": {
+        "fields": [
+          "option<Approval>",
+          "option<B256>"
+        ],
+        "source": "value.expires_at_ms"
+      },
+      "type": "Approval",
+      "typeTag": 9700505167661767022
+    }
+  ],
+  "constants": [
+    {
+      "name": "MAX_APPROVAL_DAYS",
       "type": "u64",
-      "typeTag": 5563585020063213298
+      "value": 90
+    },
+    {
+      "name": "MAX_MINT_BATCH",
+      "type": "usize",
+      "value": 64
     }
   ],
   "events": [
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "to",
+          "type": "Address"
+        }
+      ],
+      "name": "OwnerTransferredEvent",
+      "typeTag": 1749336255212730522
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "kind",
+          "type": "AuthorityKind"
+        },
+        {
+          "indexed": true,
+          "name": "previous",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "grant",
+          "type": "AuthorityGrant"
+        }
+      ],
+      "name": "AuthorityChangedEvent",
+      "typeTag": 11500962813215837950
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "policy",
+          "type": "SlotPolicy"
+        }
+      ],
+      "name": "SlotPolicyChangedEvent",
+      "typeTag": 14378706408405007723
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "indexed": true,
+          "name": "token_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "field",
+          "type": "MetadataField"
+        },
+        {
+          "indexed": false,
+          "name": "value",
+          "type": "String"
+        }
+      ],
+      "name": "MetadataChangedEvent",
+      "typeTag": 8517988895560041356
+    },
     {
       "fields": [
         {
@@ -1296,6 +1872,11 @@
           "indexed": false,
           "name": "metadata",
           "type": "Metadata"
+        },
+        {
+          "indexed": false,
+          "name": "royalty_bps",
+          "type": "u16"
         }
       ],
       "name": "SftCreatedEvent",
@@ -1317,6 +1898,11 @@
           "indexed": false,
           "name": "metadata",
           "type": "SlotData"
+        },
+        {
+          "indexed": false,
+          "name": "policy",
+          "type": "SlotPolicy"
         }
       ],
       "name": "SlotCreatedEvent",
@@ -1348,10 +1934,46 @@
           "indexed": false,
           "name": "amount",
           "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "remaining_supply",
+          "type": "u64"
         }
       ],
       "name": "TokenMintedEvent",
       "typeTag": 1828566942864293301
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "token_id",
+          "type": "u64"
+        },
+        {
+          "indexed": true,
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "TokenMintedMoreEvent",
+      "typeTag": 5600834045577455646
     },
     {
       "fields": [
@@ -1402,6 +2024,11 @@
           "type": "u64"
         },
         {
+          "indexed": false,
+          "name": "split_root_token_id",
+          "type": "option<u64>"
+        },
+        {
           "indexed": true,
           "name": "from",
           "type": "Address"
@@ -1433,13 +2060,54 @@
           "type": "u64"
         },
         {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "spender",
+          "type": "Address"
+        },
+        {
           "indexed": false,
-          "name": "attribute",
-          "type": "String"
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "expires_at_ms",
+          "type": "u64"
         }
       ],
-      "name": "AttributeSetEvent",
-      "typeTag": 12159843087237117007
+      "name": "ApprovalSetEvent",
+      "typeTag": 8999975981618381642
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "token_id",
+          "type": "u64"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "frozen",
+          "type": "bool"
+        }
+      ],
+      "name": "FreezeChangedEvent",
+      "typeTag": 16201290887893280546
     },
     {
       "fields": [
@@ -1471,8 +2139,8 @@
     },
     {
       "code": 1281,
-      "message": "source and destination tokens belong to different slots: {0} != {1}",
-      "name": "SlotMismatch"
+      "message": "insufficient remaining supply for token: {0}",
+      "name": "InsufficientRemainingSupply"
     },
     {
       "code": 1282,
@@ -1506,13 +2174,13 @@
     },
     {
       "code": 1288,
-      "message": "split amount must be less than source balance (token: {0}, balance: {1})",
-      "name": "FullBalanceSplit"
+      "message": "split amount must be less than source supply (token: {0}, supply: {1})",
+      "name": "FullSupplySplit"
     },
     {
       "code": 1289,
-      "message": "a token cannot be merged into itself",
-      "name": "SelfMerge"
+      "message": "derived token cannot be minted again: {0}",
+      "name": "DerivedTokenMint"
     },
     {
       "code": 1290,
@@ -1548,6 +2216,51 @@
       "code": 1296,
       "message": "insufficient approval (token: {0}, owner: {1:?}, spender: {2:?}, available: {3}, required: {4})",
       "name": "InsufficientApproval"
+    },
+    {
+      "code": 1297,
+      "message": "slot mint limit exceeded: {0}",
+      "name": "SlotMintLimitExceeded"
+    },
+    {
+      "code": 1298,
+      "message": "slot policy is locked: {0}",
+      "name": "SlotPolicyLocked"
+    },
+    {
+      "code": 1299,
+      "message": "authority permanently abandoned",
+      "name": "AuthorityAbandoned"
+    },
+    {
+      "code": 1300,
+      "message": "outstanding freeze records: {0}",
+      "name": "OutstandingFreezes"
+    },
+    {
+      "code": 1301,
+      "message": "slot expired: {0}",
+      "name": "SlotExpired"
+    },
+    {
+      "code": 1303,
+      "message": "mint batch must contain 1 to 64 items",
+      "name": "InvalidMintBatchSize"
+    },
+    {
+      "code": 1304,
+      "message": "positive token balance required",
+      "name": "NoPosition"
+    },
+    {
+      "code": 1305,
+      "message": "invalid approval expiry",
+      "name": "InvalidApprovalExpiry"
+    },
+    {
+      "code": 1307,
+      "message": "expiring position update rejected",
+      "name": "PositionUpdateRejected"
     }
   ]
 }

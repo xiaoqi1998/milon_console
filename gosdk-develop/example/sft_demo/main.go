@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"time"
 
 	"github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/api"
@@ -16,12 +17,11 @@ func main() {
 
 // example demonstrates the full lifecycle of the sftoken contract:
 // create_sft -> create_slot -> mint -> split -> transfer (partial/full) -> approve -> transfer_from
-// -> freeze/unfreeze -> merge -> burn
+// -> freeze/unfreeze -> burn
 //
 // Ownership model: TOKEN shares are accounted independently by (token_id, owner); the same token_id can be held by multiple addresses at once.
 //   - transfer / transfer_from only move shares, token_id stays unchanged;
 //   - split detaches shares from the source TOKEN and derives a new token_id in the same SLOT (the split amount must be strictly less than the signer's shares);
-//   - merge folds all of the signer's shares in the source TOKEN into the target TOKEN of the same SLOT;
 //   - three-level metadata inheritance: SFT metadata <- SLOT override <- TOKEN override; view returns the resolved result.
 func example(networkConfig milon.Network) {
 	client := milon.MustNewClient(networkConfig)
@@ -30,7 +30,7 @@ func example(networkConfig milon.Network) {
 	//   sft   : SFT resource account, only the instruction signer for create_sft (gas paid by owner, no faucet needed)
 	//   owner : SFT owner; also the default mint authority / update author / freeze authority when not transferred
 	//   alice : split recipient / full-transfer initiator / spender (authorized to move shares)
-	//   bob   : partial-transfer recipient / approve granter / merge initiator
+	//   bob   : partial-transfer recipient / approve granter
 	sftSk, sftPk, sft := newAccount()
 	ownerSk, ownerPk, owner := newAccount()
 	aliceSk, alicePk, alice := newAccount()
@@ -106,6 +106,7 @@ func example(networkConfig milon.Network) {
 	fmt.Printf("\n================ 3.CreateSlot(owner sign, is_transferable=true) ================\n")
 	// a slot can only be created by the SFT owner; SlotData.metadata is an optional MetadataOverride,
 	// fields not provided (or empty strings) dynamically inherit the SFT metadata.
+	// SlotPolicy carries transferable / mint_limit(optional) / expires_at_ms(optional) / locked.
 	// mint / update / freeze authorities are no longer specified in create_slot; they default to the SFT owner,
 	// and can be transferred later via transfer_mint_authority / transfer_update_author / transfer_freeze_authority when needed.
 	wire, err = gen.Sftoken.CreateSlot.Args(owner, sft, gen.SftokenSlotData{
@@ -113,7 +114,9 @@ func example(networkConfig milon.Network) {
 			Name:      strPtr("Level-1 VIP Card"),
 			Attribute: strPtr("series=2026&level=1"),
 		},
-	}, true).Encode()
+	}, gen.SftokenSlotPolicy{
+		Transferable: true,
+	}).Encode()
 	if err != nil {
 		panic("failed to encode CreateSlot instruction:" + err.Error())
 	}
@@ -137,8 +140,9 @@ func example(networkConfig milon.Network) {
 
 	fmt.Printf("\n================ 4.Mint 100 to owner(owner sign) ================\n")
 	// mint requires the mint authority's signature (the SFT owner when not transferred); amount must be greater than 0;
+	// remaining_supply is an optional supply cap (nil leaves the default cap);
 	// metadata is a TOKEN-level override, fully inheriting the SLOT when nil. Shares are recorded directly on (token_id, to).
-	wire, err = gen.Sftoken.Mint.Args(owner, sft, slotID, owner, 100, &gen.SftokenMetadataOverride{
+	wire, err = gen.Sftoken.Mint.Args(owner, sft, slotID, owner, 100, nil, &gen.SftokenMetadataOverride{
 		Name:      strPtr("Gold Card #1"),
 		Attribute: strPtr("series=2026&level=1&grade=A"),
 	}).Encode()
@@ -250,7 +254,9 @@ func example(networkConfig milon.Network) {
 	fmt.Printf("\n================ 8.Approve: bob approves alice 30 on token %d(bob sign) ================\n", token2)
 	// approve is signed by the share holder; the allowance is recorded on (token_id, owner, spender),
 	// so different holders of the same TOKEN can each authorize a different spender.
-	wire, err = gen.Sftoken.Approve.Args(bob, sft, token2, alice, 30).Encode()
+	// expires_at_ms must be in the future and no more than MAX_APPROVAL_DAYS (90) days ahead.
+	approvalExpiry := uint64(time.Now().Add(24 * time.Hour).UnixMilli())
+	wire, err = gen.Sftoken.Approve.Args(bob, sft, token2, alice, 30, approvalExpiry).Encode()
 	if err != nil {
 		panic("failed to encode Approve instruction:" + err.Error())
 	}
@@ -311,7 +317,7 @@ func example(networkConfig milon.Network) {
 
 	fmt.Printf("\n================ 10.Freeze/Unfreeze: owner freezes bob on token %d(owner sign) ================\n", token2)
 	// freeze / unfreeze are signed by the freeze authority (the SFT owner when not transferred);
-	// the freeze granularity is (token_id, owner): frozen shares cannot be used in transfer / transfer_from / split / merge / burn.
+	// the freeze granularity is (token_id, owner): frozen shares cannot be used in transfer / transfer_from / split / burn.
 	wire, err = gen.Sftoken.Freeze.Args(owner, sft, token2, bob).Encode()
 	if err != nil {
 		panic("failed to encode Freeze instruction:" + err.Error())
@@ -358,38 +364,7 @@ func example(networkConfig milon.Network) {
 	requireBool(frozen, false, "bob frozen on token2 after unfreeze")
 	fmt.Printf("bob frozen on token %d after unfreeze: %v\n", token2, frozen)
 
-	fmt.Printf("\n================ 11.Merge: bob merges token %d (20) into token %d(bob sign) ================\n", token1, token2)
-	// merge folds all of the signer's shares in the source TOKEN into the target TOKEN: both TOKENs must belong to the same SLOT,
-	// and the signer's shares in the source TOKEN must be greater than 0; after merging, that holder's share record on the source TOKEN is deleted (the TOKEN itself still exists,
-	// and other holders are unaffected).
-	wire, err = gen.Sftoken.Merge.Args(bob, sft, token1, token2).Encode()
-	if err != nil {
-		panic("failed to encode Merge instruction:" + err.Error())
-	}
-	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
-		WithPayer(bob).
-		AddIxesSig(*bob, bobSk, []uint8{0}, true, lib.PubKeySignatureMode{PublicKey: *bobPk}).
-		Build()
-	if err != nil {
-		panic("failed to build and sign transaction:" + err.Error())
-	}
-	txHistory, err = client.SubmitAndWait(tx)
-	if err != nil {
-		panic("failed to submit and wait:" + err.Error())
-	}
-	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
-	mergedAmount := receiptEventU64(client, txHistory, "TokenTransferredEvent", "amount")
-	// All 20 of bob's shares on token1 are folded into token2.
-	requireU64(mergedAmount, 20, "merged amount")
-	requireU64(receiptEventU64(client, txHistory, "TokenTransferredEvent", "to_token_id"), token2, "merge to_token_id")
-	fmt.Printf("merge: %d moved from token %d into token %d, bob's balance on token %d cleared\n",
-		mergedAmount, token1, token2, token1)
-	requireU64(balanceOf(client, sft, token1, bob), 0, "bob balance on token1 after merge")
-	requireU64(balanceOf(client, sft, token2, bob), 30, "bob balance on token2 after merge")
-	displayToken(client, sft, token1, holders...)
-	displayToken(client, sft, token2, holders...)
-
-	fmt.Printf("\n================ 12.Burn: bob burns token %d (10) (bob sign) ================\n", token2)
+	fmt.Printf("\n================ 11.Burn: bob burns token %d (10) (bob sign) ================\n", token2)
 	// burn is signed by the share holder and destroys amount shares from the signer's own (token_id, owner);
 	// constraints: amount must be greater than 0 and cannot exceed the holder's unfrozen shares;
 	// the TOKEN itself still exists, only the holder's shares and the token's total supply decrease.
@@ -410,15 +385,15 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
 	burnedAmount := receiptEventU64(client, txHistory, "TokenBurnedEvent", "amount")
-	// Bob burns 10 of his 30 shares on token2.
+	// Bob burns all 10 of his shares on token2.
 	requireU64(burnedAmount, 10, "burned amount")
 	requireU64(receiptEventU64(client, txHistory, "TokenBurnedEvent", "token_id"), token2, "burn token_id")
-	fmt.Printf("burn: %d shares of token %d destroyed, bob keeps 20 on token %d\n", burnedAmount, token2, token2)
-	requireU64(balanceOf(client, sft, token2, bob), 20, "bob balance on token2 after burn")
+	fmt.Printf("burn: %d shares of token %d destroyed, bob's balance on token %d becomes 0\n", burnedAmount, token2, token2)
+	requireU64(balanceOf(client, sft, token2, bob), 0, "bob balance on token2 after burn")
 	displayToken(client, sft, token1, holders...)
 	displayToken(client, sft, token2, holders...)
 
-	fmt.Printf("\n================ 13.Final states ================\n")
+	fmt.Printf("\n================ 12.Final states ================\n")
 	sftOwner, err := milon.ViewValue(client, gen.Sftoken.SftOwnerOf.Args(sft).Encode, gen.Sftoken.SftOwnerOf.DecodeView)
 	if err != nil {
 		panic("failed to view SftOwnerOf:" + err.Error())
@@ -473,7 +448,7 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("alice approval on token %d (owner=bob): %d\n", token2, approval)
 
-	// Final shares: token1 has only owner with 40; token2 is co-held by bob with 20 and owner with 30.
+	// Final shares: token1 is co-held by owner with 40 and bob with 20; token2 is held by owner with 30 only.
 	fmt.Printf("final holders:\n")
 	displayToken(client, sft, token1, holders...)
 	displayToken(client, sft, token2, holders...)

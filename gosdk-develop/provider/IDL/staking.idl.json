@@ -116,10 +116,7 @@
       "discriminator": 51163,
       "handler": "sweep_pool_residual",
       "kind": "entry",
-      "name": "SweepPoolResidual",
-      "returns": {
-        "type": "u64"
-      }
+      "name": "SweepPoolResidual"
     },
     {
       "args": [
@@ -247,10 +244,10 @@
           "type": "B256"
         }
       ],
-      "discriminator": 49863,
-      "handler": "claim_rewards",
+      "discriminator": 45945,
+      "handler": "claim_default_rewards",
       "kind": "entry",
-      "name": "ClaimRewards",
+      "name": "ClaimDefaultRewards",
       "returns": {
         "type": "u64"
       }
@@ -308,8 +305,8 @@
       "args": [
         {
           "name": "recipient",
-          "role": "signer",
-          "type": "Signer"
+          "role": "input",
+          "type": "Address"
         },
         {
           "name": "pool_id",
@@ -498,6 +495,47 @@
     }
   ],
   "types": [
+    {
+      "fields": [
+        {
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "name": "clock",
+          "type": "StakeFreezeClock"
+        },
+        {
+          "name": "boundary",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "StakeFreezeHead",
+      "typeTag": 15602585904280717415
+    },
+    {
+      "kind": "enum",
+      "name": "StakeFreezeClock",
+      "typeTag": 7152479516954790873,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Epoch"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Block"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Timestamp"
+        }
+      ]
+    },
     {
       "kind": "enum",
       "name": "PoolStatus",
@@ -995,6 +1033,11 @@
   ],
   "resources": [
     {
+      "name": "_StakeFreezeIndex",
+      "type": "vec<StakeFreezeHead>",
+      "typeTag": 13184552833860981028
+    },
+    {
       "name": "_Definition",
       "type": "PoolDefinition",
       "typeTag": 13417802696927158930
@@ -1403,7 +1446,12 @@
         },
         {
           "indexed": false,
-          "name": "reward_amount",
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
           "type": "u64"
         }
       ],

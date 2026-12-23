@@ -10,13 +10,12 @@ const MilonRootDomainContext = "Milon-blake3"
 const MilonIxHashDomainContext = "milon.ix.v1"
 const MilonTxHashDomainContext = "milon.tx.v1"
 const MilonTxAuthDomainContext = "milon.tx.auth.v1"
-const MilonBlockHeaderDomainContext = "milon.block.header.v1"
+const MilonBlockHeaderDomainContext = "milon.block.header.v2"
 const MilonTxHistoryDomainContext = "milon.tx-history.v1"
 const MilonTxBatchHashDomainContext = "milon.tx-batch.v1"
 const MilonPkAddressDomainContext = "milon.address.pk.v1"
 const MilonPkAddressRetryDomainContext = "milon.address.pk.retry.v1"
-const MilonSeedAddressDomainContext = "milon.seed-address.v3"
-const MilonSeedAddress32DomainContext = "milon.seed-address.v2"
+const MilonSeedAddressDomainContext = "milon.seed-address.v4"
 
 // MilonVoteBatchHashDomainContext is the domain of the MIP-25 vote intent hash (vote_batch_hash: all ix hashes + the owner's gated ix subset).
 const MilonVoteBatchHashDomainContext = "milon.ix-auth.batch.v1"
@@ -31,7 +30,6 @@ var (
 	PkAddressDomainBytes      = []byte(MilonPkAddressDomainContext)
 	PkAddressRetryDomainBytes = []byte(MilonPkAddressRetryDomainContext)
 	SeedAddressDomainBytes    = []byte(MilonSeedAddressDomainContext)
-	SeedAddress32DomainBytes  = []byte(MilonSeedAddress32DomainContext)
 	VoteBatchHashDomainBytes  = []byte(MilonVoteBatchHashDomainContext)
 )
 

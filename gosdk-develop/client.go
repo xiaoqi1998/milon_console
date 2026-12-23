@@ -40,6 +40,8 @@ type RpcClientImpl interface {
 	EventsByTxHash(txHashRelaxed any, typeTagFilter *uint64, opts ...RequestOption) (*EventsByTxHashResult, error)
 	BatchEventsByTxHash(reqList []api.EventsByTxHashReq, opts ...RequestOption) (*BatchEventsByTxHashResult, error)
 	GetNodeCapability(opts ...RequestOption) (*NodeCapabilityResult, error)
+	GetEpochInfo(epoch *uint64, opts ...RequestOption) (*GetEpochInfoResult, error)
+	GetValidatorLocations(opts ...RequestOption) (*ValidatorLocationsResult, error)
 
 	GetBlockByHeight(blockHeight uint64, opts ...RequestOption) (*GetBlockByHeightResult, error)
 	BatchGetBlockByHeight(heights []uint64, opts ...RequestOption) (*BatchGetBlockByHeightResult, error)

@@ -13,10 +13,13 @@ import "github.com/milon-labs/milon-go-sdk/provider"
 func (client *Client) FindIDLTypeByTag(typeTag uint64) (*provider.Provider, *provider.IDLType) {
 	for _, pd := range client.GetAllPd() {
 		if resource, ok := pd.GetResourceByTypeTag(typeTag); ok {
-			if idlType, ok := pd.IDLTypeByName[resource.Type]; ok {
+			// Non-gc TTL resources persist a Stored envelope rather than Type;
+			// ResourceDecodeTypeName resolves the registered envelope struct.
+			decodeType := pd.ResourceDecodeTypeName(resource)
+			if idlType, ok := pd.IDLTypeByName[decodeType]; ok {
 				return pd, &idlType
 			}
-			return pd, &provider.IDLType{Kind: "builtin", Name: resource.Type}
+			return pd, &provider.IDLType{Kind: "builtin", Name: decodeType}
 		}
 	}
 	for _, pd := range client.GetAllPd() {

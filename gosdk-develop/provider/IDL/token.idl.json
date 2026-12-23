@@ -9,6 +9,24 @@
       "args": [
         {
           "name": "token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "owner",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 20312,
+      "handler": "claim_pending_balance",
+      "kind": "entry",
+      "name": "ClaimPendingBalance"
+    },
+    {
+      "args": [
+        {
+          "name": "token",
           "role": "signer",
           "type": "Signer"
         },
@@ -495,6 +513,27 @@
           "type": "Address"
         },
         {
+          "name": "owner",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 17831,
+      "handler": "pending_balance",
+      "kind": "view",
+      "name": "PendingBalance",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
           "name": "account",
           "role": "input",
           "type": "Address"
@@ -504,6 +543,27 @@
       "handler": "frozen_of",
       "kind": "view",
       "name": "FrozenOf",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "account",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 26042,
+      "handler": "freeze_limit",
+      "kind": "view",
+      "name": "FreezeLimit",
       "returns": {
         "type": "u64"
       }
@@ -532,6 +592,22 @@
       "name": "ApprovalOf",
       "returns": {
         "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "token",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 5132,
+      "handler": "cumulative_supply",
+      "kind": "view",
+      "name": "CumulativeSupply",
+      "returns": {
+        "type": "option<u64>"
       }
     },
     {
@@ -586,7 +662,7 @@
         {
           "name": "credential_id",
           "role": "input",
-          "type": "String"
+          "type": "array<u8;16>"
         }
       ],
       "discriminator": 62196,
@@ -631,7 +707,7 @@
         {
           "name": "credential_ids",
           "role": "input",
-          "type": "vec<String>"
+          "type": "vec<array<u8;16>>"
         }
       ],
       "discriminator": 59302,
@@ -658,7 +734,7 @@
         {
           "name": "credential_ids",
           "role": "input",
-          "type": "vec<String>"
+          "type": "vec<array<u8;16>>"
         }
       ],
       "discriminator": 14909,
@@ -720,6 +796,11 @@
           "type": "String"
         },
         {
+          "name": "serial",
+          "role": "input",
+          "type": "u64"
+        },
+        {
           "name": "credential_hash",
           "role": "input",
           "type": "B256"
@@ -752,6 +833,33 @@
     {
       "args": [
         {
+          "name": "token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "credential_id",
+          "role": "input",
+          "type": "array<u8;16>"
+        }
+      ],
+      "discriminator": 29481,
+      "handler": "remove_token_vc_disclosure",
+      "kind": "entry",
+      "name": "RemoveTokenVcDisclosure",
+      "signer_lookups": {
+        "owner": {
+          "path": {
+            "arg": "token",
+            "type": "Address"
+          },
+          "res": 241
+        }
+      }
+    },
+    {
+      "args": [
+        {
           "name": "claimer",
           "role": "signer",
           "type": "Signer"
@@ -762,6 +870,57 @@
       "kind": "entry",
       "name": "ClaimFaucet",
       "sponsor": true
+    },
+    {
+      "args": [
+        {
+          "name": "from",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "to",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "execute_at_ms",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 15058,
+      "handler": "schedule_transfer",
+      "kind": "entry",
+      "name": "ScheduleTransfer"
+    },
+    {
+      "args": [
+        {
+          "name": "from",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "transfer_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 60171,
+      "handler": "cancel_scheduled_transfer",
+      "kind": "entry",
+      "name": "CancelScheduledTransfer"
     },
     {
       "args": [
@@ -845,6 +1004,22 @@
     {
       "args": [
         {
+          "name": "transfer_id",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 22942,
+      "handler": "scheduled_transfer",
+      "kind": "view",
+      "name": "ScheduledTransfer",
+      "returns": {
+        "type": "ScheduledTransferInfo"
+      }
+    },
+    {
+      "args": [
+        {
           "name": "vesting_id",
           "role": "input",
           "type": "Address"
@@ -902,6 +1077,10 @@
         {
           "name": "uri",
           "type": "String"
+        },
+        {
+          "name": "max_supply",
+          "type": "option<u64>"
         }
       ],
       "kind": "struct",
@@ -933,12 +1112,85 @@
         },
         {
           "name": "requirements",
-          "type": "vec<String>"
+          "type": "vec<array<u8;16>>"
         }
       ],
       "kind": "struct",
       "name": "Compliance",
       "typeTag": 11316838900449406443
+    },
+    {
+      "fields": [
+        {
+          "name": "time_ms",
+          "type": "u64"
+        },
+        {
+          "name": "id",
+          "type": "Address"
+        }
+      ],
+      "kind": "struct",
+      "name": "FreezeItem",
+      "typeTag": 15653602667853666248
+    },
+    {
+      "fields": [
+        {
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "execute_at_ms",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScheduledTransfer",
+      "typeTag": 10312610608320666132
+    },
+    {
+      "fields": [
+        {
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "execute_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "task_due_ms",
+          "type": "option<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "ScheduledTransferInfo",
+      "typeTag": 13493867382593663976
     },
     {
       "fields": [
@@ -1079,6 +1331,11 @@
       "typeTag": 12540935430733747277
     },
     {
+      "name": "_RemainingSupply",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
       "name": "_TotalSupply",
       "type": "u64",
       "typeTag": 5563585020063213298
@@ -1089,7 +1346,7 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_Frozen",
+      "name": "_FreezeLimit",
       "type": "u64",
       "typeTag": 5563585020063213298
     },
@@ -1109,9 +1366,44 @@
       "typeTag": 11316838900449406443
     },
     {
+      "name": "_PendingBalance",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_LimitedAccounts",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
       "name": "_FaucetLastClaim",
       "type": "u64",
       "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_FreezeCancellationGuard",
+      "type": "bool",
+      "typeTag": 14785269867199075517
+    },
+    {
+      "name": "_FreezeQueue",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_FreezeNode",
+      "type": "FreezeItem",
+      "typeTag": 15653602667853666248
+    },
+    {
+      "name": "_FreezePosition",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_ScheduledTransfer",
+      "type": "ScheduledTransfer",
+      "typeTag": 10312610608320666132
     },
     {
       "name": "_Vesting",
@@ -1254,6 +1546,135 @@
       "fields": [
         {
           "indexed": true,
+          "name": "transfer_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "execute_at_ms",
+          "type": "u64"
+        }
+      ],
+      "name": "ScheduledTransferCreated",
+      "typeTag": 3407994654227581576
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "transfer_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "ScheduledTransferExecuted",
+      "typeTag": 18309506642411117433
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "transfer_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "ScheduledTransferRefunded",
+      "typeTag": 17110722102581309035
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "transfer_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "to",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "ScheduledTransferCancelled",
+      "typeTag": 12155008265649708203
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
           "name": "token",
           "type": "Address"
         },
@@ -1338,6 +1759,89 @@
       ],
       "name": "Transfer",
       "typeTag": 8500236251342700043
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "app_id",
+          "type": "u8"
+        },
+        {
+          "indexed": false,
+          "name": "from",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "PendingBalanceCredited",
+      "typeTag": 10543569878271161385
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "PendingBalanceClaimed",
+      "typeTag": 4301760177312918738
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "holder",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "previous",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "limit",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "refunded",
+          "type": "u64"
+        }
+      ],
+      "name": "FreezeLimitChanged",
+      "typeTag": 15434991923477237674
     }
   ],
   "errors": [
@@ -1409,43 +1913,68 @@
     },
     {
       "code": 525,
-      "message": "delivery rejected for {0:?}: {1}",
-      "name": "DeliveryRejected"
-    },
-    {
-      "code": 526,
       "message": "invalid vesting definition: {0}",
       "name": "InvalidVestingDefinition"
     },
     {
-      "code": 527,
+      "code": 526,
       "message": "vesting not found: {0:?}",
       "name": "VestingNotFound"
     },
     {
-      "code": 528,
+      "code": 527,
       "message": "vesting id already used: {0:?}",
       "name": "VestingAlreadyExists"
     },
     {
-      "code": 529,
+      "code": 528,
       "message": "vesting recipient not eligible: {0:?}",
       "name": "VestingNotEligible"
     },
     {
-      "code": 530,
+      "code": 529,
       "message": "vesting has no claimable amount",
       "name": "VestingNothingClaimable"
     },
     {
-      "code": 531,
+      "code": 530,
       "message": "vesting creator must be token owner",
       "name": "VestingOwnerRequired"
     },
     {
-      "code": 532,
+      "code": 531,
       "message": "vesting escrow invariant violated: {0:?}",
       "name": "VestingEscrowInvariantViolation"
+    },
+    {
+      "code": 532,
+      "message": "scheduled transfer not found: {0:?}",
+      "name": "ScheduledTransferNotFound"
+    },
+    {
+      "code": 533,
+      "message": "only the scheduled transfer sender can cancel",
+      "name": "ScheduledTransferSenderRequired"
+    },
+    {
+      "code": 534,
+      "message": "scheduled transfer task rejected",
+      "name": "ScheduledTransferTaskRejected"
+    },
+    {
+      "code": 535,
+      "message": "freeze cancellation limit exceeded, maximum additional freeze amount: {0}",
+      "name": "FreezeCancellationLimit"
+    },
+    {
+      "code": 536,
+      "message": "only one freeze instruction per transaction may cancel plans",
+      "name": "DuplicateFreezeCancellation"
+    },
+    {
+      "code": 537,
+      "message": "maximum cumulative token supply exceeded",
+      "name": "MaxSupplyExceeded"
     }
   ]
 }

@@ -204,12 +204,7 @@ func actAcctVoteInit(x *seedActCtx) seedStepOutcome {
 		voteOK = true
 	}
 	detail = append(detail, fmt.Sprintf("GetVote=%v", voteOK))
-	// SweepExpiredVotes(清理,通常无过期项也成功)
-	if _, err := seedSendSingle(r.mc, "account", "SweepExpiredVotes", provider.Args{
-		"owner": ms.Address,
-	}, signerAcct); err == nil {
-		detail = append(detail, "Sweep")
-	}
+	// 2026-12-23 SDK 同步：account.SweepExpiredVotes 已从新版 IDL 移除，不再发送该指令。
 	return x.ok(fmt.Sprintf("%s: %v", ms.Name, detail), map[string]any{
 		"ms": ms.Name, "intentHash": intentHash, "voteReadback": voteOK,
 	})

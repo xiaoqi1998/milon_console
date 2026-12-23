@@ -18,9 +18,23 @@ const AddressRawLen = 20
 // AddressHexLen hexadecimal literal length of a address
 const AddressHexLen = AddressRawLen * 2
 
-// ContractAppID is the App ID reserved for future third-party contracts; the
-// whole address space whose first byte is 0xFF is reserved.
+// ContractAppID is the second byte value reserved for the future third-party
+// contract namespace (0xFF, 0xFF); the whole address space whose first byte is
+// 0xFF is reserved for native app PDAs and contracts.
 const ContractAppID uint8 = 0xFF
+
+// pdaPrefix is the first byte shared by every native app PDA and contract address.
+const pdaPrefix uint8 = 0xFF
+
+// PdaKind is the native app PDA payload kind tag stored in address byte 2.
+type PdaKind uint8
+
+const (
+	// PdaKindU64 is the recoverable u64 seed kind (0x00).
+	PdaKindU64 PdaKind = 0
+	// PdaKindBytes32 is the non-recoverable 32-byte seed kind (0x01).
+	PdaKindBytes32 PdaKind = 1
+)
 
 // NewAddressFromPublicKey derives an ordinary account address from a public key
 // and guarantees IsAppReserved() is false.
@@ -78,32 +92,50 @@ func NewAddressFromBytes(bytes []byte) (*Address, error) {
 	return &Address{Bytes: digest}, nil
 }
 
-// NewAddressFromAppSeed derives an App address from (appID, seed). This is a
-// runtime-internal derivation without a corresponding private key, not a client
-// API. Layout: [appID | seed u64 BE | Blake3(SeedAddressDomainBytes || appID || seed)[0..11]].
+// NewAddressFromAppSeed derives a native app PDA from (appID, seed uint64).
+// It has no corresponding private key; authorization is granted by the owning
+// app at runtime. Layout (MIP-4):
+//
+//	0xFF | appID | 0x00 | seed_be(8) | Hash32("milon.seed-address.v4", appID || 0x00, seed_be)[0..9]
+//
+// App ID 255 is reserved for contracts and panics, matching Address::from_app_seed.
 func NewAddressFromAppSeed(appID uint8, seed uint64) *Address {
-	appIDBytes := [1]byte{appID}
+	if appID == ContractAppID {
+		panic("reserved App ID")
+	}
 	var seedBytes [8]byte
 	binary.BigEndian.PutUint64(seedBytes[:], seed)
 
-	hash := Hash32(SeedAddressDomainBytes, appIDBytes[:], seedBytes[:])
+	appKind := [2]byte{appID, byte(PdaKindU64)}
+	hash := Hash32(SeedAddressDomainBytes, appKind[:], seedBytes[:])
 
 	var digest [AddressRawLen]byte
-	digest[0] = appID
-	copy(digest[1:9], seedBytes[:])
-	copy(digest[9:], hash[:11])
+	digest[0] = pdaPrefix
+	digest[1] = appID
+	digest[2] = byte(PdaKindU64)
+	copy(digest[3:11], seedBytes[:])
+	copy(digest[11:], hash[:9])
 	return &Address{Bytes: digest}
 }
 
-// NewAddressFromAppSeed32 derives a truncated-hash address from (appID, seed)
-// without embedding a recoverable seed; this derivation is not guaranteed to
-// be app reserved.
+// NewAddressFromAppSeed32 derives a native app PDA from (appID, seed [32]byte).
+// The seed cannot be recovered from the address. Layout (MIP-4):
+//
+//	0xFF | appID | 0x01 | Hash32("milon.seed-address.v4", appID || 0x01, seed)[0..17]
+//
+// App ID 255 is reserved for contracts and panics.
 func NewAddressFromAppSeed32(appID uint8, seed [32]byte) *Address {
-	appIDBytes := [1]byte{appID}
-	hash := Hash32(SeedAddress32DomainBytes, appIDBytes[:], seed[:])
+	if appID == ContractAppID {
+		panic("reserved App ID")
+	}
+	appKind := [2]byte{appID, byte(PdaKindBytes32)}
+	hash := Hash32(SeedAddressDomainBytes, appKind[:], seed[:])
 
 	var digest [AddressRawLen]byte
-	copy(digest[:], hash[:AddressRawLen])
+	digest[0] = pdaPrefix
+	digest[1] = appID
+	digest[2] = byte(PdaKindBytes32)
+	copy(digest[3:], hash[:17])
 	return &Address{Bytes: digest}
 }
 
@@ -202,30 +234,71 @@ func (a *Address) ToBase58() string {
 	return base58.Encode(a.Bytes[:])
 }
 
-// IsAppReserved reports whether the address is forbidden for ordinary account
-// registration and external authentication: every address whose first byte is
-// 0xFF, plus any valid u64 seed address of any App, belongs to the reserved
-// space. This check does not grant App authorization and does not restrict
-// address parsing, receiving or balance queries.
+// IsAppReserved reports whether the address is in the reserved namespace: every
+// address whose first byte is 0xFF (native app PDAs and the future contract
+// namespace), whether or not its seed checksum is valid. Reserved addresses are
+// forbidden for ordinary account registration, account authentication and
+// external transaction authorization, but remain valid for address parsing,
+// receiving and balance queries.
 func (a Address) IsAppReserved() bool {
-	if a.Bytes[0] == ContractAppID {
-		return true
+	return a.Bytes[0] == pdaPrefix
+}
+
+// IsCryptoAddress reports whether the address is nonzero and outside the
+// reserved namespace. It does not check account registration, key ownership or
+// instruction authorization; native PDAs return false even when acting as Signer.
+func (a Address) IsCryptoAddress() bool {
+	return a != Address{} && !a.IsAppReserved()
+}
+
+// AppID returns the native app ID (0..254) for native PDA addresses. Ordinary
+// addresses and the contract namespace (0xFF, 0xFF) return false.
+func (a Address) AppID() (uint8, bool) {
+	if !a.IsAppReserved() || a.Bytes[1] == ContractAppID {
+		return 0, false
 	}
-	_, _, ok := a.AppSeed()
+	return a.Bytes[1], true
+}
+
+// IsNativePDA reports whether the address is in the native app PDA namespace
+// (0xFF || appID with appID 0..254). It is namespace-only and grants no authority.
+func (a Address) IsNativePDA() bool {
+	_, ok := a.AppID()
 	return ok
 }
 
-// AppSeed re-computes the u64 seed layout and returns (appID, seed, true) only
-// when the whole checksum matches. Public-key derived addresses always return
-// false; the 32-byte seed derivation does not encode this layout.
-func (a Address) AppSeed() (uint8, uint64, bool) {
-	appID := a.Bytes[0]
-	seed := binary.BigEndian.Uint64(a.Bytes[1:9])
+// IsContract reports whether the address is in the reserved contract namespace
+// (0xFF, 0xFF), irrespective of deployment.
+func (a Address) IsContract() bool {
+	return a.Bytes[0] == pdaPrefix && a.Bytes[1] == ContractAppID
+}
 
-	if a == *NewAddressFromAppSeed(appID, seed) {
-		return appID, seed, true
+// PdaKind reads the PDA kind tag without validating the payload.
+func (a Address) PdaKind() (PdaKind, bool) {
+	if _, ok := a.AppID(); !ok {
+		return 0, false
 	}
-	return 0, 0, false
+	switch PdaKind(a.Bytes[2]) {
+	case PdaKindU64, PdaKindBytes32:
+		return PdaKind(a.Bytes[2]), true
+	default:
+		return 0, false
+	}
+}
+
+// U64Seed returns the u64 seed only when the address is a U64 PDA and the whole
+// 9-byte checksum matches. Public-key addresses, Bytes32 PDAs and unknown kinds
+// return false.
+func (a Address) U64Seed() (uint64, bool) {
+	kind, ok := a.PdaKind()
+	if !ok || kind != PdaKindU64 {
+		return 0, false
+	}
+	seed := binary.BigEndian.Uint64(a.Bytes[3:11])
+	if a == *NewAddressFromAppSeed(a.Bytes[1], seed) {
+		return seed, true
+	}
+	return 0, false
 }
 
 func (a *Address) MarshalJSON() ([]byte, error) {

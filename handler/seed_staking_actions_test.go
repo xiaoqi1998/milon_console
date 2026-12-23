@@ -40,7 +40,7 @@ func TestSeedCoverageStaking(t *testing.T) {
 		"stk.lifecycle":   {"staking.PausePool", "staking.ResumePool", "staking.ClosePool", "staking.SweepPoolResidual"},
 		"stk.stake":       {"staking.StakeIntoPool", "staking.CancelPendingStake"},
 		"stk.unstake":     {"staking.RequestUnstake", "staking.CancelUnstake", "staking.ClaimPrincipal"},
-		"stk.rewards":     {"staking.AccruePoolReward", "staking.ClaimRewards", "staking.ClaimAssetRewards"},
+		"stk.rewards":     {"staking.AccruePoolReward", "staking.ClaimDefaultRewards", "staking.ClaimAssetRewards"},
 		"stk.commission":  {"staking.ClaimPoolCommission", "staking.RequestPoolRewardConfig", "staking.ClaimCommission"},
 		"stk.readback":    {"staking.Pool", "staking.TotalStake", "staking.Position", "staking.AssetRewards", "staking.PoolTreasuryBalance", "staking.CommissionBalance"},
 	}

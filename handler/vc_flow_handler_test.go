@@ -82,7 +82,7 @@ func TestBuildVcFlowCredentials(t *testing.T) {
 		if err != nil {
 			t.Fatalf("cred[%d]: decode signature: %v", i, err)
 		}
-		digest := vcAttestationDigest(900_000_001, userAddr.Bytes[:], issuerAddr.Bytes[:], 0, cred.Schema, sum[:], nil)
+		digest := vcAttestationDigest(900_000_001, userAddr.Bytes[:], issuerAddr.Bytes[:], 0, cred.Schema, 1, sum[:], nil)
 		sig := &crypto.Signature{Variant: crypto.SignatureTypeEd25519, Bytes: sigBytes}
 		if err := sig.Verify(digest[:], issuerPub); err != nil {
 			t.Errorf("cred[%d]: signature verification failed: %v", i, err)
@@ -106,7 +106,7 @@ func TestBuildVcFlowCredentialsValidUntil(t *testing.T) {
 
 	sum := sha256.Sum256([]byte(creds[0].CredentialJSON))
 	sigBytes, _ := hex.DecodeString(creds[0].IssuerSignature)
-	digest := vcAttestationDigest(900_000_001, userAddr.Bytes[:], issuerAddr.Bytes[:], 0, creds[0].Schema, sum[:], &validUntil)
+	digest := vcAttestationDigest(900_000_001, userAddr.Bytes[:], issuerAddr.Bytes[:], 0, creds[0].Schema, 1, sum[:], &validUntil)
 	sig := &crypto.Signature{Variant: crypto.SignatureTypeEd25519, Bytes: sigBytes}
 	if err := sig.Verify(digest[:], issuerPub); err != nil {
 		t.Errorf("signature with expiry verification failed: %v", err)
@@ -131,7 +131,7 @@ func TestBuildVcFlowCredentialsZeroMeansNoExpiry(t *testing.T) {
 	sum := sha256.Sum256([]byte(creds[0].CredentialJSON))
 	sigBytes, _ := hex.DecodeString(creds[0].IssuerSignature)
 	// 摘要须按「不过期」(nil)计算——若按 Some(0) 计算,链上验签会失败
-	digest := vcAttestationDigest(900_000_001, userAddr.Bytes[:], issuerAddr.Bytes[:], 0, creds[0].Schema, sum[:], nil)
+	digest := vcAttestationDigest(900_000_001, userAddr.Bytes[:], issuerAddr.Bytes[:], 0, creds[0].Schema, 1, sum[:], nil)
 	sig := &crypto.Signature{Variant: crypto.SignatureTypeEd25519, Bytes: sigBytes}
 	if err := sig.Verify(digest[:], issuerPub); err != nil {
 		t.Errorf("zero validUntil signature should verify against no-expiry digest: %v", err)

@@ -28,6 +28,11 @@
           "type": "String"
         },
         {
+          "name": "serial",
+          "role": "input",
+          "type": "u64"
+        },
+        {
           "name": "credential_hash",
           "role": "input",
           "type": "B256"
@@ -56,14 +61,9 @@
           "type": "Signer"
         },
         {
-          "name": "issuer",
+          "name": "credential_id",
           "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
+          "type": "array<u8;16>"
         }
       ],
       "discriminator": 51077,
@@ -84,15 +84,20 @@
           "type": "Address"
         },
         {
-          "name": "credential_schema",
+          "name": "credential_id",
           "role": "input",
-          "type": "String"
+          "type": "array<u8;16>"
+        },
+        {
+          "name": "through_serial",
+          "role": "input",
+          "type": "u64"
         }
       ],
-      "discriminator": 38692,
-      "handler": "revoke_vc_attestation",
+      "discriminator": 10463,
+      "handler": "revoke_vc_through",
       "kind": "entry",
-      "name": "RevokeVcAttestation"
+      "name": "RevokeVcThrough"
     },
     {
       "args": [
@@ -109,7 +114,7 @@
         {
           "name": "credential_id",
           "role": "input",
-          "type": "String"
+          "type": "array<u8;16>"
         }
       ],
       "discriminator": 52523,
@@ -132,7 +137,7 @@
         {
           "name": "credential_id",
           "role": "input",
-          "type": "String"
+          "type": "array<u8;16>"
         }
       ],
       "discriminator": 10634,
@@ -143,9 +148,60 @@
     {
       "args": [
         {
+          "name": "issuer",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "schema",
+          "role": "input",
+          "type": "String"
+        },
+        {
+          "name": "uri",
+          "role": "input",
+          "type": "String"
+        }
+      ],
+      "discriminator": 49056,
+      "handler": "add_credential_schema",
+      "kind": "entry",
+      "name": "AddCredentialSchema"
+    },
+    {
+      "args": [
+        {
+          "name": "issuer",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "schema",
+          "role": "input",
+          "type": "String"
+        },
+        {
+          "name": "uri",
+          "role": "input",
+          "type": "String"
+        }
+      ],
+      "discriminator": 38812,
+      "handler": "update_credential_schema",
+      "kind": "entry",
+      "name": "UpdateCredentialSchema"
+    },
+    {
+      "args": [
+        {
           "name": "subject",
           "role": "signer",
           "type": "Signer"
+        },
+        {
+          "name": "key",
+          "role": "any_signer",
+          "type": "AnySigner"
         },
         {
           "name": "doc",
@@ -164,6 +220,11 @@
           "name": "subject",
           "role": "signer",
           "type": "Signer"
+        },
+        {
+          "name": "key",
+          "role": "any_signer",
+          "type": "AnySigner"
         },
         {
           "name": "doc",
@@ -189,9 +250,14 @@
           "type": "Signer"
         },
         {
-          "name": "input",
+          "name": "key",
+          "role": "any_signer",
+          "type": "AnySigner"
+        },
+        {
+          "name": "label",
           "role": "input",
-          "type": "DidKeyInput"
+          "type": "option<String>"
         }
       ],
       "discriminator": 24314,
@@ -215,15 +281,43 @@
           "type": "u8"
         },
         {
-          "name": "input",
+          "name": "key",
+          "role": "any_signer",
+          "type": "AnySigner"
+        },
+        {
+          "name": "label",
           "role": "input",
-          "type": "DidKeyInput"
+          "type": "option<String>"
         }
       ],
       "discriminator": 38726,
       "handler": "update_key",
       "kind": "entry",
       "name": "UpdateKey"
+    },
+    {
+      "args": [
+        {
+          "name": "subject",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "id",
+          "role": "input",
+          "type": "u8"
+        },
+        {
+          "name": "label",
+          "role": "input",
+          "type": "option<String>"
+        }
+      ],
+      "discriminator": 16211,
+      "handler": "update_key_label",
+      "kind": "entry",
+      "name": "UpdateKeyLabel"
     },
     {
       "args": [
@@ -331,10 +425,10 @@
           "type": "Signer"
         }
       ],
-      "discriminator": 6825,
-      "handler": "deactivate",
+      "discriminator": 25124,
+      "handler": "remove_alias",
       "kind": "entry",
-      "name": "Deactivate"
+      "name": "RemoveAlias"
     },
     {
       "args": [
@@ -358,85 +452,21 @@
       "args": [
         {
           "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "roles",
-          "role": "input",
-          "type": "vec<EntityRole>"
-        },
-        {
-          "name": "credential_schemas",
-          "role": "input",
-          "type": "vec<String>"
-        }
-      ],
-      "discriminator": 36868,
-      "handler": "register_organization",
-      "kind": "entry",
-      "name": "RegisterOrganization"
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "roles",
-          "role": "input",
-          "type": "vec<EntityRole>"
-        },
-        {
-          "name": "credential_schemas",
-          "role": "input",
-          "type": "vec<String>"
-        }
-      ],
-      "discriminator": 13927,
-      "handler": "update_organization_capabilities",
-      "kind": "entry",
-      "name": "UpdateOrganizationCapabilities"
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        }
-      ],
-      "discriminator": 48597,
-      "handler": "deactivate_organization",
-      "kind": "entry",
-      "name": "DeactivateOrganization"
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
           "role": "input",
           "type": "Address"
         },
         {
-          "name": "credential_schema",
+          "name": "credential_id",
           "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "issuer",
-          "role": "input",
-          "type": "Address"
+          "type": "array<u8;16>"
         }
       ],
-      "discriminator": 18681,
-      "handler": "vc_attestation_core",
+      "discriminator": 18675,
+      "handler": "vc_lifecycle",
       "kind": "view",
-      "name": "VcAttestationCore",
+      "name": "VcLifecycle",
       "returns": {
-        "type": "VcAttestationCore"
+        "type": "VcLifecycle"
       }
     },
     {
@@ -447,64 +477,17 @@
           "type": "Address"
         },
         {
-          "name": "credential_schema",
+          "name": "credential_id",
           "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "issuer",
-          "role": "input",
-          "type": "Address"
+          "type": "array<u8;16>"
         }
       ],
-      "discriminator": 41850,
-      "handler": "vc_attestation_lifecycle",
+      "discriminator": 26429,
+      "handler": "vc_attestation",
       "kind": "view",
-      "name": "VcAttestationLifecycle",
+      "name": "VcAttestation",
       "returns": {
-        "type": "VcAttestationLifecycle"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 57307,
-      "handler": "accepted_vc_issuer_index_meta",
-      "kind": "view",
-      "name": "AcceptedVcIssuerIndexMeta",
-      "returns": {
-        "type": "String"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 6419,
-      "handler": "accepted_vc_issuers",
-      "kind": "view",
-      "name": "AcceptedVcIssuers",
-      "returns": {
-        "type": "vec<AcceptedVcIssuer>"
+        "type": "VcAttestation"
       }
     },
     {
@@ -515,12 +498,12 @@
           "type": "Address"
         }
       ],
-      "discriminator": 48906,
-      "handler": "disclosed_vc_schemas",
+      "discriminator": 14046,
+      "handler": "disclosed_credential_ids",
       "kind": "view",
-      "name": "DisclosedVcSchemas",
+      "name": "DisclosedCredentialIds",
       "returns": {
-        "type": "vec<String>"
+        "type": "vec<array<u8;16>>"
       }
     },
     {
@@ -557,6 +540,70 @@
           "type": "Address"
         },
         {
+          "name": "credential_id",
+          "role": "input",
+          "type": "array<u8;16>"
+        }
+      ],
+      "discriminator": 27452,
+      "handler": "has_valid_credential",
+      "kind": "view",
+      "name": "HasValidCredential",
+      "returns": {
+        "type": "bool"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "credential_id",
+          "role": "input",
+          "type": "array<u8;16>"
+        }
+      ],
+      "discriminator": 11162,
+      "handler": "credential_metadata",
+      "kind": "view",
+      "name": "CredentialMetadata",
+      "returns": {
+        "type": "option<CredentialMetadata>"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "issuer",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 15937,
+      "handler": "credential_schemas",
+      "kind": "view",
+      "name": "CredentialSchemas",
+      "returns": {
+        "type": "vec<String>"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "credential_id",
+          "role": "input",
+          "type": "array<u8;16>"
+        }
+      ],
+      "discriminator": 42682,
+      "handler": "credential_definition",
+      "kind": "view",
+      "name": "CredentialDefinition",
+      "returns": {
+        "type": "CredentialDefinition"
+      }
+    },
+    {
+      "args": [
+        {
           "name": "issuer",
           "role": "input",
           "type": "Address"
@@ -567,12 +614,12 @@
           "type": "String"
         }
       ],
-      "discriminator": 18655,
-      "handler": "has_valid_vc_from_issuer",
+      "discriminator": 63370,
+      "handler": "credential_id",
       "kind": "view",
-      "name": "HasValidVcFromIssuer",
+      "name": "CredentialId",
       "returns": {
-        "type": "bool"
+        "type": "array<u8;16>"
       }
     },
     {
@@ -588,7 +635,7 @@
       "kind": "view",
       "name": "Core",
       "returns": {
-        "type": "DidCoreState"
+        "type": "DidSubject"
       }
     },
     {
@@ -764,22 +811,6 @@
     {
       "args": [
         {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 12471,
-      "handler": "deactivated",
-      "kind": "view",
-      "name": "Deactivated",
-      "returns": {
-        "type": "bool"
-      }
-    },
-    {
-      "args": [
-        {
           "name": "name",
           "role": "input",
           "type": "DidName"
@@ -791,91 +822,6 @@
       "name": "NameBinding",
       "returns": {
         "type": "DidNameBinding"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "credential_id",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 42682,
-      "handler": "credential_definition",
-      "kind": "view",
-      "name": "CredentialDefinition",
-      "returns": {
-        "type": "CredentialDefinition"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 6251,
-      "handler": "organization_capabilities",
-      "kind": "view",
-      "name": "OrganizationCapabilities",
-      "returns": {
-        "type": "OrganizationCapabilities"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 39483,
-      "handler": "organization_status",
-      "kind": "view",
-      "name": "OrganizationStatus",
-      "returns": {
-        "type": "OrganizationStatus"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 23820,
-      "handler": "organization_updated_at",
-      "kind": "view",
-      "name": "OrganizationUpdatedAt",
-      "returns": {
-        "type": "u64"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "issuer",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
-        }
-      ],
-      "discriminator": 63370,
-      "handler": "credential_id",
-      "kind": "view",
-      "name": "CredentialId",
-      "returns": {
-        "type": "String"
       }
     }
   ],
@@ -893,11 +839,6 @@
         {
           "fields": [],
           "kind": "unit",
-          "name": "Revoked"
-        },
-        {
-          "fields": [],
-          "kind": "unit",
           "name": "Frozen"
         }
       ]
@@ -905,8 +846,12 @@
     {
       "fields": [
         {
-          "name": "credential_schema",
-          "type": "String"
+          "name": "serial",
+          "type": "u64"
+        },
+        {
+          "name": "issuer_key_id",
+          "type": "u8"
         },
         {
           "name": "credential_hash",
@@ -915,51 +860,37 @@
         {
           "name": "valid_until_ms",
           "type": "option<u64>"
-        }
-      ],
-      "kind": "struct",
-      "name": "VcAttestationCore",
-      "typeTag": 13284599887158957426
-    },
-    {
-      "fields": [
+        },
         {
           "name": "status",
           "type": "VcStatus"
         },
         {
-          "name": "updated_at_ms",
+          "name": "disclosed_at_ms",
           "type": "u64"
         }
       ],
       "kind": "struct",
-      "name": "VcAttestationLifecycle",
-      "typeTag": 12816573726947866147
+      "name": "VcAttestation",
+      "typeTag": 8251968349961084937
     },
     {
       "fields": [
         {
-          "name": "issuer",
-          "type": "Address"
+          "name": "serial",
+          "type": "u64"
         },
         {
-          "name": "credential_hash",
-          "type": "B256"
-        }
-      ],
-      "kind": "struct",
-      "name": "AcceptedVcIssuer",
-      "typeTag": 5463606248591120631
-    },
-    {
-      "fields": [
-        {
-          "name": "credential_schema",
-          "type": "String"
+          "name": "issuer_key_id",
+          "type": "u8"
         },
         {
-          "name": "issuer",
-          "type": "Address"
+          "name": "credential_id",
+          "type": "array<u8;16>"
+        },
+        {
+          "name": "definition",
+          "type": "option<CredentialDefinition>"
         },
         {
           "name": "credential_hash",
@@ -983,6 +914,199 @@
       "typeTag": 12260028373739227139
     },
     {
+      "fields": [
+        {
+          "name": "issuer_key_id",
+          "type": "u8"
+        },
+        {
+          "name": "credential_hash",
+          "type": "B256"
+        },
+        {
+          "name": "valid_until_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "disclosed_at_ms",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SignedVc",
+      "typeTag": 14719157690212226009
+    },
+    {
+      "fields": [
+        {
+          "name": "signing_digest",
+          "type": "B256"
+        },
+        {
+          "name": "valid_until_ms",
+          "type": "option<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "WithdrawnVc",
+      "typeTag": 6299832642561142869
+    },
+    {
+      "kind": "enum",
+      "name": "VcPublication",
+      "typeTag": 7416751501332443549,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Closed"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "SignedVc"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Disclosed"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "WithdrawnVc"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Withdrawn"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "PublicationStatus",
+      "typeTag": 4670960293364988058,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Closed"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Disclosed"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Withdrawn"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "last_serial",
+          "type": "u64"
+        },
+        {
+          "name": "closed_through",
+          "type": "u64"
+        },
+        {
+          "name": "frozen",
+          "type": "bool"
+        },
+        {
+          "name": "publication",
+          "type": "PublicationStatus"
+        },
+        {
+          "name": "is_valid",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "VcLifecycle",
+      "typeTag": 5232337596375002463
+    },
+    {
+      "fields": [
+        {
+          "name": "state",
+          "type": "VcPublication"
+        }
+      ],
+      "kind": "struct",
+      "name": "VcContent",
+      "typeTag": 17230406317665260498
+    },
+    {
+      "fields": [
+        {
+          "name": "last_serial",
+          "type": "u64"
+        },
+        {
+          "name": "frozen",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "VcHistory",
+      "typeTag": 8607243395826069199
+    },
+    {
+      "fields": [
+        {
+          "name": "ids",
+          "type": "vec<array<u8;16>>"
+        }
+      ],
+      "kind": "struct",
+      "name": "DisclosedCredentials",
+      "typeTag": 15672255345035240492
+    },
+    {
+      "fields": [
+        {
+          "name": "schemas",
+          "type": "vec<String>"
+        }
+      ],
+      "kind": "struct",
+      "name": "CredentialSchemas",
+      "typeTag": 17332869176282480459
+    },
+    {
+      "fields": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "credential_schema",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "CredentialDefinition",
+      "typeTag": 16897828902719275228
+    },
+    {
+      "fields": [
+        {
+          "name": "uri",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "CredentialMetadata",
+      "typeTag": 11615264466861252540
+    },
+    {
       "kind": "enum",
       "name": "DidSubjectType",
       "typeTag": 9478614490553199961,
@@ -998,9 +1122,14 @@
           "name": "Organization"
         },
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Community"
+          "fields": [
+            {
+              "name": "0",
+              "type": "u8"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Application"
         }
       ]
     },
@@ -1018,21 +1147,6 @@
       "kind": "struct",
       "name": "DidSubject",
       "typeTag": 416089716071506385
-    },
-    {
-      "fields": [
-        {
-          "name": "public_key",
-          "type": "PublicKey"
-        },
-        {
-          "name": "label",
-          "type": "option<String>"
-        }
-      ],
-      "kind": "struct",
-      "name": "DidKeyInput",
-      "typeTag": 15014017011896880766
     },
     {
       "fields": [
@@ -1094,10 +1208,6 @@
           "type": "DidSubject"
         },
         {
-          "name": "controller",
-          "type": "Address"
-        },
-        {
           "name": "keys",
           "type": "vec<DidKey>"
         },
@@ -1116,10 +1226,6 @@
         {
           "name": "updated_at_ms",
           "type": "u64"
-        },
-        {
-          "name": "deactivated",
-          "type": "bool"
         }
       ],
       "kind": "struct",
@@ -1133,8 +1239,8 @@
           "type": "DidSubjectType"
         },
         {
-          "name": "keys",
-          "type": "vec<DidKeyInput>"
+          "name": "key_label",
+          "type": "option<String>"
         },
         {
           "name": "services",
@@ -1182,27 +1288,8 @@
     {
       "fields": [
         {
-          "name": "subject",
-          "type": "DidSubject"
-        },
-        {
-          "name": "controller",
-          "type": "Address"
-        }
-      ],
-      "kind": "struct",
-      "name": "DidCoreState",
-      "typeTag": 4816427468430260189
-    },
-    {
-      "fields": [
-        {
-          "name": "initialized",
-          "type": "bool"
-        },
-        {
-          "name": "key_ids",
-          "type": "bytes"
+          "name": "bitmap",
+          "type": "u16"
         }
       ],
       "kind": "struct",
@@ -1212,12 +1299,8 @@
     {
       "fields": [
         {
-          "name": "initialized",
-          "type": "bool"
-        },
-        {
-          "name": "service_ids",
-          "type": "bytes"
+          "name": "bitmap",
+          "type": "u32"
         }
       ],
       "kind": "struct",
@@ -1226,10 +1309,6 @@
     },
     {
       "fields": [
-        {
-          "name": "initialized",
-          "type": "bool"
-        },
         {
           "name": "alias",
           "type": "option<DidName>"
@@ -1242,10 +1321,6 @@
     {
       "fields": [
         {
-          "name": "initialized",
-          "type": "bool"
-        },
-        {
           "name": "avatar_uri",
           "type": "String"
         }
@@ -1256,67 +1331,35 @@
     },
     {
       "kind": "enum",
-      "name": "EntityRole",
-      "typeTag": 2513156503778733663,
+      "name": "DidCoreData",
+      "typeTag": 9100860911640303648,
       "variants": [
         {
           "fields": [],
           "kind": "unit",
-          "name": "VcIssuer"
+          "name": "Missing"
         },
         {
           "fields": [],
           "kind": "unit",
-          "name": "KycProvider"
+          "name": "Personal"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Organization"
+        },
+        {
+          "fields": [
+            {
+              "name": "app_id",
+              "type": "u8"
+            }
+          ],
+          "kind": "struct",
+          "name": "Application"
         }
       ]
-    },
-    {
-      "kind": "enum",
-      "name": "OrganizationStatus",
-      "typeTag": 597923890167821929,
-      "variants": [
-        {
-          "fields": [],
-          "kind": "unit",
-          "name": "Active"
-        },
-        {
-          "fields": [],
-          "kind": "unit",
-          "name": "Deactivated"
-        }
-      ]
-    },
-    {
-      "fields": [
-        {
-          "name": "roles",
-          "type": "vec<EntityRole>"
-        },
-        {
-          "name": "credential_schemas",
-          "type": "vec<String>"
-        }
-      ],
-      "kind": "struct",
-      "name": "OrganizationCapabilities",
-      "typeTag": 4475269952521160741
-    },
-    {
-      "fields": [
-        {
-          "name": "issuer",
-          "type": "Address"
-        },
-        {
-          "name": "credential_schema",
-          "type": "String"
-        }
-      ],
-      "kind": "struct",
-      "name": "CredentialDefinition",
-      "typeTag": 16303250594096098228
     },
     {
       "kind": "builtin",
@@ -1350,11 +1393,6 @@
     },
     {
       "kind": "builtin",
-      "name": "bytes",
-      "typeTag": 10405529814227927951
-    },
-    {
-      "kind": "builtin",
       "name": "u16",
       "typeTag": 5558799945458185151
     },
@@ -1376,34 +1414,43 @@
   ],
   "resources": [
     {
-      "name": "_VcAttestationCore",
-      "type": "VcAttestationCore",
-      "typeTag": 13284599887158957426
+      "name": "_VcHistory",
+      "type": "VcHistory",
+      "typeTag": 8607243395826069199
     },
     {
-      "name": "_VcAttestationLifecycle",
-      "type": "VcAttestationLifecycle",
-      "typeTag": 12816573726947866147
+      "name": "_VcAttestation",
+      "ttl": {
+        "gc": true,
+        "source": "value.expiry()"
+      },
+      "type": "VcContent",
+      "typeTag": 17230406317665260498
     },
     {
-      "name": "_AcceptedVcIssuerIndexMeta",
-      "type": "String",
-      "typeTag": 8566531010829758022
+      "name": "_DisclosedCredentials",
+      "type": "DisclosedCredentials",
+      "typeTag": 15672255345035240492
     },
     {
-      "name": "_AcceptedVcIssuers",
-      "type": "vec<AcceptedVcIssuer>",
-      "typeTag": 13749091394093327390
+      "name": "_CredentialSchemas",
+      "type": "CredentialSchemas",
+      "typeTag": 17332869176282480459
     },
     {
-      "name": "_DisclosedVcSchemas",
-      "type": "vec<String>",
-      "typeTag": 2316261776970198819
+      "name": "_CredentialDefinition",
+      "type": "CredentialDefinition",
+      "typeTag": 16897828902719275228
+    },
+    {
+      "name": "_CredentialMetadata",
+      "type": "CredentialMetadata",
+      "typeTag": 11615264466861252540
     },
     {
       "name": "_DidCore",
-      "type": "DidCoreState",
-      "typeTag": 4816427468430260189
+      "type": "DidCoreData",
+      "typeTag": 9100860911640303648
     },
     {
       "name": "_DidKeyIndex",
@@ -1441,34 +1488,9 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_DidDeactivate",
-      "type": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
       "name": "_NameBinding",
       "type": "DidNameBinding",
       "typeTag": 9074654765198733705
-    },
-    {
-      "name": "_OrganizationCapabilities",
-      "type": "OrganizationCapabilities",
-      "typeTag": 4475269952521160741
-    },
-    {
-      "name": "_CredentialDefinition",
-      "type": "CredentialDefinition",
-      "typeTag": 16303250594096098228
-    },
-    {
-      "name": "_OrganizationStatus",
-      "type": "OrganizationStatus",
-      "typeTag": 597923890167821929
-    },
-    {
-      "name": "_OrganizationUpdatedAt",
-      "type": "u64",
-      "typeTag": 5563585020063213298
     }
   ],
   "constants": [
@@ -1481,6 +1503,11 @@
       "name": "MAX_CREDENTIAL_SCHEMAS",
       "type": "usize",
       "value": 32
+    },
+    {
+      "name": "MAX_CREDENTIAL_METADATA_LEN",
+      "type": "usize",
+      "value": 512
     }
   ],
   "errors": [
@@ -1493,11 +1520,6 @@
       "code": 1025,
       "message": "DID not found for subject: {0:?}",
       "name": "DidNotFound"
-    },
-    {
-      "code": 1026,
-      "message": "DID is deactivated: {0:?}",
-      "name": "DidDeactivated"
     },
     {
       "code": 1027,
@@ -1515,24 +1537,9 @@
       "name": "NameNotFound"
     },
     {
-      "code": 1030,
-      "message": "Organization profile not found: {0:?}",
-      "name": "OrganizationNotFound"
-    },
-    {
-      "code": 1031,
-      "message": "Organization already registered: {0:?}",
-      "name": "OrganizationAlreadyExists"
-    },
-    {
       "code": 1032,
-      "message": "VC attestation not found: subject={0:?}, issuer={1:?}",
+      "message": "VC attestation not found: subject={0:?}, credential_id={1:?}",
       "name": "VcAttestationNotFound"
-    },
-    {
-      "code": 1033,
-      "message": "VC issuer DID does not exist or is deactivated: {0:?}",
-      "name": "IssuerDidNotActive"
     },
     {
       "code": 1034,
@@ -1586,7 +1593,7 @@
     },
     {
       "code": 1044,
-      "message": "DID avatar URI length must be between 1 and 512 bytes",
+      "message": "DID avatar URI length must not exceed 512 bytes",
       "name": "InvalidAvatarUri"
     },
     {
@@ -1625,28 +1632,8 @@
       "name": "DidServiceResourceMismatch"
     },
     {
-      "code": 1052,
-      "message": "Organization registration requires an organization DID: {0:?}",
-      "name": "OrganizationDidRequired"
-    },
-    {
-      "code": 1053,
-      "message": "Organization is permanently deactivated: {0:?}",
-      "name": "OrganizationDeactivated"
-    },
-    {
-      "code": 1054,
-      "message": "Organization role count is invalid",
-      "name": "InvalidOrganizationRoleCount"
-    },
-    {
-      "code": 1055,
-      "message": "Organization roles must be unique",
-      "name": "DuplicateOrganizationRole"
-    },
-    {
       "code": 1056,
-      "message": "Organization credential schema count exceeds the limit",
+      "message": "Credential schema count exceeds the limit",
       "name": "TooManyCredentialSchemas"
     },
     {
@@ -1656,13 +1643,8 @@
     },
     {
       "code": 1058,
-      "message": "Organization credential schemas must be unique",
+      "message": "Credential schemas must be unique",
       "name": "DuplicateCredentialSchema"
-    },
-    {
-      "code": 1059,
-      "message": "VC issuer or KYC provider must declare a credential schema",
-      "name": "IssuerCredentialSchemaRequired"
     },
     {
       "code": 1060,
@@ -1670,29 +1652,9 @@
       "name": "CredentialIdCollision"
     },
     {
-      "code": 1061,
-      "message": "Credential ID is invalid",
-      "name": "InvalidCredentialId"
-    },
-    {
       "code": 1062,
-      "message": "Credential definition not found: {0}",
+      "message": "Credential definition not found: {0:?}",
       "name": "CredentialDefinitionNotFound"
-    },
-    {
-      "code": 1063,
-      "message": "Credential schema index does not match the requested schema",
-      "name": "CredentialSchemaMismatch"
-    },
-    {
-      "code": 1064,
-      "message": "Accepted VC issuer count exceeds the limit",
-      "name": "TooManyAcceptedVcIssuers"
-    },
-    {
-      "code": 1065,
-      "message": "Disclosed VC schema count exceeds the limit",
-      "name": "TooManyDisclosedVcSchemas"
     },
     {
       "code": 1066,
@@ -1700,14 +1662,9 @@
       "name": "VcAttestationNotCurrentlyValid"
     },
     {
-      "code": 1067,
-      "message": "VC acceptance index does not exist for subject",
-      "name": "VcAcceptanceIndexNotFound"
-    },
-    {
       "code": 1068,
-      "message": "VC issuer is not in the subject acceptance index",
-      "name": "VcIssuerNotAccepted"
+      "message": "VC disclosure not found",
+      "name": "VcDisclosureNotFound"
     },
     {
       "code": 1069,
@@ -1718,16 +1675,6 @@
       "code": 1070,
       "message": "VC issuer DID key was not found: issuer={0:?}, key_id={1}",
       "name": "VcIssuerKeyNotFound"
-    },
-    {
-      "code": 1071,
-      "message": "VC attestation already exists with different immutable content",
-      "name": "VcAttestationAlreadyExists"
-    },
-    {
-      "code": 1072,
-      "message": "VC attestation has been permanently revoked",
-      "name": "VcAttestationRevoked"
     },
     {
       "code": 1073,
@@ -1746,8 +1693,53 @@
     },
     {
       "code": 1076,
-      "message": "Community DIDs are managed by Social",
-      "name": "SocialCommunityRequired"
+      "message": "Application DID requires its managing app",
+      "name": "ApplicationControlRequired"
+    },
+    {
+      "code": 1077,
+      "message": "Dynamic credential does not support VC operations",
+      "name": "DynamicCredentialUnsupported"
+    },
+    {
+      "code": 1078,
+      "message": "Dynamic credential schema unavailable",
+      "name": "DynamicSchemaUnavailable"
+    },
+    {
+      "code": 1079,
+      "message": "Dynamic credential provider mismatch",
+      "name": "DynamicCredentialProviderMismatch"
+    },
+    {
+      "code": 1080,
+      "message": "Dynamic credential verification failed",
+      "name": "DynamicCredentialVerificationFailed"
+    },
+    {
+      "code": 1081,
+      "message": "Invalid credential metadata URI or JSON",
+      "name": "InvalidCredentialMetadata"
+    },
+    {
+      "code": 1082,
+      "message": "VC expiry rejected",
+      "name": "VcExpiryRejected"
+    },
+    {
+      "code": 1083,
+      "message": "Invalid VC serial",
+      "name": "InvalidVcSerial"
+    },
+    {
+      "code": 1084,
+      "message": "VC serial is permanently closed",
+      "name": "VcSerialClosed"
+    },
+    {
+      "code": 1085,
+      "message": "VC serial is bound to a different statement",
+      "name": "VcSerialConflict"
     }
   ]
 }

@@ -136,12 +136,21 @@ func TestAddressFromRelaxedError(t *testing.T) {
 }
 
 func TestAddressReservedSpaceWithoutValidSeedChecksum(t *testing.T) {
-	address := crypto.NewAddressFromAppSeed(crypto.ContractAppID, 1)
+	address := crypto.NewAddressFromAppSeed(8, 1)
 	address.Bytes[19] ^= 1
 
-	_, _, ok := address.AppSeed()
+	_, ok := address.U64Seed()
 	assert.False(t, ok)
 	assert.True(t, address.IsAppReserved())
+	assert.True(t, address.IsNativePDA())
+	assert.False(t, address.IsContract())
+	assert.False(t, address.IsCryptoAddress())
+	appID, ok := address.AppID()
+	assert.True(t, ok)
+	assert.Equal(t, uint8(8), appID)
+	kind, ok := address.PdaKind()
+	assert.True(t, ok)
+	assert.Equal(t, crypto.PdaKindU64, kind)
 
 	restored, err := crypto.NewAddressFromBytes(address.Bytes[:])
 	assert.NoError(t, err)
@@ -153,29 +162,53 @@ func TestAddressReservedSpaceWithoutValidSeedChecksum(t *testing.T) {
 }
 
 func TestAddressSeedReservationChecksEntireChecksum(t *testing.T) {
-	for appID := 0; appID <= 255; appID++ {
+	for appID := 0; appID < int(crypto.ContractAppID); appID++ {
 		for _, seed := range []uint64{0, 1, math.MaxUint64} {
 			address := crypto.NewAddressFromAppSeed(uint8(appID), seed)
 
-			gotAppID, gotSeed, ok := address.AppSeed()
+			var seedBytes [8]byte
+			binary.BigEndian.PutUint64(seedBytes[:], seed)
+			hash := crypto.Hash32(crypto.SeedAddressDomainBytes, []byte{uint8(appID), byte(crypto.PdaKindU64)}, seedBytes[:])
+
+			assert.Equal(t, [3]byte{0xFF, uint8(appID), byte(crypto.PdaKindU64)}, [3]byte(address.Bytes[:3]))
+			assert.Equal(t, seedBytes[:], address.Bytes[3:11])
+			assert.Equal(t, hash[:9], address.Bytes[11:])
+
+			gotSeed, ok := address.U64Seed()
+			assert.True(t, ok)
+			assert.Equal(t, seed, gotSeed)
+			gotAppID, ok := address.AppID()
 			assert.True(t, ok)
 			assert.Equal(t, uint8(appID), gotAppID)
-			assert.Equal(t, seed, gotSeed)
+			kind, ok := address.PdaKind()
+			assert.True(t, ok)
+			assert.Equal(t, crypto.PdaKindU64, kind)
 			assert.True(t, address.IsAppReserved())
+			assert.True(t, address.IsNativePDA())
+			assert.False(t, address.IsContract())
+			assert.False(t, address.IsCryptoAddress())
 
-			for index := 9; index < crypto.AddressRawLen; index++ {
+			for index := 3; index < crypto.AddressRawLen; index++ {
 				corrupted := *address
 				corrupted.Bytes[index] ^= 1
 
-				_, _, ok := corrupted.AppSeed()
+				_, ok := corrupted.U64Seed()
 				assert.False(t, ok)
-				assert.Equal(t, uint8(appID) == crypto.ContractAppID, corrupted.IsAppReserved())
+				assert.True(t, corrupted.IsAppReserved())
+				assert.True(t, corrupted.IsNativePDA())
+				gotAppID, ok := corrupted.AppID()
+				assert.True(t, ok)
+				assert.Equal(t, uint8(appID), gotAppID)
+				kind, ok := corrupted.PdaKind()
+				assert.True(t, ok)
+				assert.Equal(t, crypto.PdaKindU64, kind)
 			}
 		}
 	}
 
 	var zero crypto.Address
 	assert.False(t, zero.IsAppReserved())
+	assert.False(t, zero.IsCryptoAddress())
 }
 
 func TestAddressPublicKeyRetry(t *testing.T) {
@@ -264,29 +297,137 @@ func TestAddressAllPublicKeyTypesDeriveOnlyOrdinary(t *testing.T) {
 }
 
 func TestAddressFromAppSeedDeterministicAndScoped(t *testing.T) {
-	a1 := crypto.NewAddressFromAppSeed(255, 1)
-	a2 := crypto.NewAddressFromAppSeed(255, 1)
-	a3 := crypto.NewAddressFromAppSeed(255, 2)
+	a1 := crypto.NewAddressFromAppSeed(254, 1)
+	a2 := crypto.NewAddressFromAppSeed(254, 1)
+	a3 := crypto.NewAddressFromAppSeed(254, 2)
 	a4 := crypto.NewAddressFromAppSeed(2, 1)
 
 	assert.Equal(t, *a1, *a2)
 	assert.NotEqual(t, *a1, *a3)
 	assert.NotEqual(t, *a1, *a4)
 
-	appID, seed, ok := a1.AppSeed()
+	appID, ok := a1.AppID()
 	assert.True(t, ok)
-	assert.Equal(t, uint8(255), appID)
+	assert.Equal(t, uint8(254), appID)
+	seed, ok := a1.U64Seed()
+	assert.True(t, ok)
 	assert.Equal(t, uint64(1), seed)
 
-	appID, seed, ok = a4.AppSeed()
+	appID, ok = a4.AppID()
 	assert.True(t, ok)
 	assert.Equal(t, uint8(2), appID)
+	seed, ok = a4.U64Seed()
+	assert.True(t, ok)
 	assert.Equal(t, uint64(1), seed)
 
 	edAddress, err := crypto.NewAddressFromPublicKey(&crypto.PublicKey{Variant: crypto.PublicKeyTypeEd25519, Bytes: make([]byte, crypto.PublicKeyEd25519Size)})
 	assert.NoError(t, err)
-	_, _, ok = edAddress.AppSeed()
+	_, ok = edAddress.U64Seed()
 	assert.False(t, ok)
+	_, ok = edAddress.AppID()
+	assert.False(t, ok)
+	assert.True(t, edAddress.IsCryptoAddress())
+}
+
+// TestAddressMip4PdaVectors pins the MIP-4 v4 derivation vectors from
+// milon crates/crypto/src/address.rs::mip4_pda_vectors.
+func TestAddressMip4PdaVectors(t *testing.T) {
+	var bytes32 [32]byte
+	for i := range bytes32 {
+		bytes32[i] = byte(i + 1)
+	}
+
+	u64Address := crypto.NewAddressFromAppSeed(8, 0x0102030405060708)
+	assert.Equal(t, "ff0800010203040506070866465c7282e011a1bc", u64Address.ToHex())
+
+	bytes32Address := crypto.NewAddressFromAppSeed32(8, bytes32)
+	assert.Equal(t, "ff0801441c53e889865f4d0c373d653160c04f8e", bytes32Address.ToHex())
+}
+
+func TestAddressFromAppSeed32IsScopedAndNotRecoverable(t *testing.T) {
+	var seed [32]byte
+	for i := range seed {
+		seed[i] = 7
+	}
+
+	for app := 0; app < int(crypto.ContractAppID); app++ {
+		address := crypto.NewAddressFromAppSeed32(uint8(app), seed)
+		hash := crypto.Hash32(crypto.SeedAddressDomainBytes, []byte{uint8(app), byte(crypto.PdaKindBytes32)}, seed[:])
+
+		assert.Equal(t, [3]byte{0xFF, uint8(app), byte(crypto.PdaKindBytes32)}, [3]byte(address.Bytes[:3]))
+		assert.Equal(t, hash[:17], address.Bytes[3:])
+
+		kind, ok := address.PdaKind()
+		assert.True(t, ok)
+		assert.Equal(t, crypto.PdaKindBytes32, kind)
+		appID, ok := address.AppID()
+		assert.True(t, ok)
+		assert.Equal(t, uint8(app), appID)
+		assert.True(t, address.IsAppReserved())
+		assert.True(t, address.IsNativePDA())
+		assert.False(t, address.IsContract())
+		assert.False(t, address.IsCryptoAddress())
+		_, ok = address.U64Seed()
+		assert.False(t, ok)
+	}
+}
+
+func TestAddressUnknownPdaKindsRemainReserved(t *testing.T) {
+	for kind := 2; kind <= 255; kind++ {
+		address := *crypto.NewAddressFromAppSeed(8, 42)
+		address.Bytes[2] = byte(kind)
+
+		assert.True(t, address.IsAppReserved())
+		assert.True(t, address.IsNativePDA())
+		appID, ok := address.AppID()
+		assert.True(t, ok)
+		assert.Equal(t, uint8(8), appID)
+		_, ok = address.PdaKind()
+		assert.False(t, ok)
+		_, ok = address.U64Seed()
+		assert.False(t, ok)
+	}
+}
+
+func TestAddressContractIDCannotDerive(t *testing.T) {
+	assert.PanicsWithValue(t, "reserved App ID", func() {
+		crypto.NewAddressFromAppSeed(crypto.ContractAppID, 0)
+	})
+	assert.PanicsWithValue(t, "reserved App ID", func() {
+		_ = crypto.NewAddressFromAppSeed32(crypto.ContractAppID, [32]byte{})
+	})
+}
+
+func TestAddressContractNamespace(t *testing.T) {
+	var contract crypto.Address
+	for i := range contract.Bytes {
+		contract.Bytes[i] = 0xFF
+	}
+
+	assert.True(t, contract.IsContract())
+	assert.True(t, contract.IsAppReserved())
+	assert.False(t, contract.IsNativePDA())
+	assert.False(t, contract.IsCryptoAddress())
+	_, ok := contract.AppID()
+	assert.False(t, ok)
+	_, ok = contract.PdaKind()
+	assert.False(t, ok)
+	_, ok = contract.U64Seed()
+	assert.False(t, ok)
+}
+
+func TestAddressIsCryptoAddress(t *testing.T) {
+	var zero crypto.Address
+	assert.False(t, zero.IsCryptoAddress())
+
+	var ordinary crypto.Address
+	for i := range ordinary.Bytes {
+		ordinary.Bytes[i] = 1
+	}
+	assert.True(t, ordinary.IsCryptoAddress())
+	assert.False(t, ordinary.IsAppReserved())
+
+	assert.False(t, crypto.NewAddressFromAppSeed(8, 1).IsCryptoAddress())
 }
 
 // findReservedFirstCandidate returns a 32-byte fixture whose first address

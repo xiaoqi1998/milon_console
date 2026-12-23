@@ -16,13 +16,13 @@ import (
 // socialSeedApp social 域 app 名。
 const socialSeedApp = "social"
 
-// seedNextFreeSourceAppID 源应用自增 ID 探测:从 1 起逐个调 SourceApp view,
-// 第一个「不存在」处返回该 ID(下一个可用位)。仅源应用仍是 u32 自增
-// (2026-12-11 协议:社区已 DID 化,不再适用探测)。
+// seedNextFreeSourceAppID 源应用自增 ID 探测:从 1 起逐个调 GetOrigin view,
+// 第一个「不存在」处返回该 ID(下一个可用位)。
+// 2026-12-23 SDK 同步：SourceApp → Origin 改名，view 参数 source_app_id → origin_id。
 func (r *seedRunner) seedNextFreeSourceAppID(max int) uint64 {
 	for id := uint64(1); id <= uint64(max); id++ {
 		// err=nil 也可能是链端 Err 载荷({Message,Code} map)——必须 flowViewOK 判定
-		if v, err := flowCallView(r.mc, socialSeedApp, "SourceApp", provider.Args{"source_app_id": id}); err != nil || !flowViewOK(v) {
+		if v, err := flowCallView(r.mc, socialSeedApp, "GetOrigin", provider.Args{"origin_id": id}); err != nil || !flowViewOK(v) {
 			return id // 第一个查不到的 = 空位
 		}
 	}
@@ -144,40 +144,44 @@ func actSocSponsor(x *seedActCtx) seedStepOutcome {
 	if want == 0 {
 		return seedStepOutcome{Err: fmt.Errorf("赞助注资: admin 余额不足"), Class: seedErrDeferred}
 	}
-	txHash, err := seedSendSingle(r.mc, socialSeedApp, "CreateFollowSponsor", provider.Args{
+	// 2026-12-23 SDK 同步：CreateFollowSponsor → FundFollowSponsor(owner, amount)。
+	txHash, err := seedSendSingle(r.mc, socialSeedApp, "FundFollowSponsor", provider.Args{
 		"owner": admin.Address, "amount": want,
 	}, admin)
 	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("create_sponsor: %w", err)}
+		return seedStepOutcome{Err: fmt.Errorf("fund_sponsor: %w", err)}
 	}
-	x.pushTx(txHash, "CreateFollowSponsor")
-	// 赞助关注:follower 经赞助池关注 admin
-	txHash2, err := seedSendSingle(r.mc, socialSeedApp, "FollowSponsored", provider.Args{
-		"follower": follower.Address, "target": admin.Address,
-	}, follower)
-	if err != nil {
-		r.logf("    ⚠ FollowSponsored 失败(容忍,继续关池): %v", err)
-	} else {
-		x.pushTx(txHash2, "FollowSponsored")
-	}
-	// 关池取回:池地址从 FollowSponsorAddress view 反查(CreateFollowSponsor
-	// 的返回值不进回执,批2 冒烟实证缺 sponsor 参数被拒)
+	x.pushTx(txHash, "FundFollowSponsor")
+	// 关池取回:池地址从 FollowSponsorAddress view 反查
 	sponsorAddr := ""
 	if v, verr := flowCallView(r.mc, socialSeedApp, "FollowSponsorAddress", provider.Args{"target": admin.Address}); verr == nil {
 		if s, ok := v.(string); ok {
 			sponsorAddr = s
 		}
 	}
+	// 赞助关注:follower 经赞助池关注 admin（2026-12-23 SDK 同步：FollowSponsored 新增 sponsor 参数）
+	if sponsorAddr != "" {
+		if txHash2, err := seedSendSingle(r.mc, socialSeedApp, "FollowSponsored", provider.Args{
+			"follower": follower.Address, "target": admin.Address, "sponsor": sponsorAddr,
+		}, follower); err != nil {
+			r.logf("    ⚠ FollowSponsored 失败(容忍,继续关池): %v", err)
+		} else {
+			x.pushTx(txHash2, "FollowSponsored")
+		}
+	} else {
+		r.logf("    ⚠ 赞助池地址反查空,跳过 FollowSponsored")
+	}
 	if sponsorAddr == "" {
-		// 反查空=Address 返回解码形态未知(实测校准点)——建池+赞助关注已达成,
+		// 反查空=Address 返回解码形态未知(实测校准点)——建池已达成,
 		// 关池容忍跳过(资金留在池里,不影响其他动作)
 		r.logf("    ⚠ 赞助池地址反查空,跳过关池(建池与赞助关注已达成)")
 		return x.ok(fmt.Sprintf("赞助池 建→关注(注资 %d,关池跳过:池地址反查空)", want), x.txData(map[string]any{
 			"amount": want, "follower": follower.Name,
 		}))
 	}
+	// 2026-12-23 SDK 同步：CloseFollowSponsor(owner) 不再需要 sponsor 参数。
 	txHash3, err := seedSendSingle(r.mc, socialSeedApp, "CloseFollowSponsor", provider.Args{
-		"owner": admin.Address, "sponsor": sponsorAddr,
+		"owner": admin.Address,
 	}, admin)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("close_sponsor: %w", err)}
@@ -244,47 +248,49 @@ func actSocSourceApp(x *seedActCtx) seedStepOutcome {
 	} else {
 		r.logf("    + owner(%s) 组织 DID 就绪", admin.Name)
 	}
+	// 2026-12-23 SDK 同步：RegisterSourceApp(owner, uri) → RegisterOrigin(owner)（Origin 不再带 uri，
+	// origin_id 由链自增分配，仍用 GetOrigin 空位探测猜下一个 id）。后续指令 source_app_id → origin_id。
 	appID := r.seedNextFreeSourceAppID(64)
 	if appID == 0 {
-		return x.skip("未探测到可用 source_app_id(1..64 全占用)")
+		return x.skip("未探测到可用 origin_id(1..64 全占用)")
 	}
-	txHash, err := seedSendSingle(r.mc, socialSeedApp, "RegisterSourceApp", provider.Args{
-		"owner": admin.Address, "uri": "https://app.milon.dev/seed-" + fmt.Sprint(appID) + ".json",
+	txHash, err := seedSendSingle(r.mc, socialSeedApp, "RegisterOrigin", provider.Args{
+		"owner": admin.Address,
 	}, admin)
 	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("register_source_app: %w", err)}
+		return seedStepOutcome{Err: fmt.Errorf("register_origin: %w", err)}
 	}
-	x.pushTx(txHash, "RegisterSourceApp")
-	detail := []string{fmt.Sprintf("注册 id=%d", appID)}
+	x.pushTx(txHash, "RegisterOrigin")
+	detail := []string{fmt.Sprintf("注册 origin_id≈%d", appID)}
 	// 加发布者
-	txHash2, err := seedSendSingle(r.mc, socialSeedApp, "AddSourceAppPublisher", provider.Args{
-		"owner": admin.Address, "source_app_id": appID, "publisher": publisher.Address,
+	txHash2, err := seedSendSingle(r.mc, socialSeedApp, "AddOriginPublisher", provider.Args{
+		"owner": admin.Address, "origin_id": appID, "publisher": publisher.Address,
 	}, admin)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("add_publisher: %w", err)}
 	}
-	x.pushTx(txHash2, "AddSourceAppPublisher")
+	x.pushTx(txHash2, "AddOriginPublisher")
 	detail = append(detail, "发布者 "+publisher.Name)
 	// 回读
 	isPub := false
-	if v, verr := flowCallView(r.mc, socialSeedApp, "IsSourceAppPublisher", provider.Args{
-		"source_app_id": appID, "publisher": publisher.Address}); verr == nil {
+	if v, verr := flowCallView(r.mc, socialSeedApp, "IsOriginPublisher", provider.Args{
+		"origin_id": appID, "publisher": publisher.Address}); verr == nil {
 		if b, ok := v.(bool); ok {
 			isPub = b
 		}
 	}
 	detail = append(detail, fmt.Sprintf("回读=%v", isPub))
 	// 移除发布者(owner 自身不可移除)
-	txHash3, err := seedSendSingle(r.mc, socialSeedApp, "RemoveSourceAppPublisher", provider.Args{
-		"owner": admin.Address, "source_app_id": appID, "publisher": publisher.Address,
+	txHash3, err := seedSendSingle(r.mc, socialSeedApp, "RemoveOriginPublisher", provider.Args{
+		"owner": admin.Address, "origin_id": appID, "publisher": publisher.Address,
 	}, admin)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("remove_publisher: %w", err)}
 	}
-	x.pushTx(txHash3, "RemoveSourceAppPublisher")
+	x.pushTx(txHash3, "RemoveOriginPublisher")
 	detail = append(detail, "移除发布者")
 	return x.ok(strings.Join(detail, " → "), x.txData(map[string]any{
-		"sourceAppId": appID, "publisher": publisher.Name, "readback": isPub,
+		"originId": appID, "publisher": publisher.Name, "readback": isPub,
 	}))
 }
 
@@ -341,9 +347,9 @@ func actSocCommunity(x *seedActCtx) seedStepOutcome {
 			r.logf("    ⚠ join %s: %v(容忍)", u.Name, err)
 		}
 	}
-	// 回读
+	// 回读（2026-12-23 SDK 同步：CommunityMembership → IsCommunityMember）
 	isMember := false
-	if v, verr := flowCallView(r.mc, socialSeedApp, "CommunityMembership", provider.Args{
+	if v, verr := flowCallView(r.mc, socialSeedApp, "IsCommunityMember", provider.Args{
 		"community_did": commDid, "member": joiner.Address}); verr == nil {
 		if b, ok := v.(bool); ok {
 			isMember = b
@@ -459,34 +465,33 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("社区红包: admin 余额不足"), Class: seedErrDeferred}
 	}
 	expires := uint64(time.Now().UnixMilli()) + x.params.Uint("expiresInSec", 60)*1000
-	txHash, err := seedSendSingle(r.mc, socialSeedApp, "CreateHongbao", provider.Args{
-		"creator": admin.Address, "community_did": commDid,
+	// 2026-12-23 SDK 同步：hongbao.CreateHongbao 统一入口（allocation/eligibility/window 新参数）。
+	txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "CreateHongbao", provider.Args{
+		"creator": admin.Address,
 		"prize":   map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
 		"total_amount": total, "claim_count": uint64(2),
-		"allocation": "Equal", "expires_at_ms": expires, "message": "seed-social-hongbao",
+		"allocation":  map[string]any{"variant": "Equal"},
+		"eligibility": map[string]any{"variant": "Recipients", "fields": map[string]any{"addresses": []any{claimant.Address}}},
+		"window":      map[string]any{"starts_at_ms": nil, "expires_at_ms": expires},
+		"message":     "seed-social-hongbao",
 	}, admin)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("create_hongbao: %w", err)}
 	}
 	x.pushTx(txHash, "CreateHongbao")
-	// hongbao_id 事件提取
+	// hongbao_id 事件提取（2026-12-23 SDK 同步：复用 seedHongbaoIdFromEvents，新 typeTag）
 	hbID := ""
 	if res, evErr := r.mc.EventsByTxHash(txHash, nil); evErr == nil && res != nil && res.BodyEventsByTxHash != nil {
-		for _, ev := range res.BodyEventsByTxHash.Events {
-			if ev.Data.TypeTag == 5552105765182429402 && len(ev.Data.Value) >= 20 { // HongbaoCreated
-				hbID = fmt.Sprintf("%x", ev.Data.Value[:20])
-				break
-			}
-		}
+		hbID = seedHongbaoIdFromEvents(res.BodyEventsByTxHash.Events)
 	}
 	claimDetail := "未领取"
 	if hbID != "" {
-		if txC, cerr := seedSendSingle(r.mc, socialSeedApp, "ClaimHongbao", provider.Args{
+		if txC, cerr := seedSendSingle(r.mc, seedHongbaoApp, "ClaimHongbao", provider.Args{
 			"claimant": claimant.Address, "hongbao_id": hbID,
 		}, claimant); cerr == nil {
 			x.pushTx(txC, "ClaimHongbao")
 			claimDetail = "已领取(" + claimant.Name + ")"
-		} else if seedHasCode(cerr.Error(), 2596, 2597, 2599, 2600) {
+		} else if seedHasCode(cerr.Error(), 2054, 2055, 2050, 2051, 2062) {
 			claimDetail = "领取被拒(容忍): " + truncateErr(cerr)
 		} else {
 			return seedStepOutcome{Err: fmt.Errorf("claim_hongbao: %w", cerr)}
@@ -564,22 +569,25 @@ func actSocReadback(x *seedActCtx) seedStepOutcome {
 	if commDid == "" {
 		commDid = r.seedLatestCommunityDid()
 	}
+	// 2026-12-23 SDK 同步：SocialProfile 参数 owner → subject；CommunityMembership → IsCommunityMember；
+	// JoinRequest → HasPendingJoinRequest；CanClaimCommunityHongbao 已下线；SourceApp → GetOrigin；
+	// IsSourceAppPublisher → IsOriginPublisher；GetReference.source_app_id → origin_id，object_type 枚举改为 Profile|Tags|Content|Relationship|Other。
 	views := []struct {
 		name string
 		args provider.Args
 	}{
 		{"IsFollowing", provider.Args{"follower": u1.Address, "target": admin.Address}},
-		{"SocialProfile", provider.Args{"owner": u1.Address}},
+		{"SocialProfile", provider.Args{"subject": u1.Address}},
 		{"FollowSponsorAddress", provider.Args{"target": admin.Address}},
 		{"Community", provider.Args{"community_did": commDid}},
 		{"IsCommunityDissolved", provider.Args{"community_did": commDid}},
 		{"IsCommunityAdmin", provider.Args{"community_did": commDid, "admin": admin.Address}},
-		{"CommunityMembership", provider.Args{"community_did": commDid, "member": u1.Address}},
-		{"JoinRequest", provider.Args{"community_did": commDid, "member": u1.Address}},
-		{"CanClaimCommunityHongbao", provider.Args{"community_did": commDid, "claimant": u1.Address}},
-		{"SourceApp", provider.Args{"source_app_id": 1}},
-		{"IsSourceAppPublisher", provider.Args{"source_app_id": 1, "publisher": u1.Address}},
-		{"GetReference", provider.Args{"source_app_id": 1, "object_type": "post", "object_id": "seed"}},
+		{"IsCommunityMember", provider.Args{"community_did": commDid, "member": u1.Address}},
+		{"HasPendingJoinRequest", provider.Args{"community_did": commDid, "member": u1.Address}},
+		{"MeetsCommunitySlotRequirement", provider.Args{"community_did": commDid, "member": u1.Address}},
+		{"GetOrigin", provider.Args{"origin_id": 1}},
+		{"IsOriginPublisher", provider.Args{"origin_id": 1, "publisher": u1.Address}},
+		{"GetReference", provider.Args{"origin_id": 1, "object_type": "Content", "object_id": "seed"}},
 	}
 	okN, failN := 0, 0
 	for _, v := range views {

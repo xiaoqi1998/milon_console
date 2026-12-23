@@ -29,7 +29,9 @@ func newDidMutateRouter(t *testing.T) (*gin.Engine, *gin.RouterGroup, *DidHandle
 func TestDidFailCarriesIDLCrossRef(t *testing.T) {
 	engine, api, h := newDidMutateRouter(t)
 	api.GET("/__fail", func(c *gin.Context) {
-		h.fail(c, "TestEndpoint", fmt.Errorf("identity rejected: DidDeactivated"))
+		// 2026-12-23 SDK 同步：原样例错误名 DidDeactivated 已随新版 identity IDL 下线，
+		// 换用新版仍存在的 identity 错误名 VcExpiryRejected（1082）。
+		h.fail(c, "TestEndpoint", fmt.Errorf("identity rejected: VcExpiryRejected"))
 	})
 
 	w := httptest.NewRecorder()
@@ -40,7 +42,7 @@ func TestDidFailCarriesIDLCrossRef(t *testing.T) {
 	if w.Code != http.StatusInternalServerError {
 		t.Fatalf("fail 出口应 500, got %d: %s", w.Code, body)
 	}
-	if !strings.Contains(body, "DidDeactivated") {
+	if !strings.Contains(body, "VcExpiryRejected") {
 		t.Errorf("错误消息应含原始错误名: %s", body)
 	}
 	if !strings.Contains(body, "链端错误对照") {
@@ -118,13 +120,13 @@ func TestBuildDidDocInput(t *testing.T) {
 	if doc["avatar_uri"] != "https://a.b/c.png" {
 		t.Errorf("avatar_uri = %v", doc["avatar_uri"])
 	}
-	keys, ok := doc["keys"].([]any)
-	if !ok || len(keys) != 1 {
-		t.Fatalf("keys = %v, want 1 个元素", doc["keys"])
+	// 2026-12-23 SDK 同步：DidDocumentInput 改为 {subject_type, key_label, services, avatar_uri}，
+	// 首把公钥不再放 doc.keys（改由 Create/CreateWithAlias 的 any_signer 槽 key 传入）。
+	if doc["key_label"] != "primary" {
+		t.Errorf("key_label = %v, want primary", doc["key_label"])
 	}
-	key0, ok := keys[0].(map[string]any)
-	if !ok || key0["public_key"] != "pub-base58" || key0["label"] != "primary" {
-		t.Errorf("keys[0] = %v, want {public_key: pub-base58, label: primary}", keys[0])
+	if _, hasKeys := doc["keys"]; hasKeys {
+		t.Errorf("新版 DidDocumentInput 不应再含 keys 字段: %v", doc["keys"])
 	}
 	services, ok := doc["services"].([]any)
 	if !ok || len(services) != 1 {

@@ -90,30 +90,6 @@
     {
       "args": [
         {
-          "name": "order_id",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "gas_address",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "step",
-          "role": "input",
-          "type": "u8"
-        }
-      ],
-      "discriminator": 5194,
-      "handler": "run_collection_task",
-      "kind": "entry",
-      "name": "RunCollectionTask",
-      "sponsor": true
-    },
-    {
-      "args": [
-        {
           "name": "authority",
           "role": "signer",
           "type": "Signer"
@@ -124,9 +100,9 @@
           "type": "Address"
         },
         {
-          "name": "refund_key",
+          "name": "expected_refunded",
           "role": "input",
-          "type": "B256"
+          "type": "u64"
         },
         {
           "name": "target_refunded",
@@ -177,6 +153,49 @@
       "handler": "claim_promoter",
       "kind": "entry",
       "name": "ClaimPromoter"
+    },
+    {
+      "args": [
+        {
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "minter",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "scheme_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "sft",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "min_amount",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "mode",
+          "role": "input",
+          "type": "SftRewardMode"
+        }
+      ],
+      "discriminator": 19308,
+      "handler": "bind_collection_sft",
+      "kind": "entry",
+      "name": "BindCollectionSft"
     },
     {
       "args": [
@@ -274,27 +293,6 @@
           "name": "order_id",
           "role": "input",
           "type": "Address"
-        },
-        {
-          "name": "refund_key",
-          "role": "input",
-          "type": "B256"
-        }
-      ],
-      "discriminator": 38617,
-      "handler": "refund_receipt",
-      "kind": "view",
-      "name": "RefundReceipt",
-      "returns": {
-        "type": "option<RefundReceipt>"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "order_id",
-          "role": "input",
-          "type": "Address"
         }
       ],
       "discriminator": 53290,
@@ -325,9 +323,62 @@
       "returns": {
         "type": "u64"
       }
+    },
+    {
+      "args": [
+        {
+          "name": "scheme_id",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "payer",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 26726,
+      "handler": "collection_sft_received",
+      "kind": "view",
+      "name": "CollectionSftReceived",
+      "returns": {
+        "type": "bool"
+      }
     }
   ],
   "types": [
+    {
+      "kind": "enum",
+      "name": "SftSkipReason",
+      "typeTag": 11527098421126486596,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "AlreadyReceived"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "LimitReached"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Expired"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "AuthorityLost"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "TokenIdExhausted"
+        }
+      ]
+    },
     {
       "fields": [
         {
@@ -394,10 +445,6 @@
           "type": "Address"
         },
         {
-          "name": "gas_address",
-          "type": "Address"
-        },
-        {
           "name": "stopped",
           "type": "bool"
         },
@@ -406,12 +453,12 @@
           "type": "u64"
         },
         {
-          "name": "reserved_gas",
-          "type": "u64"
-        },
-        {
           "name": "rules",
           "type": "CollectionRules"
+        },
+        {
+          "name": "sft_campaign",
+          "type": "option<SftCampaign>"
         }
       ],
       "kind": "struct",
@@ -425,12 +472,8 @@
           "type": "u64"
         },
         {
-          "name": "reserved_gas",
-          "type": "u64"
-        },
-        {
-          "name": "refund_keys",
-          "type": "vec<B256>"
+          "name": "sft_campaign",
+          "type": "option<SftCampaign>"
         }
       ],
       "kind": "struct",
@@ -446,6 +489,10 @@
         {
           "name": "rules",
           "type": "CollectionRules"
+        },
+        {
+          "name": "sft_campaign",
+          "type": "option<SftCampaign>"
         }
       ],
       "kind": "struct",
@@ -453,38 +500,69 @@
       "typeTag": 15351003286931387628
     },
     {
-      "fields": [
+      "kind": "enum",
+      "name": "SftRewardMode",
+      "typeTag": 6770009372926252366,
+      "variants": [
         {
-          "name": "due",
-          "type": "u64"
+          "fields": [
+            {
+              "name": "expires_at_ms",
+              "type": "option<u64>"
+            }
+          ],
+          "kind": "struct",
+          "name": "PerOrder"
         },
         {
-          "name": "id",
-          "type": "array<u8;20>"
-        },
-        {
-          "name": "count",
-          "type": "u64"
+          "fields": [
+            {
+              "name": "expires_at_ms",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "OncePerAddress"
         }
-      ],
-      "kind": "struct",
-      "name": "DueEntry",
-      "typeTag": 12219095592062913904
+      ]
     },
     {
       "fields": [
         {
-          "name": "depth",
-          "type": "u8"
+          "name": "minter",
+          "type": "Address"
         },
         {
-          "name": "entries",
-          "type": "vec<DueEntry>"
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "name": "min_amount",
+          "type": "u64"
+        },
+        {
+          "name": "mode",
+          "type": "SftRewardMode"
         }
       ],
       "kind": "struct",
-      "name": "DuePage",
-      "typeTag": 11694358722058829207
+      "name": "SftCampaign",
+      "typeTag": 10701777967446031428
+    },
+    {
+      "fields": [
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "CollectionRewardWindow",
+      "typeTag": 2679137312440839164
     },
     {
       "fields": [
@@ -579,6 +657,10 @@
           "type": "option<u64>"
         },
         {
+          "name": "sft_campaign_id",
+          "type": "option<u64>"
+        },
+        {
           "name": "refunded",
           "type": "u64"
         },
@@ -605,30 +687,11 @@
         {
           "name": "promoter_claimed",
           "type": "bool"
-        },
-        {
-          "name": "busy",
-          "type": "bool"
         }
       ],
       "kind": "struct",
       "name": "OrderState",
       "typeTag": 13764258922507694983
-    },
-    {
-      "fields": [
-        {
-          "name": "target",
-          "type": "u64"
-        },
-        {
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "kind": "struct",
-      "name": "RefundReceipt",
-      "typeTag": 1471384252932959876
     },
     {
       "kind": "enum",
@@ -723,6 +786,10 @@
         {
           "name": "refundable_amount",
           "type": "u64"
+        },
+        {
+          "name": "task_due_ms",
+          "type": "option<u64>"
         }
       ],
       "kind": "struct",
@@ -792,29 +859,38 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_CollectionOrder",
-      "type": "CollectionOrder",
-      "typeTag": 6886062861590659611
-    },
-    {
-      "name": "_CollectionDuePage",
-      "type": "DuePage",
-      "typeTag": 11694358722058829207
-    },
-    {
-      "name": "_CollectionShardHead",
+      "name": "_CollectionOutstanding",
       "type": "u64",
       "typeTag": 5563585020063213298
+    },
+    {
+      "name": "_CollectionRewardWindow",
+      "ttl": {
+        "fields": [
+          "option<CollectionRewardWindow>",
+          "option<B256>"
+        ],
+        "source": "value.expires_at_ms"
+      },
+      "type": "CollectionRewardWindow",
+      "typeTag": 10801397050100734805
+    },
+    {
+      "name": "_CollectionSftReceived",
+      "ttl": {
+        "fields": [
+          "option<bool>",
+          "option<B256>"
+        ],
+        "source": "_CollectionRewardWindow.expires_at_ms"
+      },
+      "type": "bool",
+      "typeTag": 2195621350115453600
     },
     {
       "name": "_Order",
       "type": "OrderState",
       "typeTag": 13764258922507694983
-    },
-    {
-      "name": "_RefundReceipt",
-      "type": "RefundReceipt",
-      "typeTag": 1471384252932959876
     }
   ],
   "constants": [
@@ -829,29 +905,14 @@
       "value": 1000
     },
     {
-      "name": "MAX_ORDER_REFUNDS",
-      "type": "usize",
-      "value": 32
-    },
-    {
-      "name": "COLLECTION_STEP_BUDGET",
-      "type": "u64",
-      "value": 1000000
-    },
-    {
-      "name": "COLLECTION_ORDER_BUDGET",
-      "type": "u64",
-      "value": "2 * COLLECTION_STEP_BUDGET"
-    },
-    {
-      "name": "COLLECTION_TASKS_PER_BLOCK",
-      "type": "usize",
-      "value": 256
-    },
-    {
       "name": "MAX_REFUND_WINDOW_MS",
       "type": "u64",
-      "value": "366 * 24 * 60 * 60 * 1000"
+      "value": "90 * milon_context :: TASK_PERIOD_MS"
+    },
+    {
+      "name": "MAX_SFT_CAMPAIGN_DAYS",
+      "type": "u64",
+      "value": 90
     }
   ],
   "events": [
@@ -871,15 +932,124 @@
           "indexed": false,
           "name": "collection_address",
           "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "gas_address",
-          "type": "Address"
         }
       ],
       "name": "CollectionCreated",
       "typeTag": 17165750801407412428
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "scheme_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "campaign",
+          "type": "SftCampaign"
+        }
+      ],
+      "name": "CollectionSftBound",
+      "typeTag": 14385317076490602165
+    },
+    {
+      "fields": [
+        {
+          "indexed": false,
+          "name": "collection_address",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "order_id",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "scheme_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "payer",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "net_amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "campaign",
+          "type": "SftCampaign"
+        }
+      ],
+      "name": "CollectionSftRequested",
+      "typeTag": 10854944960181260777
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "order_id",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "scheme_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "payer",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "reason",
+          "type": "SftSkipReason"
+        }
+      ],
+      "name": "CollectionSftSkipped",
+      "typeTag": 16374377263404759925
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "order_id",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "payer",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "slot_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "token_id",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "shares",
+          "type": "u64"
+        }
+      ],
+      "name": "CollectionSftIssued",
+      "typeTag": 15104242415306534470
     },
     {
       "fields": [
@@ -907,11 +1077,6 @@
         {
           "indexed": true,
           "name": "scheme_id",
-          "type": "u64"
-        },
-        {
-          "indexed": false,
-          "name": "returned_gas",
           "type": "u64"
         }
       ],
@@ -970,11 +1135,6 @@
           "indexed": true,
           "name": "order_id",
           "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "refund_key",
-          "type": "B256"
         },
         {
           "indexed": false,
@@ -1060,6 +1220,58 @@
           "type": "Address"
         },
         {
+          "indexed": true,
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "RecipientDeferred",
+      "typeTag": 11822826982040339952
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "order_id",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "promoter",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "CommissionDeferred",
+      "typeTag": 546681034451612862
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "order_id",
+          "type": "Address"
+        },
+        {
           "indexed": false,
           "name": "recipient",
           "type": "Address"
@@ -1098,138 +1310,169 @@
     },
     {
       "code": 3075,
-      "message": "order operation in progress",
-      "name": "Busy"
-    },
-    {
-      "code": 3076,
       "message": "refund is not authorized",
       "name": "UnauthorizedRefund"
     },
     {
-      "code": 3077,
+      "code": 3076,
       "message": "refund window has closed",
       "name": "RefundClosed"
     },
     {
-      "code": 3078,
+      "code": 3077,
       "message": "order is not ready to settle",
       "name": "NotDue"
     },
     {
-      "code": 3079,
-      "message": "refund request conflicts with its previous result",
+      "code": 3078,
+      "message": "refunded amount differs from expected amount",
       "name": "RefundConflict"
     },
     {
-      "code": 3080,
+      "code": 3079,
       "message": "refund target must increase and not exceed payment",
       "name": "InvalidRefundTarget"
     },
     {
-      "code": 3081,
+      "code": 3080,
       "message": "order custody invariant violated",
       "name": "CustodyInvariant"
     },
     {
-      "code": 3082,
+      "code": 3081,
       "message": "wrong creating application",
       "name": "WrongApplication"
     },
     {
-      "code": 3083,
+      "code": 3082,
       "message": "payment amount must be positive",
       "name": "InvalidAmount"
     },
     {
-      "code": 3084,
+      "code": 3083,
       "message": "payment asset must not be null",
       "name": "InvalidAsset"
     },
     {
-      "code": 3085,
+      "code": 3084,
       "message": "order source owner must not be null",
       "name": "InvalidSource"
     },
     {
-      "code": 3086,
+      "code": 3085,
       "message": "recipient must be non-null and different from order custody",
       "name": "InvalidRecipient"
     },
     {
-      "code": 3087,
+      "code": 3086,
       "message": "commission must be within 0..=10000 bps and zero without a promoter",
       "name": "InvalidCommission"
     },
     {
-      "code": 3088,
+      "code": 3087,
       "message": "refund mode must be 0, 1 or 2",
       "name": "InvalidRefundMode"
     },
     {
-      "code": 3089,
+      "code": 3088,
       "message": "refund window is invalid or its deadline overflows",
       "name": "InvalidRefundWindow"
     },
     {
-      "code": 3090,
+      "code": 3089,
       "message": "refund authority does not match the order source",
       "name": "InvalidRefundAuthority"
     },
     {
-      "code": 3091,
+      "code": 3090,
       "message": "payment deadline has been reached",
       "name": "PaymentExpired"
     },
     {
-      "code": 3092,
+      "code": 3091,
       "message": "collection scheme not found",
       "name": "SchemeNotFound"
     },
     {
-      "code": 3093,
+      "code": 3092,
       "message": "invalid immutable collection rules",
       "name": "InvalidScheme"
     },
     {
-      "code": 3094,
+      "code": 3093,
       "message": "scheme has stopped accepting payments",
       "name": "SchemeStopped"
     },
     {
-      "code": 3095,
+      "code": 3094,
       "message": "scheme admin authorization required",
       "name": "SchemeUnauthorized"
     },
     {
-      "code": 3096,
+      "code": 3095,
       "message": "scheme still has outstanding orders",
       "name": "SchemeOutstanding"
     },
     {
-      "code": 3097,
+      "code": 3096,
       "message": "scheme id exhausted",
       "name": "SchemeIdExhausted"
     },
     {
-      "code": 3098,
-      "message": "collection gas reserve is insufficient",
-      "name": "InsufficientSettlementGas"
-    },
-    {
-      "code": 3099,
+      "code": 3097,
       "message": "order deadline is too far in the future",
       "name": "InvalidOrderDeadline"
     },
     {
-      "code": 3100,
+      "code": 3098,
       "message": "scheduled collection task rejected",
       "name": "CollectionTaskRejected"
     },
     {
       "code": 3101,
-      "message": "too many refund receipts for this order",
-      "name": "TooManyRefundReceipts"
+      "message": "collection recipient must be paid or credited before the promoter",
+      "name": "RecipientNotClaimed"
+    },
+    {
+      "code": 3102,
+      "message": "Transparent Sft",
+      "name": "Sft",
+      "transparent": true
+    },
+    {
+      "code": 3103,
+      "message": "once-per-address rewards require a locked non-transferable slot",
+      "name": "InvalidRewardSlot"
+    },
+    {
+      "code": 3104,
+      "message": "collection already bound to an SFT",
+      "name": "SftAlreadyBound"
+    },
+    {
+      "code": 3105,
+      "message": "current SFT mint authority required",
+      "name": "InvalidRewardMinter"
+    },
+    {
+      "code": 3106,
+      "message": "reward SFT or slot not found",
+      "name": "RewardSlotNotFound"
+    },
+    {
+      "code": 3107,
+      "message": "reward slot expired",
+      "name": "RewardSlotExpired"
+    },
+    {
+      "code": 3108,
+      "message": "invalid SFT reward minimum amount",
+      "name": "InvalidRewardMinimum"
+    },
+    {
+      "code": 3109,
+      "message": "invalid SFT campaign expiry",
+      "name": "InvalidRewardExpiry"
     }
   ]
 }

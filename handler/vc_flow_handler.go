@@ -136,7 +136,7 @@ type vcFlowResponse struct {
 
 // buildVcFlowCredentials 为 subject 批量签发 count 张键值对凭证(纯链下计算):
 // schema 名为 prefix+序号;凭证内容为 {"name": schema, "level": 序号} 的键值对 JSON;
-// issuer 用 DiscloseVcAttestation 摘要逐张签名。
+// issuer 用 DiscloseVcAttestation v2 摘要逐张签名;2026-12-23 SDK 同步：新版 IDL 增加 serial，每张固定 serial=1。
 func buildVcFlowCredentials(chainID int, issuerAddr, subjectAddr crypto.Address, issuerSK crypto.SecretKeyer, issuerPub *crypto.PublicKey, prefix string, count int, validUntil *int64) ([]vcFlowCredential, error) {
 	creds := make([]vcFlowCredential, 0, count)
 	for i := 1; i <= count; i++ {
@@ -153,7 +153,7 @@ func buildVcFlowCredentials(chainID int, issuerAddr, subjectAddr crypto.Address,
 			v := *validUntil
 			vUntil = &v
 		}
-		digest := vcAttestationDigest(chainID, subjectAddr.Bytes[:], issuerAddr.Bytes[:], 0, schema, hash[:], vUntil)
+		digest := vcAttestationDigest(chainID, subjectAddr.Bytes[:], issuerAddr.Bytes[:], 0, schema, 1, hash[:], vUntil)
 		sig, err := signVcAttestationDigest(issuerSK, issuerPub, digest[:])
 		if err != nil {
 			return nil, fmt.Errorf("sign credential %s: %w", schema, err)
@@ -348,71 +348,99 @@ func vcFlowEnsureDID(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeye
 	return summarizeDidEnsure(res), nil
 }
 
-// vcFlowEnsureOrganization 确保 issuer 已注册组织(VcIssuer 角色 + 声明 schema);
-// 已注册(view OrganizationCapabilities 可读)则跳过,链端报
-// OrganizationAlreadyExists(1032)亦视为已注册。
+// 2026-12-23 SDK 同步：新版 identity IDL 移除组织层（OrganizationCapabilities/RegisterOrganization），
+	// 改为签发方直接按 schema 注册凭证：AddCredentialSchema(issuer, schema, uri) + CredentialSchemas(issuer) 回读。
+	// 幂等：CredentialSchemas 已含全部目标 schema 则跳过，缺失的逐个 AddCredentialSchema。
 func vcFlowEnsureOrganization(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeyer, pub *crypto.PublicKey, schemas []string) (flowStep, error) {
 	step := flowStep{}
-	var capsSnapshot map[string]any // 首次读到的组织能力(1032 分支判断缺失 schema 用)
-	// 幂等判断不能只看「组织是否存在」:链上组织在但缺目标 schema 时,
-	// CredentialId 查不到 → 合规链路报 1062 credential definition not found。
-	// 必须校验目标 schema 是否都在已注册列表里,缺的补注册。
-	if value, err := flowCallView(mc, vcFlowIdentityApp, "OrganizationCapabilities", provider.Args{"subject": addr.ToBase58()}); err == nil && flowViewOK(value) {
-		caps, _ := value.(map[string]any)
-		capsSnapshot = caps
-		missing := seedMissingSchemas(caps, schemas)
-		if len(missing) == 0 {
-			step.Skipped = true
-			step.Detail = "organization already registered with all schemas"
-			return step, nil
+	have := map[string]bool{}
+	if value, err := flowCallView(mc, vcFlowIdentityApp, "CredentialSchemas", provider.Args{"issuer": addr.ToBase58()}); err == nil && flowViewOK(value) {
+		switch v := value.(type) {
+		case map[string]any:
+			seedCollectSchemaNames(v["schemas"], have)
+		case []any:
+			seedCollectSchemaNames(v, have)
 		}
-		step.Detail = "organization exists, registering missing schemas: " + strings.Join(missing, ",")
 	}
-
-	args := provider.Args{
-		"subject":             addr.ToBase58(),
-		"roles":               []string{"VcIssuer"},
-		"credential_schemas":  schemas,
+	var missing []string
+	for _, s := range schemas {
+		if !have[s] {
+			missing = append(missing, s)
+		}
 	}
-	tx, err := flowBuildTx(mc, vcFlowIdentityApp, "RegisterOrganization", args, addr, sk, pub)
-	if err != nil {
-		return step, err
+	if len(missing) == 0 {
+		step.Skipped = true
+		step.Detail = "credential schemas already registered: " + strings.Join(schemas, ",")
+		return step, nil
 	}
-	txHash, err := flowSendTx(mc, tx)
-	if err != nil {
-		// 「already registered」:链端 1032 的新版 simulate 文案不带数字码(2026-12-10
-		// 实锤:"Organization already registered: <addr>"),不补文案就匹配不上,
-		// 错误上抛后被分类器 needle "already registered" 判成幂等假跳过。
-		if isTolerableChainError(err.Error(), "OrganizationAlreadyExists", "1032", "already registered") {
-			// 组织已注册但缺目标 schema:链端 RegisterOrganization 不支持追加,
-			// 直接跳过会让下游 CredentialId 拿到无效 ID(1062 credential definition not found)。
-			// 明确报错,提示换 seedPhrase 或清理链上组织。
-			missing := seedMissingSchemas(capsSnapshot, schemas)
-			if len(missing) > 0 {
-				return step, fmt.Errorf(
-					"组织已注册但缺少 schema %v(链上只有 %v);链端不支持追加,请换 seedPhrase 或清理该组织",
-					missing, capsSnapshot["credential_schemas"])
+	txHashes := make([]string, 0, len(missing))
+	for _, schema := range missing {
+		args := provider.Args{
+			"issuer": addr.ToBase58(),
+			"schema": schema,
+			"uri":    "https://milon.example/schemas/" + schema,
+		}
+		tx, err := flowBuildTx(mc, vcFlowIdentityApp, "AddCredentialSchema", args, addr, sk, pub)
+		if err != nil {
+			return step, err
+		}
+		txHash, err := flowSendTx(mc, tx)
+		if err != nil {
+			if isTolerableChainError(err.Error(), "DuplicateCredentialSchema", "1058", "already") {
+				continue
 			}
-			step.Skipped = true
-			step.Detail = "organization already registered on chain: " + err.Error()
-			return step, nil
+			return step, err
 		}
-		return step, err
+		txHashes = append(txHashes, txHash)
 	}
-	step.TxHash = txHash
+	if len(txHashes) > 0 {
+		step.TxHash = txHashes[0]
+		if len(txHashes) > 1 {
+			step.Detail = fmt.Sprintf("registered %d schemas: %s", len(txHashes), strings.Join(missing, ","))
+		}
+	}
 	return step, nil
 }
 
-// vcFlowDisclose 由 user(subject)披露一张凭证。幂等:该 (subject, schema, issuer)
-// 已有链上凭证(view VcAttestationCore 可读)则跳过;链端报
-// VcAttestationAlreadyExists(1072)亦视为已披露。
-func vcFlowDisclose(mc *milon.Client, userAddr crypto.Address, userSK crypto.SecretKeyer, userPub *crypto.PublicKey, issuerAddr crypto.Address, cred vcFlowCredential) (disclosed bool, already bool, txHash string, err error) {
-	coreArgs := provider.Args{
-		"subject":            userAddr.ToBase58(),
-		"credential_schema":  cred.Schema,
-		"issuer":             issuerAddr.ToBase58(),
+// seedCollectSchemaNames 收集 slot 里的 schema 字符串（兼容 []any / []string）。
+func seedCollectSchemaNames(v any, have map[string]bool) {
+	switch xs := v.(type) {
+	case []any:
+		for _, x := range xs {
+			if s, ok := x.(string); ok {
+				have[s] = true
+			}
+		}
+	case []string:
+		for _, s := range xs {
+			have[s] = true
+		}
 	}
-	if value, verr := flowCallView(mc, vcFlowIdentityApp, "VcAttestationCore", coreArgs); verr == nil && flowViewOK(value) {
+}
+
+// vcFlowCredentialID 由 issuer+schema 派生凭证 ID（2026-12-23 SDK 同步：新版 VC 以 credential_id 为键）。
+func vcFlowCredentialID(mc *milon.Client, issuerAddr crypto.Address, schema string) string {
+	v, err := flowCallView(mc, vcFlowIdentityApp, "CredentialId", provider.Args{
+		"issuer": issuerAddr.ToBase58(), "credential_schema": schema,
+	})
+	if err != nil || !flowViewOK(v) {
+		return ""
+	}
+	s, _ := v.(string)
+	return s
+}
+
+// vcFlowDisclose 由 user(subject)披露一张凭证。幂等:该 (subject, credential_id)
+// 已有链上凭证(view VcAttestation 可读)则跳过。
+// 2026-12-23 SDK 同步：新版 DiscloseVcAttestation 增加 serial 参数，摘要域升级 v2（含 serial）。
+func vcFlowDisclose(mc *milon.Client, userAddr crypto.Address, userSK crypto.SecretKeyer, userPub *crypto.PublicKey, issuerAddr crypto.Address, cred vcFlowCredential) (disclosed bool, already bool, txHash string, err error) {
+	credID := vcFlowCredentialID(mc, issuerAddr, cred.Schema)
+	if credID == "" {
+		return false, false, "", fmt.Errorf("credential id not found for issuer %s schema %s(请确认 AddCredentialSchema 已成功)", issuerAddr.ToBase58(), cred.Schema)
+	}
+	if value, verr := flowCallView(mc, vcFlowIdentityApp, "VcAttestation", provider.Args{
+		"subject": userAddr.ToBase58(), "credential_id": credID,
+	}); verr == nil && flowViewOK(value) {
 		return true, true, "", nil
 	}
 
@@ -421,13 +449,14 @@ func vcFlowDisclose(mc *milon.Client, userAddr crypto.Address, userSK crypto.Sec
 		validUntil = *cred.ValidUntilMs
 	}
 	args := provider.Args{
-		"subject":            userAddr.ToBase58(),
-		"issuer":             issuerAddr.ToBase58(),
-		"issuer_key_id":      0,
-		"credential_schema":  cred.Schema,
-		"credential_hash":    cred.CredentialHash,
-		"valid_until_ms":     validUntil,
-		"issuer_signature":   cred.IssuerSignature,
+		"subject":           userAddr.ToBase58(),
+		"issuer":            issuerAddr.ToBase58(),
+		"issuer_key_id":     0,
+		"credential_schema": cred.Schema,
+		"serial":            uint64(1),
+		"credential_hash":   cred.CredentialHash,
+		"valid_until_ms":    validUntil,
+		"issuer_signature":  cred.IssuerSignature,
 	}
 	tx, err := flowBuildTx(mc, vcFlowIdentityApp, "DiscloseVcAttestation", args, userAddr, userSK, userPub)
 	if err != nil {
@@ -435,7 +464,7 @@ func vcFlowDisclose(mc *milon.Client, userAddr crypto.Address, userSK crypto.Sec
 	}
 	txHash, err = flowSendTx(mc, tx)
 	if err != nil {
-		if isTolerableChainError(err.Error(), "VcAttestationAlreadyExists", "1072") {
+		if isTolerableChainError(err.Error(), "VcAttestationAlreadyExists", "1072", "VcSerialConflict", "1085") {
 			return true, true, txHash, nil
 		}
 		return false, false, txHash, err
@@ -443,8 +472,7 @@ func vcFlowDisclose(mc *milon.Client, userAddr crypto.Address, userSK crypto.Sec
 	return true, false, txHash, nil
 }
 
-// vcFlowVerify 回读验证:DisclosedVcs 列表确认披露可见,
-// HasValidVcFromIssuer 逐张确认当前有效。验证失败不中断流程,仅标记结果。
+// 2026-12-23 SDK 同步：DisclosedVcs 摘要改含 credential_id 与嵌套 definition；HasValidVcFromIssuer → HasValidCredential。
 func vcFlowVerify(mc *milon.Client, userAddr, issuerAddr crypto.Address, creds []vcFlowCredential) []vcFlowVerifyItem {
 	onChain := map[string]bool{}
 	if value, err := flowCallView(mc, vcFlowIdentityApp, "DisclosedVcs", provider.Args{
@@ -458,6 +486,11 @@ func vcFlowVerify(mc *milon.Client, userAddr, issuerAddr crypto.Address, creds [
 					if schema, ok := m["credential_schema"].(string); ok {
 						onChain[schema] = true
 					}
+					if def, ok := m["definition"].(map[string]any); ok {
+						if schema, ok := def["credential_schema"].(string); ok {
+							onChain[schema] = true
+						}
+					}
 				}
 			}
 		}
@@ -466,13 +499,15 @@ func vcFlowVerify(mc *milon.Client, userAddr, issuerAddr crypto.Address, creds [
 	items := make([]vcFlowVerifyItem, 0, len(creds))
 	for _, cred := range creds {
 		item := vcFlowVerifyItem{Schema: cred.Schema, OnChain: onChain[cred.Schema]}
-		if value, err := flowCallView(mc, vcFlowIdentityApp, "HasValidVcFromIssuer", provider.Args{
-			"subject":            userAddr.ToBase58(),
-			"issuer":             issuerAddr.ToBase58(),
-			"credential_schema":  cred.Schema,
-		}); err == nil && flowViewOK(value) {
-			if valid, ok := value.(bool); ok {
-				item.Valid = valid
+		credID := vcFlowCredentialID(mc, issuerAddr, cred.Schema)
+		if credID != "" {
+			if value, err := flowCallView(mc, vcFlowIdentityApp, "HasValidCredential", provider.Args{
+				"subject":       userAddr.ToBase58(),
+				"credential_id": credID,
+			}); err == nil && flowViewOK(value) {
+				if valid, ok := value.(bool); ok {
+					item.Valid = valid
+				}
 			}
 		}
 		items = append(items, item)

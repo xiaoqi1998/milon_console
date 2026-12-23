@@ -45,9 +45,12 @@ func (r *IDLTypeResolver) DecodeResource(typeTag uint64, bytes []byte) (valueByt
 		// cannot miss; ok is intentionally ignored.
 		targetResource, _ := targetProvider.GetResourceByTypeTag(typeTag)
 
+		// Non-gc TTL resources persist a Stored envelope; the logical Type is
+		// not the stored layout, so decode against the resource's wire type.
+		decodeType := targetProvider.ResourceDecodeTypeName(targetResource)
 		offset := 0
-		if _, err = targetProvider.deserializeValue(targetResource.Type, bytes, &offset); err != nil {
-			return nil, bytes, fmt.Errorf("deserialize resource %s (%s) failed: %w", targetResource.Name, targetResource.Type, err)
+		if _, err = targetProvider.deserializeValue(decodeType, bytes, &offset); err != nil {
+			return nil, bytes, fmt.Errorf("deserialize resource %s (%s) failed: %w", targetResource.Name, decodeType, err)
 		}
 
 		return bytes[:offset], bytes[offset:], nil

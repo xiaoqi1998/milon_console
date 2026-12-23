@@ -35,8 +35,8 @@ func TestIDLTypeResolver_DecodeResource(t *testing.T) {
 	resolver := &IDLTypeResolver{Providers: map[string]*Provider{"token": pd}}
 
 	// token::_Metadata resource: type Metadata (name(String) + symbol(String)
-	// + decimals(u8) + icon(String) + uri(String)); the resource typeTag is
-	// independent from the Metadata struct typeTag.
+	// + decimals(u8) + icon(String) + uri(String) + max_supply(option<u64>));
+	// the resource typeTag is independent from the Metadata struct typeTag.
 	metadataTag := resourceTagOf(t, pd, "_Metadata")
 	resource, ok := pd.GetResourceByTypeTag(metadataTag)
 	assert.True(t, ok)
@@ -49,6 +49,8 @@ func TestIDLTypeResolver_DecodeResource(t *testing.T) {
 	assert.NoError(t, serializer.SerializeU8(6))
 	assert.NoError(t, serializer.SerializeStr("https://example.com/icon.png"))
 	assert.NoError(t, serializer.SerializeStr("https://example.com/token.json"))
+	// max_supply: option<u64> = None
+	assert.NoError(t, serializer.SerializeU8(0))
 	payload := serializer.Bytes()
 
 	// extra bytes after the resource value
@@ -127,6 +129,8 @@ func TestIDLTypeResolver_MultipleProviders(t *testing.T) {
 	assert.NoError(t, serializer.SerializeU8(2))
 	assert.NoError(t, serializer.SerializeStr("C"))
 	assert.NoError(t, serializer.SerializeStr("D"))
+	// max_supply: option<u64> = None
+	assert.NoError(t, serializer.SerializeU8(0))
 	resourceBytes := serializer.Bytes()
 
 	valueBytes, remaining, err := resolver.DecodeResource(resourceTagOf(t, tokenPd, "_Metadata"), resourceBytes)
@@ -191,4 +195,55 @@ func TestIDLTypeResolver_DecodeEvent_Errors(t *testing.T) {
 	_, _, err = resolver.DecodeEvent(424242424242, []byte{1, 2, 3})
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "unknown event type_tag")
+}
+
+func TestIDLTypeResolver_DecodeResource_TTLEnvelope(t *testing.T) {
+	// A non-gc TTL resource persists a generated Stored envelope
+	// { value: Option<T>, group_id: Option<B256> } under its Stored typeTag,
+	// while the IDL type names the logical value. Decoding must consume the
+	// envelope fields (ttl.fields), not the logical type.
+	pd, err := LoadProviderFromFile("./IDL/commission.idl.json")
+	assert.NoError(t, err)
+
+	resolver := &IDLTypeResolver{Providers: map[string]*Provider{"commission": pd}}
+
+	receivedTag := resourceTagOf(t, pd, "_CollectionSftReceived")
+	resource, ok := pd.GetResourceByTypeTag(receivedTag)
+	assert.True(t, ok)
+	assert.Equal(t, "bool", resource.Type)
+	if assert.NotNil(t, resource.TTL) {
+		assert.False(t, resource.TTL.GC)
+		assert.Equal(t, []string{"option<bool>", "option<B256>"}, resource.TTL.Fields)
+	}
+
+	// value: Some(true), group_id: None -> 0x01 0x01 0x00
+	envelope := []byte{0x01, 0x01, 0x00}
+	full := append(append([]byte{}, envelope...), 0xAA, 0xBB)
+
+	valueBytes, remaining, err := resolver.DecodeResource(receivedTag, full)
+	assert.NoError(t, err)
+	assert.Equal(t, envelope, valueBytes)
+	assert.Equal(t, []byte{0xAA, 0xBB}, remaining)
+}
+
+func TestIDLTypeResolver_DecodeResource_GcTTLUsesLogicalType(t *testing.T) {
+	// A gc TTL resource persists its logical Type directly (no Stored envelope).
+	pd := NewProvider(IDL{
+		Metadata: Metadata{AppID: 1, Name: "a"},
+		Types:    []IDLType{{Kind: "struct", Name: "Payload", Fields: []StructField{{Name: "n", Type: "u8"}}}},
+		Resources: []Resource{{
+			Name: "_Gc", Type: "Payload", TypeTag: 100,
+			TTL: &ResourceTTL{Source: "value.expiry()", GC: true},
+		}},
+	})
+	resolver := &IDLTypeResolver{Providers: map[string]*Provider{"a": pd}}
+
+	resource, ok := pd.GetResourceByTypeTag(100)
+	assert.True(t, ok)
+	assert.Equal(t, "Payload", pd.ResourceDecodeTypeName(resource))
+
+	valueBytes, remaining, err := resolver.DecodeResource(100, []byte{5, 0xAA})
+	assert.NoError(t, err)
+	assert.Equal(t, []byte{5}, valueBytes)
+	assert.Equal(t, []byte{0xAA}, remaining)
 }
