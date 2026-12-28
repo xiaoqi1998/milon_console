@@ -275,10 +275,8 @@ func actDid(x *seedActCtx) seedStepOutcome {
 	if acct == nil {
 		return x.failf("账户 %q 不在计划中", x.target)
 	}
-	suffix := acct.AliasSuffix
 	opts := &vcFlowDidOptions{
 		Alias:         acct.Alias,
-		Suffix:        &suffix,
 		AvatarURI:     acct.AvatarURL,
 		AliasOptional: x.params.Bool("aliasOptional", true),
 	}
@@ -552,9 +550,8 @@ func actMsDid(x *seedActCtx) seedStepOutcome {
 	if ms != nil && !ms.DID {
 		return x.skip("计划未开启多签 DID")
 	}
-	suffix := acct.AliasSuffix
 	opts := &vcFlowDidOptions{
-		Alias: acct.Alias, Suffix: &suffix,
+		Alias: acct.Alias,
 		AliasOptional: x.params.Bool("aliasOptional", true),
 	}
 	step, err := vcFlowEnsureDID(x.r.mc, *acct.ADR, acct.SK, acct.PUB, "Personal", opts)

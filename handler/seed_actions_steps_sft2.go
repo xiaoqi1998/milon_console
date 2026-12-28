@@ -108,6 +108,7 @@ func actSftApprove(x *seedActCtx) seedStepOutcome {
 	txHash, err := seedSendSingle(r.mc, sftFlowIdentityApp, "Approve", provider.Args{
 		"owner": c.holder.Address, "sft": c.sftAddr,
 		"token_id": c.tokenID, "spender": spender.Address, "amount": uint64(1),
+		"expires_at_ms": uint64(seedNowMillis() + 24*60*60*1000),
 	}, c.holder)
 	if err != nil {
 		// burn 场景的 token 已销毁,授权必然 not found(预期)

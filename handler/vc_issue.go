@@ -92,7 +92,7 @@ func seedAccountFromExternalKey(addr, privKey, curve, pubKey string) (*SeedPlanA
 	acct := &SeedPlanAccount{
 		Name: "external-subject", Role: "user", Curve: curve,
 		SubjectType: "Personal", PrivateKey: privKey, PublicKey: pubKey,
-		Address: addr, Alias: "ext-subject", AliasSuffix: 9001,
+		Address: addr, Alias: "ext-subject",
 		AvatarURL: seedAvatarURL("external-subject"),
 	}
 	if err := SeedEnsureAccount(acct); err != nil {
@@ -141,7 +141,7 @@ func IssueVcToAccountWithHashes(mc *milon.Client, issuer, subject *SeedPlanAccou
 		return nil, nil, err
 	}
 	// [2][3] issuer 建 Organization DID + 注册组织/schema(幂等)
-	issuerOpts := &vcFlowDidOptions{Alias: issuer.Alias, Suffix: &issuer.AliasSuffix,
+	issuerOpts := &vcFlowDidOptions{Alias: issuer.Alias,
 		AvatarURI: issuer.AvatarURL, AliasOptional: true}
 	issuerDidStep, err := vcFlowEnsureDID(mc, *issuer.ADR, issuer.SK, issuer.PUB, "Organization", issuerOpts)
 	if err != nil {
@@ -158,7 +158,7 @@ func IssueVcToAccountWithHashes(mc *milon.Client, issuer, subject *SeedPlanAccou
 		return nil, nil, fmt.Errorf("register organization: %w", err)
 	}
 	// [4] subject 建 Personal DID(幂等)
-	subjectOpts := &vcFlowDidOptions{Alias: subject.Alias, Suffix: &subject.AliasSuffix,
+	subjectOpts := &vcFlowDidOptions{Alias: subject.Alias,
 		AvatarURI: subject.AvatarURL, AliasOptional: true}
 	subjectDidStep, err := vcFlowEnsureDID(mc, *subject.ADR, subject.SK, subject.PUB, "Personal", subjectOpts)
 	if err != nil {
