@@ -69,6 +69,11 @@ func actSftSplit(x *seedActCtx) seedStepOutcome {
 	bal, berr := seedViewU64(r.mc, sftFlowIdentityApp, "BalanceOf", provider.Args{
 		"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address})
 	if berr != nil {
+		burn := r.stepData("sft.post_burn", x.target)
+		if id, ok := seedCoerceInt(burn["tokenId"]); ok && uint64(id) == c.tokenID &&
+			strings.Contains(strings.ToLower(berr.Error()), "token not found") {
+			return x.skip(fmt.Sprintf("token %d 已销毁，无法拆分", c.tokenID))
+		}
 		return seedStepOutcome{Err: fmt.Errorf("balance token %d: %w", c.tokenID, berr)}
 	}
 	if bal < 2 {

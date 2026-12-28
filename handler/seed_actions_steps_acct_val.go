@@ -37,6 +37,9 @@ func actAcctMsAdmin(x *seedActCtx) seedStepOutcome {
 	if x.target != ms.Name {
 		return x.skip("非牺牲多签,跳过(只对 " + ms.Name + " 执行)")
 	}
+	if r.stepData("ms.create", ms.Name) == nil {
+		return x.skip("等待 ms.create 注册多签账户")
+	}
 	// 新签名者公钥:取第二个用户的公钥
 	newPub := ""
 	if other := r.seedPickUser("", 1); other != nil && other.PUB != nil {
@@ -160,6 +163,9 @@ func actAcctVoteInit(x *seedActCtx) seedStepOutcome {
 	}
 	if x.target != ms.Name {
 		return x.skip("非牺牲多签,跳过(只对 " + ms.Name + " 执行)")
+	}
+	if r.stepData("ms.create", ms.Name) == nil {
+		return x.skip("等待 ms.create 注册多签账户")
 	}
 	// 构造提案:system.Noop 的编码指令(空参数)
 	noopWire, werr := encodeWithCoercion(r.mc.GetAllPd()["system"], "Noop", provider.Args{})

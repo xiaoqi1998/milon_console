@@ -32,19 +32,16 @@ func actIdnKeys(x *seedActCtx) seedStepOutcome {
 	if x.target != who.Name {
 		return x.skip("非目标用户,跳过(只对 " + who.Name + " 执行)")
 	}
-	// 演示密钥:取另一个用户的地址作 AnySigner 槽位(增删闭环;签名者仍是 who,不影响他人 DID)
+	// AnySigner 需要演示密钥账户共同签署。
 	// 2026-12-23 SDK 同步：AddKey/UpdateKey 改为 (subject, key: AnySigner, label)，不再收 input{public_key}。
-	demoKey := ""
-	if other := r.seedPickUser("", 1); other != nil && other.Address != who.Address {
-		demoKey = other.Address
-	}
-	if demoKey == "" {
+	other := r.seedPickUser("", 1)
+	if other == nil || other.Address == who.Address {
 		return x.skip("无可用演示密钥地址(需要第二个用户)")
 	}
 	// 1) AddKey
-	txAdd, err := seedSendSingle(r.mc, vcFlowIdentityApp, "AddKey", provider.Args{
-		"subject": who.Address, "key": demoKey, "label": "seed-demo-key",
-	}, who)
+	txAdd, err := seedSendCoSigned(r.mc, vcFlowIdentityApp, "AddKey", provider.Args{
+		"subject": who.Address, "key": other.Address, "label": "seed-demo-key",
+	}, who, other)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("add_key %s: %w", who.Name, err)}
 	}
@@ -59,9 +56,9 @@ func actIdnKeys(x *seedActCtx) seedStepOutcome {
 	}
 	detail := []string{fmt.Sprintf("AddKey id=%d", keyID)}
 	// 2) UpdateKey(同密钥换标签；新版参数 subject/id/key/label)
-	if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "UpdateKey", provider.Args{
-		"subject": who.Address, "id": keyID, "key": demoKey, "label": "seed-demo-key-v2",
-	}, who); err != nil {
+	if _, err := seedSendCoSigned(r.mc, vcFlowIdentityApp, "UpdateKey", provider.Args{
+		"subject": who.Address, "id": keyID, "key": other.Address, "label": "seed-demo-key-v2",
+	}, who, other); err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("update_key %s: %w", who.Name, err)}
 	}
 	detail = append(detail, "UpdateKey")
@@ -189,6 +186,9 @@ func actIdnVcAdmin(x *seedActCtx) seedStepOutcome {
 		if op.Kind != "freeze" {
 			continue
 		}
+		if r.stepData("vc.freeze", op.IssuerName+"|"+op.User) == nil {
+			continue
+		}
 		issuer := r.acct(op.IssuerName)
 		subject := r.acct(op.User)
 		if issuer == nil || subject == nil {
@@ -216,7 +216,7 @@ func actIdnVcAdmin(x *seedActCtx) seedStepOutcome {
 	}
 	// 2) 撤披露:对第一个持证用户
 	user := r.seedPickUser("", 0)
-	if user != nil {
+	if user != nil && r.stepData("vc.issue", user.Name) != nil {
 		vi := r.vcIssuerOf(user.Name)
 		if vi != nil {
 			issuer := r.acct(vi.IssuerName)

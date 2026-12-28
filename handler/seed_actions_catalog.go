@@ -198,11 +198,11 @@ func seedActionCatalog() []SeedActionSpec {
 
 		// ---------- multisig ----------
 		act(20, "ms.pq_owner", "multisig", "多签账户 PQ 密钥准备", nil, []string{seedTargetMultisig}).
-			desc("链端 2026-11-12 起多签授权全 PQ 化,曲线固定 fndsa512").perTarget(),
+			desc("链端 2026-11-12 起多签授权全 PQ 化,曲线固定 fndsa512").perTarget().skipIdem(),
 
 		act(21, "ms.faucet", "multisig", "多签账户领水", []string{"ms.pq_owner"}, []string{seedTargetMultisig},
 			pUint("minBalance", "充足阈值", 2).unit("MIL"),
-		).perTarget().tolerable(285),
+		).perTarget().tolerable(285).skipIdem(),
 
 		act(22, "ms.did", "multisig", "多签账户 DID", []string{"ms.pq_owner"}, []string{seedTargetMultisig},
 			pBool("aliasOptional", "别名被占则跳过", true),

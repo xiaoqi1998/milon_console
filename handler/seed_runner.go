@@ -165,6 +165,35 @@ func seedSendSingle(mc *milon.Client, app, method string, args provider.Args, si
 	return flowSendTx(mc, tx)
 }
 
+// seedSendCoSigned 两个账户按 IDL 顺序签署同一指令，第一个账户付费。
+func seedSendCoSigned(mc *milon.Client, app, method string, args provider.Args, subject, key *SeedPlanAccount) (string, error) {
+	pd, ok := mc.GetAllPd()[app]
+	if !ok {
+		return "", fmt.Errorf("IDL app %q not found", app)
+	}
+	wire, err := encodeWithCoercion(pd, method, args)
+	if err != nil {
+		return "", err
+	}
+	subjectMode, err := normalizeSignatureModeForAccount(mc, *subject.ADR, lib.PubKeySignatureMode{PublicKey: *subject.PUB})
+	if err != nil {
+		return "", err
+	}
+	keyMode, err := normalizeSignatureModeForAccount(mc, *key.ADR, lib.PubKeySignatureMode{PublicKey: *key.PUB})
+	if err != nil {
+		return "", err
+	}
+	tx, err := lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
+		WithPayer(subject.ADR).
+		AddIxAndPayerSig(*subject.ADR, subject.SK, 0, subjectMode).
+		AddIxesSig(*key.ADR, key.SK, []uint8{0}, false, keyMode).
+		Build()
+	if err != nil {
+		return "", err
+	}
+	return flowSendTx(mc, tx)
+}
+
 // seedSendDual 双签写:资源账户签指令,owner 付 gas(token.Create 同款)。
 func seedSendDual(mc *milon.Client, app, method string, args provider.Args,
 	ix *SeedPlanAccount, payer *SeedPlanAccount) (string, error) {

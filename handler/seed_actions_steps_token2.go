@@ -61,11 +61,24 @@ func actTokApprove(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("balance %s: %w", x.target, err)}
 	}
+	if have == 0 {
+		if err := seedEnsureTokenBalance(r, x.target, owner, 2); err != nil {
+			return seedStepOutcome{Err: fmt.Errorf("授权前补足代币: %w", err)}
+		}
+		have, err = seedViewU64(r.mc, seedTokenApp, "BalanceOf", provider.Args{
+			"token": tok.Address, "account": owner.Address})
+		if err != nil {
+			return seedStepOutcome{Err: fmt.Errorf("补铸后查余额 %s: %w", x.target, err)}
+		}
+	}
 	// 代币动作不留 MIL gas 底线(gas 用 MIL 付,授权的标的币全额可用;
 	// 批2 冒烟实证:0dp 代币 2000 单位被 6002 的 floor 吃成 deferred)。
 	// want=0(缺省)表示自适应:取余额一半(授权实测无需全额,留一半给转账类动作)。
 	if want == 0 {
 		want = have / 2
+		if have == 1 {
+			want = 1
+		}
 	}
 	amount, how := seedAdaptSoftAmount(want, have, 1)
 	if amount == 0 {

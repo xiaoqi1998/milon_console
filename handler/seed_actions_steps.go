@@ -507,8 +507,7 @@ func actMsPqOwner(x *seedActCtx) seedStepOutcome {
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("pq owner %s: %w", x.target, err)}
 	}
-	// 保留原账户的 Alias/AliasSuffix/SubjectType/AvatarURL——
-	// 整体覆盖会让 ms.did 拿到空 alias 与 0 suffix(链端 1037)。
+	// 每次运行都从持久化密钥恢复账户，保留原计划的 DID 元数据。
 	a := seedMergePqAccount(x.r.accts[x.target], x.target, "fndsa512")
 	a.SK, a.PUB, a.ADR = sk, &pub, &adr
 	a.PublicKey, a.Address = pub.ToBase58(), adr.ToBase58()
@@ -618,6 +617,8 @@ func actMsCreate(x *seedActCtx) seedStepOutcome {
 			}
 		}
 	}
+	// 续跑时上轮领水记录可能仍在，但账户余额已耗尽。
+	seedEnsureGas(r, acct, seedMil)
 	txHash, err := seedSendSingle(r.mc, "account", "CreateMultisig", provider.Args{
 		"owner": acct.Address, "signers": map[string]any{"keys": list, "weights": weights}, "threshold": threshold,
 	}, acct)
@@ -1390,6 +1391,8 @@ func actVcIssue(x *seedActCtx) seedStepOutcome {
 	if count < 1 {
 		count = 1
 	}
+	seedEnsureGas(r, issuer, seedFaucetMinGas)
+	seedEnsureGas(r, user, seedFaucetMinGas)
 	items, hashes, err := IssueVcToAccountWithHashes(r.mc, issuer, user, prefix, count, r.logf)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("vc %s→%s: %w", vi.IssuerName, x.target, err)}
@@ -1434,6 +1437,9 @@ func actVcLifecycle(x *seedActCtx, kind string) seedStepOutcome {
 		return x.skip("该用户不在任何 issuer 的签发名单")
 	}
 	schema := x.params.Str("schema", vi.Schema)
+	if r.stepData("vc.issue", user) == nil {
+		return x.skip("等待 vc.issue 签发 " + user + " 的凭证")
+	}
 	switch kind {
 	case "freeze":
 		credID, cerr := seedVcCredentialID(r.mc, issuer.Address, schema)
@@ -1456,6 +1462,9 @@ func actVcLifecycle(x *seedActCtx, kind string) seedStepOutcome {
 			return seedStepOutcome{Err: cerr}
 		}
 		serial := seedVcLastSerial(r.mc, subject.Address, credID)
+		if serial == 0 {
+			return x.skip("未取得有效凭证序列号，等待签发及生命周期回读")
+		}
 		txHash, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RevokeVcThrough", provider.Args{
 			"issuer": issuer.Address, "subject": subject.Address, "credential_id": credID, "through_serial": serial,
 		}, issuer)
@@ -1518,7 +1527,10 @@ func actCmpCreateToken(x *seedActCtx) seedStepOutcome {
 	// 「VC `SeedKyc1` from issuer ... required for token recipient」。
 	owner := r.acct(c.CertifiedReceiver)
 	if owner == nil {
-		owner = r.acct("admin")
+		return x.failf("合规代币持证所有者 %q 不在计划中", c.CertifiedReceiver)
+	}
+	if r.stepData("vc.issue", owner.Name) == nil {
+		return x.skip("等待 vc.issue 签发 " + c.CertifiedReceiver + " 的凭证")
 	}
 	credID := r.stepStr("cmp.credential_id", x.target, "credentialId")
 	if credID == "" {
@@ -1554,6 +1566,9 @@ func actCmpSetMode(x *seedActCtx) seedStepOutcome {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
 	mode := x.params.Str("mode", c.Mode)
+	if r.stepData("cmp.create_token", x.target) == nil {
+		return x.skip("等待 cmp.create_token 创建合规代币")
+	}
 	// owner 须是持证收款人(链端校验 role owner signer)
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "SetComplianceMode", provider.Args{
 		"token": tok.Address, "mode": mode,
@@ -1573,6 +1588,9 @@ func actCmpAddRequirement(x *seedActCtx) seedStepOutcome {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
 	ids := x.params.StrList("credentialIds", nil)
+	if r.stepData("cmp.create_token", x.target) == nil {
+		return x.skip("等待 cmp.create_token 创建合规代币")
+	}
 	if len(ids) == 0 {
 		if id := r.stepStr("cmp.credential_id", x.target, "credentialId"); id != "" {
 			ids = []string{id}
@@ -1602,6 +1620,9 @@ func actCmpMintToMinter(x *seedActCtx) seedStepOutcome {
 	}
 	amount := x.params.Uint("amountHuman", 1000) * pow10u64(uint64(c.Decimals))
 	holderName := c.MinterUser
+	if r.stepData("cmp.create_token", x.target) == nil {
+		return x.skip("等待 cmp.create_token 创建合规代币")
+	}
 	holder := r.acct(holderName)
 	if holder == nil {
 		return x.failf("minter %q 不在计划中", holderName)
@@ -1616,13 +1637,13 @@ func actCmpMintToMinter(x *seedActCtx) seedStepOutcome {
 	}
 	// 合规代币的 Mint 须 owner 签名(链端校验 role owner signer)
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
-		"token": tok.Address, "recipients": map[string]any{"addresses": []string{holder.Address}, "amounts": []uint64{amount}},
+		"token": tok.Address, "recipients": map[string]any{"addresses": []string{holder.Address}, "amounts": []uint64{amount - bal}},
 	}, r.cmpOwner(c))
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("compliance mint: %w", err)}
 	}
-	return x.txOk(txHash, fmt.Sprintf("铸给 %s %d", holderName, amount), map[string]any{
-		"symbol": c.Symbol, "amount": amount, "target": holderName,
+	return x.txOk(txHash, fmt.Sprintf("铸给 %s %d", holderName, amount-bal), map[string]any{
+		"symbol": c.Symbol, "amount": amount - bal, "target": holderName,
 	})
 }
 
@@ -1635,6 +1656,9 @@ func actCmpAcceptTransfer(x *seedActCtx) seedStepOutcome {
 		return x.failf("合规代币 %q 不在计划中", x.target)
 	}
 	receiverName := x.params.Str("receiver", c.CertifiedReceiver)
+	if r.stepData("cmp.create_token", x.target) == nil {
+		return x.skip("等待 cmp.create_token 创建合规代币")
+	}
 	receiver := r.acct(receiverName)
 	minter := r.acct(c.MinterUser)
 	if receiver == nil || minter == nil {
