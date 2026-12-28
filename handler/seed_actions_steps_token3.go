@@ -26,9 +26,13 @@ func actTokComplianceAdmin(x *seedActCtx) seedStepOutcome {
 		return x.skip("非牺牲合规代币,跳过(实测只对 " + victim + " 执行)")
 	}
 	tok := r.acct(victim)
-	admin := r.acct("admin")
-	if tok == nil || admin == nil {
-		return x.skip("牺牲合规代币/admin 不在计划中")
+	spec := r.cmpSpecOf(victim)
+	if tok == nil || spec == nil || r.stepData("cmp.create_token", victim) == nil {
+		return x.skip("等待合规代币创建完成")
+	}
+	admin := r.cmpOwner(spec)
+	if admin == nil {
+		return x.skip("合规代币所有者不在计划中")
 	}
 	// 现有要求列表 → 移除第一个 → 清空
 	comp, verr := flowCallView(r.mc, seedTokenApp, "Compliance", provider.Args{"token": tok.Address})
@@ -133,17 +137,27 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 	msg := "seed-hongbao"
 	ids := map[string]string{}
 	for _, kind := range []string{"Equal", "Lucky"} {
-		txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "CreateHongbao", provider.Args{
-			"creator":      admin.Address,
-			"prize":        map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
-			"total_amount": total, "claim_count": uint64(2),
-			"allocation":  map[string]any{"variant": kind},
-			"eligibility": eligibility,
-			"window":      window,
-			"message":     msg,
-		}, admin)
-		if err != nil {
-			return seedStepOutcome{Err: fmt.Errorf("CreateHongbao(%s) %s: %w", kind, victim, err)}
+		// 每种红包独立登记已提交的交易，回执解码失败时按哈希查事件。
+		checkpoint := "hongbao.submit:" + victim + ":" + kind
+		txHash, _ := r.state.Get(seedActionsModule, checkpoint).(string)
+		var submitErr error
+		if txHash == "" {
+			txHash, submitErr = seedSendSingle(r.mc, seedHongbaoApp, "CreateHongbao", provider.Args{
+				"creator":      admin.Address,
+				"prize":        map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
+				"total_amount": total, "claim_count": uint64(2),
+				"allocation":  map[string]any{"variant": kind},
+				"eligibility": eligibility,
+				"window":      window,
+				"message":     msg,
+			}, admin)
+			if txHash == "" {
+				return seedStepOutcome{Err: fmt.Errorf("CreateHongbao(%s) %s: %w", kind, victim, submitErr)}
+			}
+			r.state.Mark(seedActionsModule, checkpoint, txHash)
+			if err := r.state.SaveMerged(); err != nil {
+				return seedStepOutcome{TxHash: txHash, Err: fmt.Errorf("保存红包交易哈希: %w", err)}
+			}
 		}
 		x.pushTx(txHash, "CreateHongbao:"+kind)
 		// hongbao_id 提取(见 seedHongbaoIdFromEvents 注)
@@ -151,12 +165,15 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 		if res, evErr := r.mc.EventsByTxHash(txHash, nil); evErr == nil && res != nil && res.BodyEventsByTxHash != nil {
 			id = seedHongbaoIdFromEvents(res.BodyEventsByTxHash.Events)
 		}
+		if id == "" {
+			if submitErr == nil {
+				submitErr = fmt.Errorf("未查到红包创建事件，需核对交易 %s", txHash)
+			}
+			return seedStepOutcome{TxHash: txHash, Class: seedErrAmbiguous, Err: fmt.Errorf("CreateHongbao(%s) %s: %w", kind, victim, submitErr)}
+		}
 		ids[kind] = id
 	}
 	detail := fmt.Sprintf("Equal=%s Lucky=%s(各 %d)", shortHash(ids["Equal"]), shortHash(ids["Lucky"]), total)
-	if ids["Equal"] == "" || ids["Lucky"] == "" {
-		detail += " ⚠ Blocker:红包 ID 未从事件提取到,生命周期动作将跳过"
-	}
 	return x.ok(detail, x.txData(map[string]any{
 		"token": victim, "total": total,
 		"equalId": ids["Equal"], "luckyId": ids["Lucky"],
