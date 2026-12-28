@@ -6,6 +6,18 @@
   },
   "instructions": [
     {
+      "args": [],
+      "discriminator": 35463,
+      "gas_exempt": true,
+      "handler": "enable_auto_registration",
+      "kind": "entry",
+      "name": "EnableAutoRegistration",
+      "requires_pq_signature": true,
+      "validator": true,
+      "validator_quorum": true,
+      "validator_signer_mode": "any_signer"
+    },
+    {
       "args": [
         {
           "name": "owner_pk",
@@ -41,12 +53,7 @@
         {
           "name": "signers",
           "role": "input",
-          "type": "vec<PublicKey>"
-        },
-        {
-          "name": "weights",
-          "role": "input",
-          "type": "bytes"
+          "type": "SignerSet"
         },
         {
           "name": "threshold",
@@ -115,12 +122,7 @@
         {
           "name": "signers",
           "role": "input",
-          "type": "vec<PublicKey>"
-        },
-        {
-          "name": "weights",
-          "role": "input",
-          "type": "bytes"
+          "type": "SignerSet"
         },
         {
           "name": "threshold",
@@ -143,12 +145,7 @@
         {
           "name": "signers",
           "role": "input",
-          "type": "vec<Address>"
-        },
-        {
-          "name": "weights",
-          "role": "input",
-          "type": "bytes"
+          "type": "SignerAddressSet"
         },
         {
           "name": "threshold",
@@ -264,6 +261,16 @@
       "name": "Vote"
     },
     {
+      "args": [],
+      "discriminator": 45649,
+      "handler": "auto_registration_enabled",
+      "kind": "view",
+      "name": "AutoRegistrationEnabled",
+      "returns": {
+        "type": "bool"
+      }
+    },
+    {
       "args": [
         {
           "name": "owner",
@@ -292,7 +299,7 @@
       "kind": "view",
       "name": "ListSigners",
       "returns": {
-        "type": "tuple<Account,vec<tuple<SignerIdentity,u8,u8>>>"
+        "type": "AccountSigners"
       }
     },
     {
@@ -339,7 +346,7 @@
       "kind": "view",
       "name": "GetVote",
       "returns": {
-        "type": "tuple<VoteMeta,Bitmap64,bool>"
+        "type": "VoteProgress"
       }
     },
     {
@@ -355,7 +362,7 @@
       "kind": "view",
       "name": "ListActiveVotes",
       "returns": {
-        "type": "vec<tuple<VoteMeta,Bitmap64,bool>>"
+        "type": "vec<VoteProgress>"
       }
     }
   ],
@@ -459,6 +466,70 @@
     {
       "fields": [
         {
+          "name": "keys",
+          "type": "vec<PublicKey>"
+        },
+        {
+          "name": "weights",
+          "type": "bytes"
+        }
+      ],
+      "kind": "struct",
+      "name": "SignerSet",
+      "typeTag": 15303250009669282724
+    },
+    {
+      "fields": [
+        {
+          "name": "addresses",
+          "type": "vec<Address>"
+        },
+        {
+          "name": "weights",
+          "type": "bytes"
+        }
+      ],
+      "kind": "struct",
+      "name": "SignerAddressSet",
+      "typeTag": 3362149730070996020
+    },
+    {
+      "fields": [
+        {
+          "name": "identity",
+          "type": "SignerIdentity"
+        },
+        {
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "name": "weight",
+          "type": "u8"
+        }
+      ],
+      "kind": "struct",
+      "name": "SignerInfo",
+      "typeTag": 5842799020697880976
+    },
+    {
+      "fields": [
+        {
+          "name": "account",
+          "type": "Account"
+        },
+        {
+          "name": "signers",
+          "type": "vec<SignerInfo>"
+        }
+      ],
+      "kind": "struct",
+      "name": "AccountSigners",
+      "typeTag": 17505792632344340768
+    },
+    {
+      "fields": [
+        {
           "name": "instructions",
           "type": "vec<bytes>"
         },
@@ -493,13 +564,21 @@
     {
       "fields": [
         {
-          "name": "bitmap",
+          "name": "meta",
+          "type": "VoteMeta"
+        },
+        {
+          "name": "sig_bit",
           "type": "Bitmap64"
+        },
+        {
+          "name": "ready",
+          "type": "bool"
         }
       ],
       "kind": "struct",
-      "name": "VoteOccupancy",
-      "typeTag": 3131795771474447668
+      "name": "VoteProgress",
+      "typeTag": 11559111743242134196
     },
     {
       "kind": "builtin",
@@ -554,9 +633,18 @@
       "typeTag": 4728916202331225981
     },
     {
+      "map": {
+        "key": "u8",
+        "value": "AccountSigner"
+      },
       "name": "_AccountSigner",
-      "type": "AccountSigner",
-      "typeTag": 18411492065370272939
+      "type": "option<AccountSigner>",
+      "typeTag": 7441054639012595554
+    },
+    {
+      "name": "_AutoRegistration",
+      "type": "bool",
+      "typeTag": 14785269867199075517
     },
     {
       "name": "_VoteProgress",
@@ -565,8 +653,8 @@
     },
     {
       "name": "_VoteOccupancy",
-      "type": "VoteOccupancy",
-      "typeTag": 3131795771474447668
+      "type": "Bitmap64",
+      "typeTag": 6259351211094536142
     },
     {
       "name": "_VoteSlot",
@@ -609,7 +697,160 @@
     {
       "fields": [
         {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
           "indexed": false,
+          "name": "signer_count",
+          "type": "u8"
+        },
+        {
+          "indexed": false,
+          "name": "threshold",
+          "type": "u8"
+        }
+      ],
+      "name": "AccountCreated",
+      "typeTag": 3242598692307111907
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "indexed": false,
+          "name": "weight",
+          "type": "u8"
+        }
+      ],
+      "name": "SignerAdded",
+      "typeTag": 5559443832291115150
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "index",
+          "type": "u8"
+        }
+      ],
+      "name": "SignerRemoved",
+      "typeTag": 18117553793070416320
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "threshold",
+          "type": "u8"
+        }
+      ],
+      "name": "ThresholdChanged",
+      "typeTag": 5204475064305642307
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "index",
+          "type": "u8"
+        },
+        {
+          "indexed": false,
+          "name": "weight",
+          "type": "u8"
+        }
+      ],
+      "name": "SignerWeightChanged",
+      "typeTag": 5297243539105023216
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "proposal_hash",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "signer_bits",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "expires_at_ms",
+          "type": "u64"
+        }
+      ],
+      "name": "VoteCreated",
+      "typeTag": 16262856717503268962
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "proposal_hash",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "signer_bits",
+          "type": "u64"
+        }
+      ],
+      "name": "VoteRecorded",
+      "typeTag": 12578088422449904658
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        }
+      ],
+      "name": "VotesInvalidated",
+      "typeTag": 11059542645784197682
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
           "name": "proposal_hash",
           "type": "B256"
         },
@@ -619,7 +860,7 @@
           "type": "B256"
         },
         {
-          "indexed": false,
+          "indexed": true,
           "name": "owner",
           "type": "Address"
         }
@@ -763,6 +1004,11 @@
       "code": 288,
       "message": "Address {0:?} index 0 is not the public key that derives it",
       "name": "SignerAddressKeyMismatch"
+    },
+    {
+      "code": 289,
+      "message": "Automatic account registration already enabled",
+      "name": "AutoRegistrationAlreadyEnabled"
     }
   ]
 }

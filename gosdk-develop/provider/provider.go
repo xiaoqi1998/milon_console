@@ -364,6 +364,9 @@ func (p *Provider) serializeValue(serializer *postcard.Serializer, argName strin
 	}
 
 	switch argName {
+	case "()":
+		// Unit type: zero bytes on the wire.
+		return nil
 	case "Address", "Signer", "AnySigner":
 		return serializeAddress(serializer, value)
 	case "PublicKey":
@@ -746,6 +749,9 @@ func (p *Provider) deserializeValue(idlTypeName string, body []byte, offset *int
 
 	// primitive types
 	switch idlTypeName {
+	case "()":
+		// Unit type: zero bytes on the wire.
+		return struct{}{}, nil
 	case "Address", "Signer", "AnySigner":
 		// Address: fixed 20 bytes
 		if *offset+20 > len(body) {

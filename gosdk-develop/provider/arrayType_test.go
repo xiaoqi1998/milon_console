@@ -178,9 +178,9 @@ func TestConsumeType_MatchesDeserializeValue_Array(t *testing.T) {
 	require.Len(t, values.([]any), len(fixtures))
 }
 
-// TestDecodeViewValue_ListSigners decodes the nested shape the SDK's
+// TestDecodeViewValue_ListSigners decodes the AccountSigners shape the SDK's
 // Client.ListAccountSigners relies on:
-// tuple<Account,vec<tuple<SignerIdentity,u8,u8>>>.
+// struct { account: Account, signers: vec<SignerInfo> }.
 func TestDecodeViewValue_ListSigners(t *testing.T) {
 	pd := loadProviders(t, "account")["account"]
 
@@ -188,7 +188,7 @@ func TestDecodeViewValue_ListSigners(t *testing.T) {
 	body = append(body, 2)     // two signers
 	body = append(body, 0)     // Secp256k1
 	body = append(body, bytes.Repeat([]byte{7}, 33)...)
-	body = append(body, 0, 1) // slot, weight
+	body = append(body, 0, 1) // index, weight
 	body = append(body, 2)    // Bls12381
 	body = append(body, bytes.Repeat([]byte{8}, 48)...)
 	body = append(body, 1, 1)
@@ -196,22 +196,25 @@ func TestDecodeViewValue_ListSigners(t *testing.T) {
 	value, err := pd.DecodeViewValue("ListSigners", body)
 	require.NoError(t, err)
 
-	out := value.([]any)
-	require.Len(t, out, 2)
+	out := value.(map[string]any)
 
-	accountMap := out[0].(map[string]any)
+	accountMap := out["account"].(map[string]any)
 	assert.Equal(t, uint64(1), accountMap["bitmap"])
 
-	signers := out[1].([]any)
+	signers := out["signers"].([]any)
 	require.Len(t, signers, 2)
 
-	first := signers[0].([]any)
-	assert.Equal(t, "Secp256k1", first[0].(map[string]any)["variant"])
-	assert.Equal(t, bytes.Repeat([]byte{7}, 33), first[0].(map[string]any)["fields"].([]any)[0])
+	first := signers[0].(map[string]any)
+	assert.Equal(t, "Secp256k1", first["identity"].(map[string]any)["variant"])
+	assert.Equal(t, bytes.Repeat([]byte{7}, 33), first["identity"].(map[string]any)["fields"].([]any)[0])
+	assert.Equal(t, uint8(0), first["index"])
+	assert.Equal(t, uint8(1), first["weight"])
 
-	second := signers[1].([]any)
-	assert.Equal(t, "Bls12381", second[0].(map[string]any)["variant"])
-	assert.Equal(t, bytes.Repeat([]byte{8}, 48), second[0].(map[string]any)["fields"].([]any)[0])
+	second := signers[1].(map[string]any)
+	assert.Equal(t, "Bls12381", second["identity"].(map[string]any)["variant"])
+	assert.Equal(t, bytes.Repeat([]byte{8}, 48), second["identity"].(map[string]any)["fields"].([]any)[0])
+	assert.Equal(t, uint8(1), second["index"])
+	assert.Equal(t, uint8(1), second["weight"])
 }
 
 // TestDecodeResourceDataByTag_AccountSigner decodes the persisted _AccountSigner

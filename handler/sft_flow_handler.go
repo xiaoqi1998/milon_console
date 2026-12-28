@@ -26,34 +26,34 @@ import (
 //	[1] owner 领水(余额充足则跳过;SFT 资源账户与接收者无需 gas)
 //	[2] 创建 SFT(缺省服务端生成 Ed25519 资源账户并返回私钥;
 //	    传 sft.address 且链上已存在则跳过,复用已有 SFT)
-//	[3] 创建 slot(slot_id 链上递增分配,从 SlotCreatedEvent 提取;
+//	[3] 创建 slot(slot_id 链上递增分配,从 ClassCreated 提取;
 //	    传 slot.slotId 则复用已有 slot,跳过创建)
-//	[4] 分发:对 distributions 逐笔 Mint 直发,每笔 (to, amount) 铸出独立 token_id
+//	[4] 分发:对 distributions 逐笔 Issue 直发,每笔 (to, amount) 铸出独立 token_id
 //	[5] 合并:merge.from_token_id → merge.to_token_id(仅合并签名者自己持有的份额)
 //	[6] 转移:transfer.token_id → transfer.to,amount 缺省为该 token 全额份额
-//	[7] 回读验证(SftMetadata / SlotInfo / BalanceOf)
+//	[7] 回读验证(SftMetadata / ClassPolicy / BalanceOf)
 //
 // 步骤开关 = 参数存在性:不传某步的参数即跳过该步。
 // 幂等边界:create_sft 与 slot 复用可幂等重跑;分发/合并/转移是链上状态变更
 // 操作,重复调用会重复生效,不具备「已存在即跳过」语义,重跑前须确认。
 
 const (
-	sftFlowIdentityApp       = "sftoken"
-	sftFlowMaxDistributions  = 20 // 单次分发笔数上限(每笔一笔链上交易)
+	sftFlowIdentityApp      = "sftoken"
+	sftFlowMaxDistributions = 20 // 单次分发笔数上限(每笔一笔链上交易)
 )
 
 // sftFlowRequest 是 POST /api/tool/sft-flow 的请求体。
 type sftFlowRequest struct {
-	OwnerPrivateKey string                 `json:"ownerPrivateKey"` // owner 私钥,必填
-	OwnerPublicKey  string                 `json:"ownerPublicKey"`  // owner 公钥;FN-DSA-512 私钥时必填
-	OwnerAddress    string                 `json:"ownerAddress"`    // 必填;32字节私钥在不同曲线下派生不同地址,显式地址用于锁定正确公钥
-	Sft             *sftFlowSftOptions     `json:"sft"`             // 缺省生成新 SFT 资源账户
-	SftMetadata     *sftFlowMetadata       `json:"sftMetadata"`     // 创建 SFT 时的元数据(name/symbol 链端强制)
-	RoyaltyBps      uint16                 `json:"royaltyBps"`      // 二级市场版税万分比,缺省 0
-	Slot            *sftFlowSlotOptions    `json:"slot"`            // 缺省跳过 slot 步骤
-	Distributions   []sftFlowDistribution  `json:"distributions"`   // 缺省不分发
-	Merge           *sftFlowMergeOptions   `json:"merge"`           // 缺省不合并
-	Transfer        *sftFlowTransferOptions `json:"transfer"`       // 缺省不转移
+	OwnerPrivateKey string                  `json:"ownerPrivateKey"` // owner 私钥,必填
+	OwnerPublicKey  string                  `json:"ownerPublicKey"`  // owner 公钥;FN-DSA-512 私钥时必填
+	OwnerAddress    string                  `json:"ownerAddress"`    // 必填;32字节私钥在不同曲线下派生不同地址,显式地址用于锁定正确公钥
+	Sft             *sftFlowSftOptions      `json:"sft"`             // 缺省生成新 SFT 资源账户
+	SftMetadata     *sftFlowMetadata        `json:"sftMetadata"`     // 创建 SFT 时的元数据(name/symbol 链端强制)
+	RoyaltyBps      uint16                  `json:"royaltyBps"`      // 二级市场版税万分比,缺省 0
+	Slot            *sftFlowSlotOptions     `json:"slot"`            // 缺省跳过 slot 步骤
+	Distributions   []sftFlowDistribution   `json:"distributions"`   // 缺省不分发
+	Merge           *sftFlowMergeOptions    `json:"merge"`           // 缺省不合并
+	Transfer        *sftFlowTransferOptions `json:"transfer"`        // 缺省不转移
 }
 
 // sftFlowSftOptions SFT 资源账户选项。
@@ -272,14 +272,14 @@ type sftFlowVerification struct {
 
 // sftFlowResponse 全流程结果明细。
 type sftFlowResponse struct {
-	Owner         string                  `json:"owner"`
-	Faucet        flowFaucetStep          `json:"faucet"`
-	Sft           sftFlowSftResult        `json:"sft"`
-	Slot          *sftFlowSlotResult      `json:"slot,omitempty"`
-	Distributions []sftFlowMintResult     `json:"distributions"`
-	Merge         *sftFlowMergeResult     `json:"merge,omitempty"`
-	Transfer      *sftFlowTransferResult  `json:"transfer,omitempty"`
-	Verification  *sftFlowVerification    `json:"verification,omitempty"`
+	Owner         string                 `json:"owner"`
+	Faucet        flowFaucetStep         `json:"faucet"`
+	Sft           sftFlowSftResult       `json:"sft"`
+	Slot          *sftFlowSlotResult     `json:"slot,omitempty"`
+	Distributions []sftFlowMintResult    `json:"distributions"`
+	Merge         *sftFlowMergeResult    `json:"merge,omitempty"`
+	Transfer      *sftFlowTransferResult `json:"transfer,omitempty"`
+	Verification  *sftFlowVerification   `json:"verification,omitempty"`
 }
 
 // SftFlowHandler 提供 SFT 全流程工具。
@@ -359,7 +359,7 @@ func (h *SftFlowHandler) SftFlow(c *gin.Context) {
 			createdSlotId = slotResult.SlotId
 		}
 	}
-	// [4] 分发:逐笔 Mint 直发
+	// [4] 分发:逐笔 Issue 直发
 	if len(req.Distributions) > 0 {
 		slotId, serr := resolveSftFlowSlotId(req.Slot.SlotId, createdSlotId)
 		if serr != nil {
@@ -509,13 +509,38 @@ func sftFlowCreateSft(mc *milon.Client, sftAddr crypto.Address, sftSK crypto.Sec
 	return txHash, err
 }
 
+func sftClassArgs(creator, sft string, opts *sftFlowSlotOptions) provider.Args {
+	args := provider.Args{
+		"creator": creator, "sft": sft, "metadata": nil,
+		"policy": map[string]any{
+			"transferable": *opts.IsTransferable, "max_supply": nil,
+			"expires_at_ms": nil, "locked": false,
+		},
+	}
+	if opts.Metadata != nil {
+		args["metadata"] = metadataOverrideArgs(opts.Metadata)
+	}
+	return args
+}
+
+func sftIssueArgs(minter, sft string, classID uint64, d sftFlowDistribution) provider.Args {
+	args := provider.Args{
+		"minter": minter, "sft": sft, "class_id": classID,
+		"to": d.To, "amount": d.Amount, "max_supply": nil, "metadata": nil,
+	}
+	if d.Metadata != nil {
+		args["metadata"] = metadataOverrideArgs(d.Metadata)
+	}
+	return args
+}
+
 // sftFlowEnsureSlot 创建新 slot 或校验复用的 slot:
-// 复用时先 view SlotInfo 确认存在,避免 mint 时才在链端报错。
+// 复用时先 view ClassPolicy 确认存在,避免 mint 时才在链端报错。
 func sftFlowEnsureSlot(mc *milon.Client, opts *sftFlowSlotOptions, sftAddr, ownerAddr crypto.Address, ownerSK crypto.SecretKeyer, ownerPub *crypto.PublicKey) (*sftFlowSlotResult, error) {
 	if opts.SlotId > 0 {
-		if value, err := flowCallView(mc, sftFlowIdentityApp, "SlotInfo", provider.Args{
-			"sft":     sftAddr.ToBase58(),
-			"slot_id": opts.SlotId,
+		if value, err := flowCallView(mc, sftFlowIdentityApp, "ClassPolicy", provider.Args{
+			"sft":      sftAddr.ToBase58(),
+			"class_id": opts.SlotId,
 		}); err != nil || !flowViewOK(value) {
 			return nil, fmt.Errorf("slot %d 不存在或不可读(sft=%s),无法复用", opts.SlotId, sftAddr.ToBase58())
 		}
@@ -526,19 +551,8 @@ func sftFlowEnsureSlot(mc *milon.Client, opts *sftFlowSlotOptions, sftAddr, owne
 	if !ok {
 		return nil, fmt.Errorf("IDL app %q not found", sftFlowIdentityApp)
 	}
-	// SlotData 仅一个字段 metadata(option<MetadataOverride>):编码器要求键存在,
-	// nil = None(不覆盖,动态继承 SFT metadata)
-	slotArgs := map[string]any{"metadata": nil}
-	if opts.Metadata != nil {
-		slotArgs["metadata"] = metadataOverrideArgs(opts.Metadata)
-	}
-	args := provider.Args{
-		"creator":         ownerAddr.ToBase58(),
-		"sft":             sftAddr.ToBase58(),
-		"slot":            slotArgs,
-		"is_transferable": *opts.IsTransferable,
-	}
-	tx, err := flowBuildTx(mc, sftFlowIdentityApp, "CreateSlot", args, ownerAddr, ownerSK, ownerPub)
+	args := sftClassArgs(ownerAddr.ToBase58(), sftAddr.ToBase58(), opts)
+	tx, err := flowBuildTx(mc, sftFlowIdentityApp, "CreateClass", args, ownerAddr, ownerSK, ownerPub)
 	if err != nil {
 		return nil, err
 	}
@@ -546,33 +560,22 @@ func sftFlowEnsureSlot(mc *milon.Client, opts *sftFlowSlotOptions, sftAddr, owne
 	if err != nil {
 		return nil, err
 	}
-	slotId, err := sftFlowEventU64(mc, pd, history, "SlotCreatedEvent", "slot_id")
+	slotId, err := sftFlowEventU64(mc, pd, history, "ClassCreated", "class_id")
 	if err != nil {
 		return nil, err
 	}
 	return &sftFlowSlotResult{SlotId: slotId, Created: true, TxHash: txHash}, nil
 }
 
-// sftFlowMintOne 执行一笔分发 Mint,token_id 从 TokenMintedEvent 提取。
+// sftFlowMintOne 执行一笔分发 Issue,token_id 从 TokenIssued 提取。
 func sftFlowMintOne(mc *milon.Client, sftAddr crypto.Address, slotId uint64, d sftFlowDistribution, ownerAddr crypto.Address, ownerSK crypto.SecretKeyer, ownerPub *crypto.PublicKey) (sftFlowMintResult, error) {
 	result := sftFlowMintResult{To: d.To, Amount: d.Amount}
 	pd, ok := mc.GetAllPd()[sftFlowIdentityApp]
 	if !ok {
 		return result, fmt.Errorf("IDL app %q not found", sftFlowIdentityApp)
 	}
-	args := provider.Args{
-		"minter":  ownerAddr.ToBase58(),
-		"sft":     sftAddr.ToBase58(),
-		"slot_id": slotId,
-		"to":      d.To,
-		"amount":  d.Amount,
-		// 顶层 option 参数同样要求键存在:nil = None(不覆盖)
-		"metadata": nil,
-	}
-	if d.Metadata != nil {
-		args["metadata"] = metadataOverrideArgs(d.Metadata)
-	}
-	tx, err := flowBuildTx(mc, sftFlowIdentityApp, "Mint", args, ownerAddr, ownerSK, ownerPub)
+	args := sftIssueArgs(ownerAddr.ToBase58(), sftAddr.ToBase58(), slotId, d)
+	tx, err := flowBuildTx(mc, sftFlowIdentityApp, "Issue", args, ownerAddr, ownerSK, ownerPub)
 	if err != nil {
 		return result, err
 	}
@@ -582,7 +585,7 @@ func sftFlowMintOne(mc *milon.Client, sftAddr crypto.Address, slotId uint64, d s
 		return result, err
 	}
 	result.TxHash = txHash
-	tokenId, err := sftFlowEventU64(mc, pd, history, "TokenMintedEvent", "token_id")
+	tokenId, err := sftFlowEventU64(mc, pd, history, "TokenIssued", "token_id")
 	if err != nil {
 		return result, err
 	}
@@ -639,7 +642,7 @@ func sftFlowTransfer(mc *milon.Client, sftAddr crypto.Address, opts *sftFlowTran
 	return result, nil
 }
 
-// sftFlowVerify 回读验证:SftMetadata / SlotInfo / 分发产物余额。
+// sftFlowVerify 回读验证:SftMetadata / ClassPolicy / 分发产物余额。
 // 验证失败不中断流程,仅缺省对应字段。
 func sftFlowVerify(mc *milon.Client, sftAddr crypto.Address, slot *sftFlowSlotResult, mints []sftFlowMintResult) *sftFlowVerification {
 	v := &sftFlowVerification{Balances: []sftFlowBalance{}}
@@ -649,9 +652,9 @@ func sftFlowVerify(mc *milon.Client, sftAddr crypto.Address, slot *sftFlowSlotRe
 		}
 	}
 	if slot != nil {
-		if value, err := flowCallView(mc, sftFlowIdentityApp, "SlotInfo", provider.Args{
-			"sft":     sftAddr.ToBase58(),
-			"slot_id": slot.SlotId,
+		if value, err := flowCallView(mc, sftFlowIdentityApp, "ClassPolicy", provider.Args{
+			"sft":      sftAddr.ToBase58(),
+			"class_id": slot.SlotId,
 		}); err == nil && flowViewOK(value) {
 			if m, ok := value.(map[string]any); ok {
 				v.SlotInfo = m
@@ -736,7 +739,7 @@ func sftFlowEventU64(mc *milon.Client, pd *provider.Provider, history *api.TxHis
 }
 
 // sftFlowEventU64All 从回执事件里按顺序取出**全部**指定事件的 u64 字段。
-// 打包铸造一笔交易含多条 Mint 指令 → 回执里有多个 TokenMintedEvent,
+// 打包铸造一笔交易含多条 Issue 指令 → 回执里有多个 TokenIssued,
 // 顺序须与指令顺序一致(调用方按事件数与指令数核对)。
 func sftFlowEventU64All(mc *milon.Client, pd *provider.Provider, history *api.TxHistory, eventName, fieldName string) ([]uint64, error) {
 	var typeTag uint64
@@ -773,10 +776,10 @@ func sftFlowEventU64All(mc *milon.Client, pd *provider.Provider, history *api.Tx
 	return out, nil
 }
 
-// sftFlowMintBatch 一笔交易内打包多条 Mint 指令:owner 签全部指令并付 gas
+// sftFlowMintBatch 一笔交易内打包多条 Issue 指令:owner 签全部指令并付 gas
 // (与 /api/write/multi 的 unified_payer_all 同款构建)。
 // gas = 4000 + 1428 × 指令数(实测),单笔上限 62 条;每条指令的 metadata 覆盖不同,
-// 不会触发 duplicate ix hash。token_id 从回执的多个 TokenMintedEvent 按序取出;
+// 不会触发 duplicate ix hash。token_id 从回执的多个 TokenIssued 按序取出;
 // 事件数与指令数不符 → 报错(归入 ambiguous,不自动重试)。
 func sftFlowMintBatch(mc *milon.Client, sftAddr crypto.Address, slotId uint64, dists []sftFlowDistribution, ownerAddr crypto.Address, ownerSK crypto.SecretKeyer, ownerPub *crypto.PublicKey) ([]sftFlowMintResult, string, error) {
 	pd, ok := mc.GetAllPd()[sftFlowIdentityApp]
@@ -785,21 +788,10 @@ func sftFlowMintBatch(mc *milon.Client, sftAddr crypto.Address, slotId uint64, d
 	}
 	wires := make([]api.PackedInstruction, 0, len(dists))
 	for _, d := range dists {
-		args := provider.Args{
-			"minter":  ownerAddr.ToBase58(),
-			"sft":     sftAddr.ToBase58(),
-			"slot_id": slotId,
-			"to":      d.To,
-			"amount":  d.Amount,
-			// 顶层 option 参数同样要求键存在:nil = None(不覆盖)
-			"metadata": nil,
-		}
-		if d.Metadata != nil {
-			args["metadata"] = metadataOverrideArgs(d.Metadata)
-		}
-		wire, err := encodeWithCoercion(pd, "Mint", args)
+		args := sftIssueArgs(ownerAddr.ToBase58(), sftAddr.ToBase58(), slotId, d)
+		wire, err := encodeWithCoercion(pd, "Issue", args)
 		if err != nil {
-			return nil, "", fmt.Errorf("failed to encode Mint: %w", err)
+			return nil, "", fmt.Errorf("failed to encode Issue: %w", err)
 		}
 		wires = append(wires, wire)
 	}
@@ -818,7 +810,7 @@ func sftFlowMintBatch(mc *milon.Client, sftAddr crypto.Address, slotId uint64, d
 	if err != nil {
 		return nil, txHash, err
 	}
-	ids, err := sftFlowEventU64All(mc, pd, history, "TokenMintedEvent", "token_id")
+	ids, err := sftFlowEventU64All(mc, pd, history, "TokenIssued", "token_id")
 	if err != nil {
 		return nil, txHash, err
 	}

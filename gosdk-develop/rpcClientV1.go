@@ -510,13 +510,10 @@ func (c *rpcClientV1) BalanceOf(account *crypto.Address, token ...*crypto.Addres
 	return balance, nil
 }
 
-func (c *rpcClientV1) ListAccountSigners(account *crypto.Address) ([]any, error) {
+func (c *rpcClientV1) ListAccountSigners(account *crypto.Address) (gen.AccountAccountSigners, error) {
 	out, err := ViewValue(c, gen.Account.ListSigners.Args(account).Encode, gen.Account.ListSigners.DecodeView)
 	if err != nil {
-		return nil, fmt.Errorf("failed to get ListSigners: %w", err)
-	}
-	if len(out) < 2 {
-		return nil, fmt.Errorf("unexpected ListSigners result: %v", out)
+		return gen.AccountAccountSigners{}, fmt.Errorf("failed to get ListSigners: %w", err)
 	}
 
 	return out, nil
@@ -527,21 +524,13 @@ func (c *rpcClientV1) AccountSignerBit(account *crypto.Address) (types.Bitmap64,
 		return types.NewBitmap64(0), fmt.Errorf("failed to get account list signers: %w", err)
 	}
 
-	accountMap, ok := listSigners[0].(map[string]any)
-	if !ok {
-		return types.NewBitmap64(0), fmt.Errorf("unexpected account data: %v", listSigners[0])
-	}
-	signers, ok := listSigners[1].([]any)
-	if !ok {
-		return types.NewBitmap64(0), fmt.Errorf("unexpected signers list: %v", listSigners[1])
-	}
-	if len(signers) != 1 {
-		return types.NewBitmap64(0), fmt.Errorf("account %v has %d signers; AccountSignerBit supports single-signer accounts only", account, len(signers))
+	if len(listSigners.Signers) != 1 {
+		return types.NewBitmap64(0), fmt.Errorf("account %v has %d signers; AccountSignerBit supports single-signer accounts only", account, len(listSigners.Signers))
 	}
 
-	bm, ok := accountMap["bitmap"].(uint64)
-	if !ok || bm == 0 {
-		return types.NewBitmap64(0), fmt.Errorf("unexpected account bitmap: %v", accountMap["bitmap"])
+	bm := listSigners.Account.Bitmap
+	if bm == 0 {
+		return types.NewBitmap64(0), fmt.Errorf("unexpected account bitmap: %v", bm)
 	}
 	// A single-signer account's bitmap has exactly one bit set.
 	lowest := bm & -bm

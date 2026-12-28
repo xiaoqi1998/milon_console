@@ -213,6 +213,52 @@
       "args": [
         {
           "name": "owner",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "market_id",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "input_token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "amount_in",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "worst_tick",
+          "role": "input",
+          "type": "u32"
+        },
+        {
+          "name": "max_book_makers",
+          "role": "input",
+          "type": "u16"
+        },
+        {
+          "name": "max_amm_segments",
+          "role": "input",
+          "type": "u16"
+        }
+      ],
+      "discriminator": 56167,
+      "handler": "quote_exact_in",
+      "kind": "view",
+      "name": "QuoteExactIn",
+      "returns": {
+        "type": "SwapQuote"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
           "role": "signer",
           "type": "Signer"
         },
@@ -299,34 +345,9 @@
           "type": "Address"
         },
         {
-          "name": "base_lot_atoms",
+          "name": "config",
           "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "quote_atoms_per_lot_tick",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "min_tick",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "max_tick",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "max_order_lots",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "max_fills_per_action",
-          "role": "input",
-          "type": "u16"
+          "type": "MarketConfig"
         }
       ],
       "discriminator": 122,
@@ -409,39 +430,9 @@
           "type": "Address"
         },
         {
-          "name": "issuer",
+          "name": "attestation",
           "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "issuer_key_id",
-          "role": "input",
-          "type": "u8"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "serial",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "credential_hash",
-          "role": "input",
-          "type": "B256"
-        },
-        {
-          "name": "valid_until_ms",
-          "role": "input",
-          "type": "option<u64>"
-        },
-        {
-          "name": "issuer_signature",
-          "role": "input",
-          "type": "Signature"
+          "type": "SignedAttestation"
         }
       ],
       "discriminator": 47697,
@@ -462,39 +453,9 @@
           "type": "Address"
         },
         {
-          "name": "client_order_id",
+          "name": "order",
           "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "side",
-          "role": "input",
-          "type": "OrderSide"
-        },
-        {
-          "name": "price_tick",
-          "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "base_lots",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "time_in_force",
-          "role": "input",
-          "type": "OrderTimeInForce"
-        },
-        {
-          "name": "self_trade_policy",
-          "role": "input",
-          "type": "OrderSelfTradePolicy"
-        },
-        {
-          "name": "max_fills",
-          "role": "input",
-          "type": "u16"
+          "type": "LimitOrder"
         },
         {
           "name": "promoter",
@@ -549,32 +510,6 @@
           "type": "Address"
         },
         {
-          "name": "client_order_id",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 16334,
-      "handler": "cancel_by_client_order_id",
-      "kind": "entry",
-      "name": "CancelByClientOrderId",
-      "returns": {
-        "type": "OrderInfo"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "market_id",
-          "role": "input",
-          "type": "Address"
-        },
-        {
           "name": "order_ids",
           "role": "input",
           "type": "vec<u64>"
@@ -583,10 +518,7 @@
       "discriminator": 55242,
       "handler": "batch_cancel",
       "kind": "entry",
-      "name": "BatchCancel",
-      "returns": {
-        "type": "vec<OrderInfo>"
-      }
+      "name": "BatchCancel"
     },
     {
       "args": [
@@ -847,6 +779,45 @@
     {
       "fields": [
         {
+          "name": "result",
+          "type": "HybridSwapResult"
+        },
+        {
+          "name": "book_input",
+          "type": "u64"
+        },
+        {
+          "name": "book_output",
+          "type": "u64"
+        },
+        {
+          "name": "amm_input",
+          "type": "u64"
+        },
+        {
+          "name": "amm_output",
+          "type": "u64"
+        },
+        {
+          "name": "taker_fee_quote",
+          "type": "u64"
+        },
+        {
+          "name": "average_tick",
+          "type": "u64"
+        },
+        {
+          "name": "worst_fill_tick",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "SwapQuote",
+      "typeTag": 16426630960892670785
+    },
+    {
+      "fields": [
+        {
           "name": "amount_in_used",
           "type": "u64"
         },
@@ -1043,10 +1014,6 @@
         {
           "name": "owner",
           "type": "Address"
-        },
-        {
-          "name": "client_order_id",
-          "type": "u64"
         },
         {
           "name": "side",
@@ -1313,16 +1280,16 @@
     {
       "fields": [
         {
-          "name": "id",
-          "type": "u64"
+          "name": "market_id",
+          "type": "Address"
+        },
+        {
+          "name": "reserve_asset",
+          "type": "Address"
         },
         {
           "name": "owner",
           "type": "Address"
-        },
-        {
-          "name": "client_order_id",
-          "type": "u64"
         },
         {
           "name": "side",
@@ -1358,10 +1325,6 @@
         {
           "name": "reserved_amount",
           "type": "u64"
-        },
-        {
-          "name": "status",
-          "type": "u8"
         }
       ],
       "kind": "struct",
@@ -1412,8 +1375,12 @@
     {
       "fields": [
         {
-          "name": "subject_type",
-          "type": "DidSubjectType"
+          "name": "alias",
+          "type": "String"
+        },
+        {
+          "name": "did_type",
+          "type": "DidType"
         },
         {
           "name": "key_label",
@@ -1435,6 +1402,103 @@
     {
       "fields": [
         {
+          "name": "side",
+          "type": "OrderSide"
+        },
+        {
+          "name": "price_tick",
+          "type": "u32"
+        },
+        {
+          "name": "base_lots",
+          "type": "u64"
+        },
+        {
+          "name": "time_in_force",
+          "type": "OrderTimeInForce"
+        },
+        {
+          "name": "self_trade_policy",
+          "type": "OrderSelfTradePolicy"
+        },
+        {
+          "name": "max_fills",
+          "type": "u16"
+        }
+      ],
+      "kind": "struct",
+      "name": "LimitOrder",
+      "typeTag": 8831133689928923617
+    },
+    {
+      "fields": [
+        {
+          "name": "base_lot_atoms",
+          "type": "u64"
+        },
+        {
+          "name": "quote_atoms_per_lot_tick",
+          "type": "u64"
+        },
+        {
+          "name": "min_tick",
+          "type": "u32"
+        },
+        {
+          "name": "max_tick",
+          "type": "u32"
+        },
+        {
+          "name": "max_order_lots",
+          "type": "u64"
+        },
+        {
+          "name": "max_fills_per_action",
+          "type": "u16"
+        }
+      ],
+      "kind": "struct",
+      "name": "MarketConfig",
+      "typeTag": 14115456247944690154
+    },
+    {
+      "fields": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "issuer_key_id",
+          "type": "u8"
+        },
+        {
+          "name": "credential_schema",
+          "type": "String"
+        },
+        {
+          "name": "serial",
+          "type": "u64"
+        },
+        {
+          "name": "credential_hash",
+          "type": "B256"
+        },
+        {
+          "name": "valid_until_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "issuer_signature",
+          "type": "Signature"
+        }
+      ],
+      "kind": "struct",
+      "name": "SignedAttestation",
+      "typeTag": 5262441685866201484
+    },
+    {
+      "fields": [
+        {
           "name": "label",
           "type": "String"
         },
@@ -1449,8 +1513,8 @@
     },
     {
       "kind": "enum",
-      "name": "DidSubjectType",
-      "typeTag": 9478614490553199961,
+      "name": "DidType",
+      "typeTag": 5795733910960915723,
       "variants": [
         {
           "fields": [],
@@ -1567,9 +1631,46 @@
       "typeTag": 13284688305301641569
     },
     {
-      "name": "_OrderStatic",
-      "type": "OrderStaticState",
-      "typeTag": 15886539911693317967
+      "map": {
+        "indexed": {
+          "groups": [
+            "Address",
+            "Address"
+          ],
+          "head": 64,
+          "key": "u64",
+          "kind": "indexed",
+          "name": "_RestingOrderStaticIndex",
+          "page": 16,
+          "resourceId": 174,
+          "type": "option<PagedNode<u64>>",
+          "typeTag": 11140966700302890181,
+          "variants": [
+            {
+              "name": "Page",
+              "type": "(u64,u64,vec<u64>)"
+            },
+            {
+              "name": "Locator",
+              "type": "u64"
+            },
+            {
+              "name": "Cursor",
+              "type": "u64"
+            }
+          ]
+        },
+        "key": "u64",
+        "value": "OrderStaticState",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_RestingOrderStatic",
+      "type": "IndexedValue<OrderStaticState>",
+      "typeTag": 8165764716423844893
     },
     {
       "name": "_OrderMutable",
@@ -1582,17 +1683,7 @@
       "typeTag": 17905626364172625097
     },
     {
-      "name": "_ClientOrder",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
       "name": "_VaultLiability",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_MarketSequence",
       "type": "u64",
       "typeTag": 5563585020063213298
     },
@@ -1649,6 +1740,11 @@
       "value": 2000
     },
     {
+      "name": "MAX_MAKERS_PER_ACTION",
+      "type": "u16",
+      "value": 256
+    },
+    {
       "name": "MAX_BATCH_CANCEL_ORDERS",
       "type": "u16",
       "value": 32
@@ -1686,45 +1782,10 @@
           "indexed": false,
           "name": "authority",
           "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "vault_seed",
-          "type": "B256"
-        },
-        {
-          "indexed": false,
-          "name": "maker_fee_ppm",
-          "type": "u32"
-        },
-        {
-          "indexed": false,
-          "name": "taker_fee_ppm",
-          "type": "u32"
-        },
-        {
-          "indexed": false,
-          "name": "base_lot_atoms",
-          "type": "u64"
-        },
-        {
-          "indexed": false,
-          "name": "quote_atoms_per_lot_tick",
-          "type": "u64"
-        },
-        {
-          "indexed": false,
-          "name": "min_tick",
-          "type": "u32"
-        },
-        {
-          "indexed": false,
-          "name": "max_tick",
-          "type": "u32"
         }
       ],
-      "name": "EventMarketCreated",
-      "typeTag": 13227381435063572748
+      "name": "MarketCreated",
+      "typeTag": 15657468603832307396
     },
     {
       "fields": [
@@ -1749,8 +1810,8 @@
           "type": "u8"
         }
       ],
-      "name": "EventMarketStatusChanged",
-      "typeTag": 11184352840010842698
+      "name": "MarketStatusChanged",
+      "typeTag": 11840969976622151106
     },
     {
       "fields": [
@@ -1765,8 +1826,8 @@
           "type": "Address"
         }
       ],
-      "name": "EventMarketDidInitialized",
-      "typeTag": 3002442202873949541
+      "name": "MarketDidInitialized",
+      "typeTag": 12288249155947810317
     },
     {
       "fields": [
@@ -1792,8 +1853,8 @@
         },
         {
           "indexed": false,
-          "name": "credential_schema",
-          "type": "String"
+          "name": "credential_id",
+          "type": "array<u8;16>"
         },
         {
           "indexed": false,
@@ -1811,8 +1872,8 @@
           "type": "option<u64>"
         }
       ],
-      "name": "EventMarketVcAttestationDisclosed",
-      "typeTag": 7835306905623771085
+      "name": "MarketVcAttestationDisclosed",
+      "typeTag": 1159151567115348245
     },
     {
       "fields": [
@@ -1829,11 +1890,6 @@
         {
           "indexed": false,
           "name": "order_id",
-          "type": "u64"
-        },
-        {
-          "indexed": false,
-          "name": "client_order_id",
           "type": "u64"
         },
         {
@@ -1872,44 +1928,8 @@
           "type": "bool"
         }
       ],
-      "name": "EventOrderPlaced",
-      "typeTag": 608602095549601449
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "market_id",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "owner",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "order_id",
-          "type": "u64"
-        },
-        {
-          "indexed": false,
-          "name": "side",
-          "type": "u8"
-        },
-        {
-          "indexed": false,
-          "name": "limit_tick",
-          "type": "u32"
-        },
-        {
-          "indexed": false,
-          "name": "remaining_lots",
-          "type": "u64"
-        }
-      ],
-      "name": "EventOrderRested",
-      "typeTag": 10581901349291685003
+      "name": "OrderPlaced",
+      "typeTag": 16093266255955070305
     },
     {
       "fields": [
@@ -1979,8 +1999,8 @@
           "type": "option<u32>"
         }
       ],
-      "name": "EventOrderFilled",
-      "typeTag": 960997472381498316
+      "name": "OrderFilled",
+      "typeTag": 2147623345641216740
     },
     {
       "fields": [
@@ -2015,8 +2035,8 @@
           "type": "u64"
         }
       ],
-      "name": "EventOrderCancelled",
-      "typeTag": 6530968372354649335
+      "name": "OrderCancelled",
+      "typeTag": 11381052390261889855
     },
     {
       "fields": [
@@ -2036,8 +2056,8 @@
           "type": "u32"
         }
       ],
-      "name": "EventPriceLevelOpened",
-      "typeTag": 901970323028649804
+      "name": "PriceLevelOpened",
+      "typeTag": 8275342428998028004
     },
     {
       "fields": [
@@ -2057,8 +2077,8 @@
           "type": "u32"
         }
       ],
-      "name": "EventPriceLevelClosed",
-      "typeTag": 9710101719406525001
+      "name": "PriceLevelClosed",
+      "typeTag": 7505258475413772353
     },
     {
       "fields": [
@@ -2079,11 +2099,6 @@
         },
         {
           "indexed": false,
-          "name": "vault_seed",
-          "type": "B256"
-        },
-        {
-          "indexed": false,
           "name": "base_amount",
           "type": "u64"
         },
@@ -2098,8 +2113,8 @@
           "type": "u64"
         }
       ],
-      "name": "EventAmmPoolCreated",
-      "typeTag": 7420929212751057073
+      "name": "AmmPoolCreated",
+      "typeTag": 10857468191451459369
     },
     {
       "fields": [
@@ -2124,8 +2139,8 @@
           "type": "u8"
         }
       ],
-      "name": "EventAmmStatusChanged",
-      "typeTag": 17999427990604139897
+      "name": "AmmStatusChanged",
+      "typeTag": 16077316487823182753
     },
     {
       "fields": [
@@ -2155,8 +2170,8 @@
           "type": "u64"
         }
       ],
-      "name": "EventLiquidityAdded",
-      "typeTag": 14988758762828335514
+      "name": "LiquidityAdded",
+      "typeTag": 1920964407436813106
     },
     {
       "fields": [
@@ -2186,8 +2201,8 @@
           "type": "u64"
         }
       ],
-      "name": "EventLiquidityRemoved",
-      "typeTag": 15805841629718478652
+      "name": "LiquidityRemoved",
+      "typeTag": 8927622708620576052
     },
     {
       "fields": [
@@ -2242,8 +2257,8 @@
           "type": "u32"
         }
       ],
-      "name": "EventAmmSwapSegment",
-      "typeTag": 11173999819263416163
+      "name": "AmmSwapSegment",
+      "typeTag": 5559993297680241675
     },
     {
       "fields": [
@@ -2288,8 +2303,8 @@
           "type": "u16"
         }
       ],
-      "name": "EventHybridSwapCompleted",
-      "typeTag": 9012270725748501978
+      "name": "HybridSwapCompleted",
+      "typeTag": 8594034818991313330
     }
   ],
   "errors": [
@@ -2355,151 +2370,146 @@
     },
     {
       "code": 1548,
-      "message": "client order not found: market {0:?}, owner {1:?}, client order {2}",
-      "name": "ClientOrderNotFound"
-    },
-    {
-      "code": 1549,
       "message": "batch cancel order list must not be empty",
       "name": "EmptyBatchCancel"
     },
     {
-      "code": 1550,
+      "code": 1549,
       "message": "batch cancel size {0} exceeds maximum {1}",
       "name": "BatchCancelLimitExceeded"
     },
     {
-      "code": 1551,
+      "code": 1550,
       "message": "batch cancel contains duplicate order: {0}",
       "name": "DuplicateBatchOrder"
     },
     {
-      "code": 1552,
+      "code": 1551,
       "message": "view limit {0} is outside 1..={1}",
       "name": "InvalidViewLimit"
     },
     {
-      "code": 1553,
+      "code": 1552,
       "message": "requested price level does not exist: market {0:?}, side {1}, tick {2}",
       "name": "PriceLevelNotFound"
     },
     {
-      "code": 1554,
+      "code": 1553,
       "message": "order cursor does not belong to requested price level: {0}",
       "name": "InvalidOrderCursor"
     },
     {
-      "code": 1555,
+      "code": 1554,
       "message": "token operation failed with token error code {0}",
       "name": "TokenFailure"
     },
     {
-      "code": 1556,
+      "code": 1555,
       "message": "orderbook failed with core error code {0}",
       "name": "OrderbookFailure"
     },
     {
-      "code": 1557,
+      "code": 1556,
       "message": "identity operation failed with identity error code {0}",
       "name": "IdentityFailure"
     },
     {
-      "code": 1558,
+      "code": 1557,
       "message": "market DID must use the organization subject type",
       "name": "MarketDidMustBeOrganization"
     },
     {
-      "code": 1559,
+      "code": 1558,
       "message": "AMM pool already exists: {0:?}",
       "name": "AmmPoolAlreadyExists"
     },
     {
-      "code": 1560,
+      "code": 1559,
       "message": "AMM pool not found: {0:?}",
       "name": "AmmPoolNotFound"
     },
     {
-      "code": 1561,
+      "code": 1560,
       "message": "AMM pool is not active: {0:?}",
       "name": "AmmPoolNotActive"
     },
     {
-      "code": 1562,
+      "code": 1561,
       "message": "AMM pool is not stopped: {0:?}",
       "name": "AmmPoolNotStopped"
     },
     {
-      "code": 1563,
+      "code": 1562,
       "message": "AMM pool state is corrupted: {0:?}",
       "name": "AmmPoolStateCorrupted"
     },
     {
-      "code": 1564,
+      "code": 1563,
       "message": "AMM liquidity amounts and minimum shares must be non-zero",
       "name": "ZeroLiquidityParameter"
     },
     {
-      "code": 1565,
+      "code": 1564,
       "message": "AMM liquidity calculation overflow",
       "name": "AmmLiquidityOverflow"
     },
     {
-      "code": 1566,
+      "code": 1565,
       "message": "AMM liquidity would mint zero shares",
       "name": "ZeroLpShares"
     },
     {
-      "code": 1567,
+      "code": 1566,
       "message": "AMM minted shares {0} are below minimum {1}",
       "name": "MinLpSharesNotMet"
     },
     {
-      "code": 1568,
+      "code": 1567,
       "message": "AMM LP balance {0} is below requested burn {1}",
       "name": "InsufficientLpShares"
     },
     {
-      "code": 1569,
+      "code": 1568,
       "message": "AMM liquidity output is below minimum",
       "name": "MinLiquidityOutputNotMet"
     },
     {
-      "code": 1570,
+      "code": 1569,
       "message": "invalid hybrid swap protection or work limits",
       "name": "InvalidSwapParameter"
     },
     {
-      "code": 1571,
+      "code": 1570,
       "message": "swap input token is not part of the market",
       "name": "InvalidSwapInputToken"
     },
     {
-      "code": 1572,
+      "code": 1571,
       "message": "hybrid swap arithmetic overflow",
       "name": "SwapOverflow"
     },
     {
-      "code": 1573,
+      "code": 1572,
       "message": "swap output {0} is below minimum {1}",
       "name": "MinSwapOutputNotMet"
     },
     {
-      "code": 1574,
+      "code": 1573,
       "message": "bid tick {0} is below 70% of reference tick {1}",
       "name": "BidBelowReferenceBand"
     },
     {
-      "code": 1575,
+      "code": 1574,
       "message": "ask tick {0} is above 200% of reference tick {1}",
       "name": "AskAboveReferenceBand"
     },
     {
-      "code": 1576,
+      "code": 1575,
       "message": "quote token is not a registered reward asset: {0:?}",
       "name": "UnregisteredQuoteAsset"
     },
     {
-      "code": 1577,
+      "code": 1576,
       "message": "invalid reward asset registry",
       "name": "InvalidRewardRegistry"
     }

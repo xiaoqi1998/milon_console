@@ -165,8 +165,8 @@ func TestDeserializeAccessRecordNoLen_InlinePersistedValue(t *testing.T) {
 	ser.SerializeFixedBytes(make([]byte, api.RsHashLen)) // ResourceID
 	ser.SerializeBool(false)                             // FirstSnapshot: None
 	ser.SerializeU32(0)                                  // LastWritten variant: Inline
-	ser.SerializeU64(claimTag)                           // type_tag: system _ResourceAccountClaim (bool)
-	ser.SerializeFixedBytes([]byte{1})                   // bool true, NO length prefix
+	ser.SerializeU64(claimTag)                           // type_tag: system _ResourceAccountClaim (option<()>)
+	ser.SerializeFixedBytes([]byte{1})                   // option flag Some, () takes zero bytes, NO length prefix
 
 	rec, err := postcard.DeserializePostcardWithResolver(ser.Bytes(), func(d *postcard.Deserializer) (api.AccessRecord, error) {
 		return api.DeserializeAccessRecordNoLen(d)
@@ -209,7 +209,7 @@ func TestDeserializeEventEntry(t *testing.T) {
 	t.Run("with resolver, has length prefix", func(t *testing.T) {
 		pd, err := provider.LoadProviderFromFile("../../provider/IDL/demo.idl.json")
 		assert.NoError(t, err)
-		creditAppliedTag := eventTagByName(t, pd, "EventCreditApplied")
+		creditAppliedTag := eventTagByName(t, pd, "CreditApplied")
 
 		pool := make([]byte, 20)
 		for i := range pool {
@@ -220,10 +220,10 @@ func TestDeserializeEventEntry(t *testing.T) {
 			recipient[i] = byte(i + 101)
 		}
 
-		body := append(append(pool, recipient...), 42) // EventCreditApplied payload: pool + recipient + amount
+		body := append(append(pool, recipient...), 42) // CreditApplied payload: pool + recipient + amount
 
 		ser := postcard.NewSerializer()
-		ser.SerializeU64(creditAppliedTag) // type_tag: EventCreditApplied (demo event)
+		ser.SerializeU64(creditAppliedTag) // type_tag: CreditApplied (demo event)
 		ser.SerializeBytes(body)           // body: Vec<u8>, WITH length prefix
 
 		entry, err := postcard.DeserializePostcardWithResolver(ser.Bytes(), func(d *postcard.Deserializer) (api.TypeTagWithData, error) {
@@ -250,7 +250,7 @@ func TestDeserializeEventEntryNoLen(t *testing.T) {
 	t.Run("with resolver, no length prefix", func(t *testing.T) {
 		pd, err := provider.LoadProviderFromFile("../../provider/IDL/demo.idl.json")
 		assert.NoError(t, err)
-		creditAppliedTag := eventTagByName(t, pd, "EventCreditApplied")
+		creditAppliedTag := eventTagByName(t, pd, "CreditApplied")
 
 		pool := make([]byte, 20)
 		for i := range pool {
@@ -262,7 +262,7 @@ func TestDeserializeEventEntryNoLen(t *testing.T) {
 		}
 
 		ser := postcard.NewSerializer()
-		ser.SerializeU64(creditAppliedTag)  // type_tag: EventCreditApplied (demo event)
+		ser.SerializeU64(creditAppliedTag)  // type_tag: CreditApplied (demo event)
 		ser.SerializeFixedBytes(pool)       // pool (Address, 20B)
 		ser.SerializeFixedBytes(recipient)  // recipient (Address, 20B)
 		ser.SerializeFixedBytes([]byte{42}) // amount (u64 = 42, varint), NO length prefix

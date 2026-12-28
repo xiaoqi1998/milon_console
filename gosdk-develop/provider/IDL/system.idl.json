@@ -216,24 +216,6 @@
       "name": "DeliverEvent"
     },
     {
-      "args": [
-        {
-          "name": "id",
-          "role": "input",
-          "type": "B256"
-        },
-        {
-          "name": "generation",
-          "role": "input",
-          "type": "B256"
-        }
-      ],
-      "discriminator": 11484,
-      "handler": "run_scheduled_task",
-      "kind": "entry",
-      "name": "RunScheduledTask"
-    },
-    {
       "args": [],
       "discriminator": 22625,
       "handler": "epoch_clock",
@@ -241,6 +223,22 @@
       "name": "EpochClock",
       "returns": {
         "type": "EpochClockStatus"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "ballot_id",
+          "role": "input",
+          "type": "B256"
+        }
+      ],
+      "discriminator": 63794,
+      "handler": "validator_ballot",
+      "kind": "view",
+      "name": "ValidatorBallot",
+      "returns": {
+        "type": "option<ValidatorBallot>"
       }
     },
     {
@@ -453,6 +451,63 @@
     {
       "fields": [
         {
+          "name": "ballot_id",
+          "type": "B256"
+        },
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "voters",
+          "type": "vec<B256>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PendingBallot",
+      "typeTag": 13832188830282341385
+    },
+    {
+      "fields": [
+        {
+          "name": "expires_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "voters",
+          "type": "vec<B256>"
+        },
+        {
+          "name": "valid",
+          "type": "u32"
+        },
+        {
+          "name": "threshold",
+          "type": "u32"
+        }
+      ],
+      "kind": "struct",
+      "name": "ValidatorBallot",
+      "typeTag": 11166255880813141040
+    },
+    {
+      "fields": [
+        {
+          "name": "number",
+          "type": "u64"
+        },
+        {
+          "name": "hash",
+          "type": "B256"
+        }
+      ],
+      "kind": "struct",
+      "name": "RecentBlock",
+      "typeTag": 14176988562306742379
+    },
+    {
+      "fields": [
+        {
           "name": "hash",
           "type": "B144"
         },
@@ -494,25 +549,6 @@
       "kind": "struct",
       "name": "TtlField",
       "typeTag": 8594508386562218815
-    },
-    {
-      "fields": [
-        {
-          "name": "written",
-          "type": "bool"
-        },
-        {
-          "name": "number",
-          "type": "u64"
-        },
-        {
-          "name": "hash",
-          "type": "B256"
-        }
-      ],
-      "kind": "struct",
-      "name": "RecentBlock",
-      "typeTag": 14176988562306742379
     },
     {
       "kind": "enum",
@@ -915,9 +951,13 @@
   ],
   "resources": [
     {
+      "map": {
+        "key": "Address",
+        "value": "()"
+      },
       "name": "_ResourceAccountClaim",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "type": "option<()>",
+      "typeTag": 14520954411192506232
     },
     {
       "name": "_EpochCommitment",
@@ -930,9 +970,13 @@
       "typeTag": 4327052047543349208
     },
     {
+      "map": {
+        "key": "u64",
+        "value": "GcContinuation"
+      },
       "name": "_GcPending",
-      "type": "GcContinuation",
-      "typeTag": 1713939978238996678
+      "type": "option<GcContinuation>",
+      "typeTag": 187301164621919219
     },
     {
       "name": "_GcCalendar",
@@ -945,9 +989,39 @@
       "typeTag": 5560783464435099345
     },
     {
+      "map": {
+        "key": "u32",
+        "value": "vec<GcEntry>"
+      },
       "name": "_GcExpiryPage",
-      "type": "vec<GcEntry>",
-      "typeTag": 9491146396392295924
+      "type": "option<vec<GcEntry>>",
+      "typeTag": 11134087938399138306
+    },
+    {
+      "name": "_ValidatorBallot",
+      "ttl": {
+        "fields": [
+          "option<PendingBallot>",
+          "option<B256>"
+        ],
+        "source": "value.expires_at_ms"
+      },
+      "type": "PendingBallot",
+      "typeTag": 17961708699360395839
+    },
+    {
+      "name": "_BlockSeed",
+      "type": "B256",
+      "typeTag": 12016729314829497160
+    },
+    {
+      "map": {
+        "key": "u64",
+        "value": "RecentBlock"
+      },
+      "name": "_RecentBlockAnchor",
+      "type": "option<RecentBlock>",
+      "typeTag": 16842997567968057197
     },
     {
       "name": "_TtlGroup",
@@ -965,24 +1039,18 @@
       "typeTag": 5563585020063213298
     },
     {
+      "map": {
+        "key": "u64",
+        "value": "TtlTarget"
+      },
       "name": "_TtlGroupMember",
-      "type": "TtlTarget",
-      "typeTag": 8252472100767981296
+      "type": "option<TtlTarget>",
+      "typeTag": 10078638095005172245
     },
     {
       "name": "_TtlField",
       "type": "TtlField",
       "typeTag": 8594508386562218815
-    },
-    {
-      "name": "_BlockSeed",
-      "type": "B256",
-      "typeTag": 12016729314829497160
-    },
-    {
-      "name": "_RecentBlockAnchor",
-      "type": "RecentBlock",
-      "typeTag": 14176988562306742379
     },
     {
       "name": "_ActiveFeatures",
@@ -1005,14 +1073,22 @@
       "typeTag": 7597941116962734961
     },
     {
+      "map": {
+        "key": "u8",
+        "value": "KindSlot"
+      },
       "name": "_ProposalByKind",
-      "type": "KindSlot",
-      "typeTag": 7385424433979822081
+      "type": "option<KindSlot>",
+      "typeTag": 436875663849571009
     },
     {
+      "map": {
+        "key": "B256",
+        "value": "()"
+      },
       "name": "_Vote",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "type": "option<()>",
+      "typeTag": 6818082622006974132
     },
     {
       "name": "_VoteCount",
@@ -1020,9 +1096,27 @@
       "typeTag": 5560783464435099345
     },
     {
+      "map": {
+        "key": "u32",
+        "value": "B256"
+      },
+      "name": "_ProposalVoterAt",
+      "type": "option<B256>",
+      "typeTag": 10606832186529736343
+    },
+    {
+      "name": "_VoteCleanup",
+      "type": "u32",
+      "typeTag": 5560783464435099345
+    },
+    {
+      "map": {
+        "key": "u64",
+        "value": "ProposalOutcome"
+      },
       "name": "_ProposalHistory",
-      "type": "ProposalOutcome",
-      "typeTag": 18173885799688015607
+      "type": "option<ProposalOutcome>",
+      "typeTag": 6717880828628591280
     },
     {
       "name": "_ProposalHistoryLen",
@@ -1030,9 +1124,13 @@
       "typeTag": 5563585020063213298
     },
     {
+      "map": {
+        "key": "u64",
+        "value": "ProposalKey"
+      },
       "name": "_ProposalHistoryEntry",
-      "type": "ProposalKey",
-      "typeTag": 9879718488824214520
+      "type": "option<ProposalKey>",
+      "typeTag": 13255706373274865630
     },
     {
       "name": "_ConsensusValidatorIdentity",
@@ -1040,24 +1138,40 @@
       "typeTag": 10024551326690382556
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "B256"
+      },
       "name": "_ConsensusValidatorByAccount",
-      "type": "B256",
-      "typeTag": 14542707920151212342
+      "type": "option<B256>",
+      "typeTag": 18064532248324236269
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "B256"
+      },
       "name": "_ConsensusValidatorByPubkey",
-      "type": "B256",
-      "typeTag": 14542707920151212342
+      "type": "option<B256>",
+      "typeTag": 13913173228383198242
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "B256"
+      },
       "name": "_ConsensusValidatorByBls",
-      "type": "B256",
-      "typeTag": 14542707920151212342
+      "type": "option<B256>",
+      "typeTag": 7740931985339353233
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "B256"
+      },
       "name": "_ConsensusValidatorByTransport",
-      "type": "B256",
-      "typeTag": 14542707920151212342
+      "type": "option<B256>",
+      "typeTag": 17245438826879900611
     },
     {
       "name": "_ScheduledTask",
@@ -1115,6 +1229,149 @@
       "name": "MAX_HISTORY_PAGE",
       "type": "u32",
       "value": 256
+    }
+  ],
+  "events": [
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "ballot_id",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "validator",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "valid",
+          "type": "u32"
+        },
+        {
+          "indexed": false,
+          "name": "threshold",
+          "type": "u32"
+        },
+        {
+          "indexed": false,
+          "name": "expires_at_ms",
+          "type": "u64"
+        }
+      ],
+      "name": "ValidatorVoteRecorded",
+      "typeTag": 1996451275019901394
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "ballot_id",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "valid",
+          "type": "u32"
+        },
+        {
+          "indexed": false,
+          "name": "threshold",
+          "type": "u32"
+        }
+      ],
+      "name": "ValidatorVoteExecuted",
+      "typeTag": 6417902735285000755
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "feature_id",
+          "type": "u32"
+        },
+        {
+          "indexed": true,
+          "name": "proposed_height",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "proposer",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "kind",
+          "type": "ProposalKind"
+        },
+        {
+          "indexed": false,
+          "name": "vote_end_time",
+          "type": "u64"
+        }
+      ],
+      "name": "ProposalCreated",
+      "typeTag": 3287328800266366271
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "feature_id",
+          "type": "u32"
+        },
+        {
+          "indexed": true,
+          "name": "proposed_height",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "validator",
+          "type": "B256"
+        }
+      ],
+      "name": "ProposalVoteRecorded",
+      "typeTag": 8035390367228965857
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "feature_id",
+          "type": "u32"
+        },
+        {
+          "indexed": true,
+          "name": "proposed_height",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "result",
+          "type": "ProposalResult"
+        }
+      ],
+      "name": "ProposalClosed",
+      "typeTag": 3835990854231718401
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "param_id",
+          "type": "u16"
+        },
+        {
+          "indexed": false,
+          "name": "proposed_height",
+          "type": "u64"
+        }
+      ],
+      "name": "ChainParamUpdated",
+      "typeTag": 4446689423890214144
     }
   ],
   "errors": [
@@ -1232,6 +1489,16 @@
       "code": 118,
       "message": "Event delivery failed: {0}",
       "name": "EventDeliveryFailed"
+    },
+    {
+      "code": 119,
+      "message": "Validator ballot capacity exceeded",
+      "name": "BallotCapacity"
+    },
+    {
+      "code": 120,
+      "message": "Invalid validator quorum configuration",
+      "name": "InvalidQuorum"
     }
   ]
 }

@@ -374,6 +374,43 @@
           "type": "B256"
         }
       ],
+      "discriminator": 38770,
+      "handler": "close_progress",
+      "kind": "view",
+      "name": "CloseProgress",
+      "returns": {
+        "type": "option<CloseProgress>"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "pool_id",
+          "role": "input",
+          "type": "B256"
+        },
+        {
+          "name": "recipient",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 50503,
+      "handler": "commission_schedule",
+      "kind": "view",
+      "name": "CommissionSchedule",
+      "returns": {
+        "type": "option<CommissionSchedule>"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "pool_id",
+          "role": "input",
+          "type": "B256"
+        }
+      ],
       "discriminator": 60310,
       "handler": "pool",
       "kind": "view",
@@ -396,6 +433,58 @@
       "name": "TotalStake",
       "returns": {
         "type": "u64"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "owner",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "start",
+          "role": "input",
+          "type": "option<B256>"
+        },
+        {
+          "name": "limit",
+          "role": "input",
+          "type": "u16"
+        }
+      ],
+      "discriminator": 33367,
+      "handler": "owner_pools",
+      "kind": "view",
+      "name": "OwnerPools",
+      "returns": {
+        "type": "OwnerPools"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "pool_id",
+          "role": "input",
+          "type": "B256"
+        },
+        {
+          "name": "start",
+          "role": "input",
+          "type": "option<Address>"
+        },
+        {
+          "name": "limit",
+          "role": "input",
+          "type": "u16"
+        }
+      ],
+      "discriminator": 53230,
+      "handler": "pool_members",
+      "kind": "view",
+      "name": "PoolMembers",
+      "returns": {
+        "type": "PoolMembers"
       }
     },
     {
@@ -492,49 +581,210 @@
       "returns": {
         "type": "u64"
       }
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "B256"
+        }
+      ],
+      "discriminator": 36565,
+      "handler": "drain_pool",
+      "kind": "task",
+      "name": "DrainPool"
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "tuple<B256,option<Address>>"
+        }
+      ],
+      "discriminator": 48440,
+      "handler": "settle_closed",
+      "kind": "task",
+      "name": "SettleClosed"
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "tuple<B256,Address>"
+        }
+      ],
+      "discriminator": 44633,
+      "handler": "settle_commission",
+      "kind": "task",
+      "name": "SettleCommission"
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "tuple<B256,u64>"
+        }
+      ],
+      "discriminator": 40935,
+      "handler": "settle_deposits",
+      "kind": "task",
+      "name": "SettleDeposits"
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "tuple<B256,Address>"
+        }
+      ],
+      "discriminator": 1195,
+      "handler": "settle_position",
+      "kind": "task",
+      "name": "SettlePosition"
     }
   ],
   "types": [
     {
       "fields": [
         {
-          "name": "pool_id",
-          "type": "B256"
+          "name": "due",
+          "type": "option<Deadline>"
         },
         {
-          "name": "clock",
-          "type": "StakeFreezeClock"
+          "name": "prev",
+          "type": "option<B256>"
         },
         {
-          "name": "boundary",
+          "name": "next",
+          "type": "option<B256>"
+        },
+        {
+          "name": "cursor",
+          "type": "option<Address>"
+        },
+        {
+          "name": "round",
           "type": "u64"
+        },
+        {
+          "name": "progress",
+          "type": "bool"
+        },
+        {
+          "name": "retries",
+          "type": "u8"
         }
       ],
       "kind": "struct",
-      "name": "StakeFreezeHead",
-      "typeTag": 15602585904280717415
+      "name": "CloseJob",
+      "typeTag": 331094370151635013
     },
     {
-      "kind": "enum",
-      "name": "StakeFreezeClock",
-      "typeTag": 7152479516954790873,
-      "variants": [
+      "fields": [
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Epoch"
+          "name": "head",
+          "type": "option<B256>"
         },
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Block"
-        },
-        {
-          "fields": [],
-          "kind": "unit",
-          "name": "Timestamp"
+          "name": "tail",
+          "type": "option<B256>"
         }
-      ]
+      ],
+      "kind": "struct",
+      "name": "Ends",
+      "typeTag": 3997148725408210912
+    },
+    {
+      "fields": [
+        {
+          "name": "due",
+          "type": "option<Deadline>"
+        },
+        {
+          "name": "retries",
+          "type": "u8"
+        }
+      ],
+      "kind": "struct",
+      "name": "DrainDue",
+      "typeTag": 17921481900212883366
+    },
+    {
+      "fields": [
+        {
+          "name": "completed_rounds",
+          "type": "u64"
+        },
+        {
+          "name": "retry_at_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "queued",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "CloseProgress",
+      "typeTag": 5618075273969047245
+    },
+    {
+      "fields": [
+        {
+          "name": "due",
+          "type": "option<Deadline>"
+        },
+        {
+          "name": "retries",
+          "type": "u8"
+        }
+      ],
+      "kind": "struct",
+      "name": "CommissionDue",
+      "typeTag": 9682322434500366783
+    },
+    {
+      "fields": [
+        {
+          "name": "epoch",
+          "type": "option<u64>"
+        },
+        {
+          "name": "timestamp_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "retry_level",
+          "type": "u8"
+        }
+      ],
+      "kind": "struct",
+      "name": "CommissionSchedule",
+      "typeTag": 6504693472981486874
+    },
+    {
+      "fields": [
+        {
+          "name": "due",
+          "type": "option<Deadline>"
+        },
+        {
+          "name": "sealed",
+          "type": "u64"
+        },
+        {
+          "name": "owners",
+          "type": "vec<Address>"
+        }
+      ],
+      "kind": "struct",
+      "name": "DepositBook",
+      "typeTag": 1297560820492318155
     },
     {
       "kind": "enum",
@@ -572,20 +822,6 @@
           "fields": [],
           "kind": "unit",
           "name": "Epoch"
-        },
-        {
-          "fields": [
-            {
-              "name": "anchor_block",
-              "type": "u64"
-            },
-            {
-              "name": "length_blocks",
-              "type": "u64"
-            }
-          ],
-          "kind": "struct",
-          "name": "Block"
         },
         {
           "fields": [
@@ -685,6 +921,10 @@
         {
           "name": "closing_cycle",
           "type": "option<u64>"
+        },
+        {
+          "name": "closing_block",
+          "type": "option<u64>"
         }
       ],
       "kind": "struct",
@@ -724,6 +964,18 @@
         {
           "name": "status",
           "type": "PoolStatus"
+        },
+        {
+          "name": "closing_cycle",
+          "type": "option<u64>"
+        },
+        {
+          "name": "closing_block",
+          "type": "option<u64>"
+        },
+        {
+          "name": "exit_cycle",
+          "type": "option<u64>"
         },
         {
           "name": "active_principal",
@@ -769,6 +1021,17 @@
     {
       "fields": [
         {
+          "name": "expires_at_ms",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "CheckpointExpiry",
+      "typeTag": 586837421069850456
+    },
+    {
+      "fields": [
+        {
           "name": "cursor",
           "type": "u64"
         },
@@ -795,6 +1058,36 @@
       "kind": "struct",
       "name": "PendingAmount",
       "typeTag": 11270933695585623483
+    },
+    {
+      "fields": [
+        {
+          "name": "pools",
+          "type": "vec<B256>"
+        },
+        {
+          "name": "next",
+          "type": "option<B256>"
+        }
+      ],
+      "kind": "struct",
+      "name": "OwnerPools",
+      "typeTag": 2597438518417665862
+    },
+    {
+      "fields": [
+        {
+          "name": "owners",
+          "type": "vec<Address>"
+        },
+        {
+          "name": "next",
+          "type": "option<Address>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PoolMembers",
+      "typeTag": 7172015441021583525
     },
     {
       "fields": [
@@ -829,11 +1122,95 @@
         {
           "name": "tracked",
           "type": "bool"
+        },
+        {
+          "name": "automatic_exit",
+          "type": "option<PendingAmount>"
         }
       ],
       "kind": "struct",
       "name": "Position",
       "typeTag": 877714062706965335
+    },
+    {
+      "fields": [
+        {
+          "name": "active",
+          "type": "u64"
+        },
+        {
+          "name": "deposits",
+          "type": "vec<PendingAmount>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PositionPrincipal",
+      "typeTag": 12315552068973917203
+    },
+    {
+      "fields": [
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "ExitReward",
+      "typeTag": 7341029945683554467
+    },
+    {
+      "fields": [
+        {
+          "name": "pending",
+          "type": "vec<ExitReward>"
+        },
+        {
+          "name": "at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "retries",
+          "type": "u8"
+        }
+      ],
+      "kind": "struct",
+      "name": "ExitSchedule",
+      "typeTag": 7159678742842666009
+    },
+    {
+      "fields": [
+        {
+          "name": "implicit",
+          "type": "u64"
+        },
+        {
+          "name": "principal_due",
+          "type": "option<Deadline>"
+        },
+        {
+          "name": "reward_schedule",
+          "type": "ExitSchedule"
+        },
+        {
+          "name": "rewards",
+          "type": "map<Address,AssetReward>"
+        },
+        {
+          "name": "claimable_principal",
+          "type": "u64"
+        },
+        {
+          "name": "exits",
+          "type": "vec<PendingAmount>"
+        }
+      ],
+      "kind": "struct",
+      "name": "PositionState",
+      "typeTag": 10285658845947101944
     },
     {
       "kind": "enum",
@@ -988,8 +1365,8 @@
     {
       "fields": [
         {
-          "name": "written",
-          "type": "bool"
+          "name": "previous",
+          "type": "u64"
         },
         {
           "name": "rewards",
@@ -999,6 +1376,47 @@
       "kind": "struct",
       "name": "Checkpoint",
       "typeTag": 1244994445814999482
+    },
+    {
+      "kind": "enum",
+      "name": "Deadline",
+      "typeTag": 7208907328589220471,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "u64"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Epoch"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "u64"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Timestamp"
+        },
+        {
+          "fields": [
+            {
+              "name": "epoch",
+              "type": "u64"
+            },
+            {
+              "name": "timestamp_ms",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "EpochOrTimestamp"
+        }
+      ]
     },
     {
       "kind": "builtin",
@@ -1022,6 +1440,11 @@
     },
     {
       "kind": "builtin",
+      "name": "u16",
+      "typeTag": 5558799945458185151
+    },
+    {
+      "kind": "builtin",
       "name": "u64",
       "typeTag": 5563585020063213298
     },
@@ -1033,9 +1456,107 @@
   ],
   "resources": [
     {
-      "name": "_StakeFreezeIndex",
-      "type": "vec<StakeFreezeHead>",
-      "typeTag": 13184552833860981028
+      "map": {
+        "index": {
+          "kind": "deadline",
+          "name": "_CloseJobIndex",
+          "resourceId": 3,
+          "type": "option<(u64,option<B256>)>",
+          "typeTag": 23555209558725632
+        },
+        "key": "B256",
+        "value": "CloseJob",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_CloseJob",
+      "type": "IndexedValue<CloseJob>",
+      "typeTag": 7815101412837981124
+    },
+    {
+      "name": "_CloseQueue",
+      "type": "Ends",
+      "typeTag": 3997148725408210912
+    },
+    {
+      "map": {
+        "index": {
+          "kind": "deadline",
+          "name": "_DrainDueIndex",
+          "resourceId": 226,
+          "type": "option<(u64,option<B256>)>",
+          "typeTag": 16986352917910805299
+        },
+        "key": "B256",
+        "value": "DrainDue",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_DrainDue",
+      "type": "IndexedValue<DrainDue>",
+      "typeTag": 1331846442542126147
+    },
+    {
+      "map": {
+        "index": {
+          "kind": "deadline",
+          "name": "_CommissionDueIndex",
+          "resourceId": 145,
+          "type": "option<(u64,option<(B256,Address)>)>",
+          "typeTag": 2879195313624813610
+        },
+        "key": "Address",
+        "value": "CommissionDue",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_CommissionDue",
+      "type": "IndexedValue<CommissionDue>",
+      "typeTag": 6953385293197558622
+    },
+    {
+      "map": {
+        "index": {
+          "kind": "deadline",
+          "name": "_DepositBookIndex",
+          "resourceId": 235,
+          "type": "option<(u64,option<(B256,u64)>)>",
+          "typeTag": 11106421436653477794
+        },
+        "key": "u64",
+        "value": "DepositBook",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_DepositBook",
+      "type": "IndexedValue<DepositBook>",
+      "typeTag": 5125683067116129078
+    },
+    {
+      "name": "_DepositOwners",
+      "type": "vec<Address>",
+      "typeTag": 8261994205512638195
+    },
+    {
+      "name": "_CheckpointExpiry",
+      "ttl": {
+        "gc": true,
+        "source": "value.expires_at_ms"
+      },
+      "type": "CheckpointExpiry",
+      "typeTag": 586837421069850456
     },
     {
       "name": "_Definition",
@@ -1063,9 +1584,155 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_Position",
-      "type": "Position",
-      "typeTag": 877714062706965335
+      "name": "_PoolMembers",
+      "set": {
+        "indexed": {
+          "groups": [
+            "B256"
+          ],
+          "head": 32,
+          "key": "Address",
+          "kind": "indexed",
+          "name": "_PoolMembers",
+          "page": 16,
+          "resourceId": 127,
+          "stable": true,
+          "type": "option<PagedNode<Address>>",
+          "typeTag": 14534332414856067350,
+          "variants": [
+            {
+              "name": "Page",
+              "type": "(u64,u64,vec<Address>)"
+            },
+            {
+              "name": "Locator",
+              "type": "u64"
+            },
+            {
+              "name": "Cursor",
+              "type": "Address"
+            },
+            {
+              "name": "LocatedHead",
+              "type": "(u64,vec<(Address,u64)>)"
+            },
+            {
+              "name": "LocatedPage",
+              "type": "(u64,u64)"
+            },
+            {
+              "name": "StableHead",
+              "type": "(u64,u64,u64,u16,vec<Address>)"
+            }
+          ]
+        },
+        "inversed": {
+          "groups": [
+            "Address"
+          ],
+          "head": 8,
+          "key": "B256",
+          "kind": "inversed",
+          "locator": "inline",
+          "name": "_PoolMembersInverse",
+          "page": 4,
+          "resourceId": 73,
+          "type": "option<PagedNode<B256>>",
+          "typeTag": 4408064215395200974,
+          "variants": [
+            {
+              "name": "Page",
+              "type": "(u64,u64,vec<B256>)"
+            },
+            {
+              "name": "Locator",
+              "type": "u64"
+            },
+            {
+              "name": "Cursor",
+              "type": "B256"
+            },
+            {
+              "name": "LocatedHead",
+              "type": "(u64,vec<(B256,u64)>)"
+            },
+            {
+              "name": "LocatedPage",
+              "type": "(u64,u64)"
+            }
+          ]
+        }
+      },
+      "type": "option<PagedNode<Address>>",
+      "typeTag": 14534332414856067350
+    },
+    {
+      "map": {
+        "indexed": {
+          "groups": [
+            "Address",
+            "Address"
+          ],
+          "head": 8,
+          "key": "B256",
+          "kind": "indexed",
+          "name": "_PositionPrincipalIndex",
+          "page": 4,
+          "resourceId": 155,
+          "type": "option<PagedNode<B256>>",
+          "typeTag": 8392572598492992590,
+          "variants": [
+            {
+              "name": "Page",
+              "type": "(u64,u64,vec<B256>)"
+            },
+            {
+              "name": "Locator",
+              "type": "u64"
+            },
+            {
+              "name": "Cursor",
+              "type": "B256"
+            }
+          ]
+        },
+        "key": "B256",
+        "value": "PositionPrincipal",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_PositionPrincipal",
+      "type": "IndexedValue<PositionPrincipal>",
+      "typeTag": 17913260347769599826
+    },
+    {
+      "name": "_Returning",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "map": {
+        "index": {
+          "kind": "deadline",
+          "name": "_PoolPositionIndex",
+          "resourceId": 29,
+          "type": "option<(u64,option<(B256,Address)>)>",
+          "typeTag": 17570118482938690716
+        },
+        "key": "Address",
+        "value": "PositionState",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_PoolPosition",
+      "type": "IndexedValue<PositionState>",
+      "typeTag": 3781147670989238320
     },
     {
       "name": "_Positions",
@@ -1093,6 +1760,11 @@
       "typeTag": 5563585020063213298
     },
     {
+      "name": "_FundingNet",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
       "name": "_Index",
       "type": "PoolIndex",
       "typeTag": 330247502269344070
@@ -1108,9 +1780,13 @@
       "typeTag": 5563585020063213298
     },
     {
+      "map": {
+        "key": "u64",
+        "value": "Checkpoint"
+      },
       "name": "_Checkpoint",
-      "type": "Checkpoint",
-      "typeTag": 1244994445814999482
+      "type": "option<Checkpoint>",
+      "typeTag": 15345077946069175727
     }
   ],
   "constants": [
@@ -1131,6 +1807,58 @@
     }
   ],
   "events": [
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "manager_app",
+          "type": "option<u8>"
+        },
+        {
+          "indexed": false,
+          "name": "stake_asset",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "reward_asset",
+          "type": "Address"
+        }
+      ],
+      "name": "PoolCreated",
+      "typeTag": 14918822387667388226
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "old_status",
+          "type": "PoolStatus"
+        },
+        {
+          "indexed": false,
+          "name": "new_status",
+          "type": "PoolStatus"
+        }
+      ],
+      "name": "PoolStatusChanged",
+      "typeTag": 7933723413135471324
+    },
     {
       "fields": [
         {
@@ -1357,11 +2085,6 @@
         },
         {
           "indexed": false,
-          "name": "old_config",
-          "type": "PoolRewardConfig"
-        },
-        {
-          "indexed": false,
           "name": "pending_config",
           "type": "PoolRewardConfig"
         },
@@ -1404,11 +2127,6 @@
         },
         {
           "indexed": false,
-          "name": "old_config",
-          "type": "PoolRewardConfig"
-        },
-        {
-          "indexed": false,
           "name": "new_config",
           "type": "PoolRewardConfig"
         },
@@ -1420,6 +2138,32 @@
       ],
       "name": "PoolRewardConfigChanged",
       "typeTag": 5005543581933784081
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "pool_id",
+          "type": "B256"
+        },
+        {
+          "indexed": false,
+          "name": "closing_cycle",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "exit_cycle",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "cancelled_reward_config",
+          "type": "bool"
+        }
+      ],
+      "name": "PoolClosing",
+      "typeTag": 7644451470641968565
     },
     {
       "fields": [
@@ -1480,6 +2224,11 @@
       "message": "Transparent TokenError",
       "name": "TokenError",
       "transparent": true
+    },
+    {
+      "code": 772,
+      "message": "pool is closing or drained",
+      "name": "PoolClosing"
     }
   ]
 }

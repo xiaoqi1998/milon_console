@@ -16,6 +16,7 @@ import (
 	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/api"
 	"github.com/milon-labs/milon-go-sdk/crypto"
+	"github.com/milon-labs/milon-go-sdk/gen"
 	"github.com/milon-labs/milon-go-sdk/lib"
 	"github.com/milon-labs/milon-go-sdk/provider"
 )
@@ -769,15 +770,18 @@ func keyTypeOrDefault(keyType string) string {
 }
 
 // defaultSignersModeFor 从链上签名者列表推导缺省签名模式（无私钥的 simulate 场景）：
-// 唯一签名者 → 签名者列表模式 index 0；多签名者 → 要求显式指定（列出可选 index）。
-func defaultSignersModeFor(addr crypto.Address, keys []string) (lib.AccountSignatureMode, error) {
+// 唯一签名者 → 签名者列表模式使用链上 index；多签名者 → 要求显式指定（列出可选 index）。
+func defaultSignersModeFor(addr crypto.Address, keys map[uint8]string) (lib.AccountSignatureMode, error) {
 	switch {
 	case len(keys) == 1:
-		pk, err := crypto.NewPublicKeyFromStringRelaxed(keys[0])
-		if err != nil {
-			return nil, fmt.Errorf("账户 %s 的链上签名者公钥解析失败: %w", addr, err)
+		for index, key := range keys {
+			pk, err := crypto.NewPublicKeyFromStringRelaxed(key)
+			if err != nil {
+				return nil, fmt.Errorf("账户 %s 的链上签名者公钥解析失败: %w", addr, err)
+			}
+			return lib.MultisigKeySignatureMode{Index: index, PublicKey: *pk}, nil
 		}
-		return lib.MultisigKeySignatureMode{Index: 0, PublicKey: *pk}, nil
+		return nil, fmt.Errorf("账户 %s 无可用的链上签名者", addr)
 	case len(keys) > 1:
 		return nil, fmt.Errorf(
 			"signatureMode is required: 账户 %s 有 %d 个链上签名者 %v，多签账户请显式传 {\"type\":\"multisig\",\"index\":N,\"publicKey\":\"<base58公钥>\"}", addr, len(keys), keys)
@@ -806,7 +810,7 @@ func defaultSignersModeFor(addr crypto.Address, keys []string) (lib.AccountSigna
 const onchainSignersTTL = 60 * time.Second
 
 type onchainSigners struct {
-	keys []string
+	keys map[uint8]string
 	at   time.Time
 }
 
@@ -815,9 +819,9 @@ var (
 	onchainSignersCache = map[string]onchainSigners{}
 )
 
-// listOnchainSigners 查询账户链上 signers 公钥列表（base58，顺序即 index）。
+// listOnchainSigners 查询账户链上 signers 公钥（链上 index 到 base58 的映射）。
 // 返回 ok=false 表示账户不存在或查询失败。
-func listOnchainSigners(mc *milon.Client, addr crypto.Address) ([]string, bool) {
+func listOnchainSigners(mc *milon.Client, addr crypto.Address) (map[uint8]string, bool) {
 	return listOnchainSignersOpt(mc, addr, false)
 }
 
@@ -826,11 +830,11 @@ func listOnchainSigners(mc *milon.Client, addr crypto.Address) ([]string, bool) 
 // 场景：刚领水（刚上链）的账户，在 onchainSignersTTL=60s 内可能被「未上链」
 // 的判定挡住——这正是第三方评测遇到的时序。回查失败后调用本函数直查一次，
 // 避免新上链账户被缓存误判。
-func listOnchainSignersFresh(mc *milon.Client, addr crypto.Address) ([]string, bool) {
+func listOnchainSignersFresh(mc *milon.Client, addr crypto.Address) (map[uint8]string, bool) {
 	return listOnchainSignersOpt(mc, addr, true)
 }
 
-func listOnchainSignersOpt(mc *milon.Client, addr crypto.Address, bypassCache bool) ([]string, bool) {
+func listOnchainSignersOpt(mc *milon.Client, addr crypto.Address, bypassCache bool) (map[uint8]string, bool) {
 	cacheKey := string(addr.Bytes[:])
 
 	if !bypassCache {
@@ -843,32 +847,10 @@ func listOnchainSignersOpt(mc *milon.Client, addr crypto.Address, bypassCache bo
 	}
 
 	signers, err := mc.ListAccountSigners(&addr)
-	if err != nil || len(signers) < 2 {
+	if err != nil {
 		return nil, false
 	}
-	rows, ok := signers[1].([]any)
-	if !ok {
-		return nil, false
-	}
-	keys := make([]string, 0, len(rows))
-	for _, row := range rows {
-		cols, ok := row.([]any)
-		if !ok || len(cols) == 0 {
-			continue
-		}
-		// signers 每行形如 [PublicKey, res, weight]；PublicKey 可能是
-		// *crypto.PublicKey（SDK 解码结果）或 base58 字符串（JSON 形式）。
-		switch v := cols[0].(type) {
-		case string:
-			keys = append(keys, v)
-		case *crypto.PublicKey:
-			if v != nil {
-				keys = append(keys, v.ToBase58())
-			}
-		case crypto.PublicKey:
-			keys = append(keys, v.ToBase58())
-		}
-	}
+	keys := onchainSignerKeys(signers.Signers)
 	if len(keys) == 0 {
 		return nil, false
 	}
@@ -877,6 +859,27 @@ func listOnchainSignersOpt(mc *milon.Client, addr crypto.Address, bypassCache bo
 	onchainSignersCache[cacheKey] = onchainSigners{keys: keys, at: time.Now()}
 	onchainSignersMu.Unlock()
 	return keys, true
+}
+
+func onchainSignerKeys(signers []gen.AccountSignerInfo) map[uint8]string {
+	keys := make(map[uint8]string, len(signers))
+	for _, signer := range signers {
+		if len(signer.Identity.Fields) != 1 {
+			return nil
+		}
+		var raw []byte
+		switch value := signer.Identity.Fields[0].(type) {
+		case [32]byte:
+			raw = value[:]
+		case []byte:
+			raw = value
+		}
+		if len(raw) == 0 || signer.Index > 63 || keys[signer.Index] != "" {
+			return nil
+		}
+		keys[signer.Index] = (&crypto.PublicKey{Bytes: raw}).ToBase58()
+	}
+	return keys
 }
 
 // normalizeSignatureModeForAccount 按账户链上状态修正签名模式（见上方说明）。
@@ -888,7 +891,7 @@ func normalizeSignatureModeForAccount(mc *milon.Client, addr crypto.Address, mod
 
 	// 显式指定 multisig 时只做范围校验：给出比链端更清晰的报错，不改写调用方的选择
 	if ms, ok := mode.(lib.MultisigKeySignatureMode); ok {
-		if keys, onchain := listOnchainSigners(mc, addr); onchain && int(ms.Index) >= len(keys) {
+		if keys, onchain := listOnchainSigners(mc, addr); onchain && keys[ms.Index] == "" {
 			return nil, fmt.Errorf("multisig index %d out of range: account %s has %d on-chain signer(s) %v",
 				ms.Index, addr, len(keys), keys)
 		}
@@ -915,7 +918,7 @@ func normalizeSignatureModeForAccount(mc *milon.Client, addr crypto.Address, mod
 		if i > 63 {
 			return nil, fmt.Errorf("signer index %d out of range (max 63) for account %s", i, addr)
 		}
-		return lib.MultisigKeySignatureMode{Index: uint8(i), PublicKey: pubMode.PublicKey}, nil
+		return lib.MultisigKeySignatureMode{Index: i, PublicKey: pubMode.PublicKey}, nil
 	}
 
 	return nil, fmt.Errorf("publicKey %s is not in the on-chain signers list of account %s (signers: %v); "+

@@ -50,19 +50,16 @@ func TestFlowEntriesConfiguredAccount(t *testing.T) {
 		}
 	})
 
-	// did 其余九个细粒度端点共用 bindMutate 绑定路径，取 set-alias 作代表
-	// 验证该路径的回填接线（命中→越过 bindMutate 的私钥必填）。
-	t.Run("did set-alias 缺私钥+地址命中→越过 privateKey is required", func(t *testing.T) {
-		body := `{"address":"` + cAddr + `","alias":"tester"}` // privateKey 缺省
-		w := post(t, "/api/tool/did/set-alias", body, true)
-		if w.Code == http.StatusBadRequest && strings.Contains(w.Body.String(), "privateKey is required") {
-			t.Fatalf("仍被私钥校验拦截: %s", w.Body.String())
+	t.Run("旧版 set-alias 返回合约限制", func(t *testing.T) {
+		w := post(t, "/api/tool/did/set-alias", `{"alias":"tester"}`, true)
+		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "创建 DID") {
+			t.Fatalf("unexpected response: %d %s", w.Code, w.Body.String())
 		}
 	})
-	t.Run("did set-alias 未命中→400 文案含 hint", func(t *testing.T) {
+	t.Run("did 头像更新缺私钥时提示账户配置", func(t *testing.T) {
 		t.Setenv(middleware.AccountsEnv, "")
-		body := `{"address":"` + cAddr + `","alias":"tester"}`
-		w := post(t, "/api/tool/did/set-alias", body, false)
+		body := `{"address":"` + cAddr + `","avatarUri":"https://example.com/a.png"}`
+		w := post(t, "/api/tool/did/set-avatar-uri", body, false)
 		if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "account_config_list") {
 			t.Fatalf("want 400+hint got %d: %s", w.Code, w.Body.String())
 		}

@@ -8,27 +8,6 @@
     {
       "args": [
         {
-          "name": "owner",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "asset",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 31792,
-      "handler": "claim_operator_reward",
-      "kind": "entry",
-      "name": "ClaimOperatorReward",
-      "returns": {
-        "type": "u64"
-      }
-    },
-    {
-      "args": [
-        {
           "name": "total",
           "role": "input",
           "type": "u64"
@@ -66,43 +45,6 @@
       "name": "AppRewardBudget",
       "returns": {
         "type": "AppRewardBudget"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "owner",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "asset",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 45647,
-      "handler": "operator_reward",
-      "kind": "view",
-      "name": "OperatorReward",
-      "returns": {
-        "type": "u64"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "asset",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 48531,
-      "handler": "reward_reserve",
-      "kind": "view",
-      "name": "RewardReserve",
-      "returns": {
-        "type": "u64"
       }
     }
   ],
@@ -197,32 +139,53 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_AppFeeEpochClosed",
-      "type": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
       "name": "_GasRewardBudget",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_GasEpochClosed",
-      "type": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
-      "name": "_ClaimableOperatorReward",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_RewardReserve",
       "type": "u64",
       "typeTag": 5563585020063213298
     }
   ],
   "events": [
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "epoch",
+          "type": "u64"
+        },
+        {
+          "indexed": true,
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "gas",
+          "type": "bool"
+        },
+        {
+          "indexed": false,
+          "name": "budget",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "allocated",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "foundation",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "shortfall",
+          "type": "u64"
+        }
+      ],
+      "name": "RewardSettled",
+      "typeTag": 8602718241322369145
+    },
     {
       "fields": [
         {

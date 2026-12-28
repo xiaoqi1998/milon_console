@@ -265,14 +265,14 @@ func actIdnReadbackRest(x *seedActCtx) seedStepOutcome {
 	}
 	schema := "SeedKyc1"
 	// 2026-12-23 SDK 同步：新版 identity IDL 移除 Deactivated / DisclosedVcSchemas / HasValidVcFromIssuer /
-// AcceptedVcIssuers / AcceptedVcIssuerIndexMeta / VcAttestationCore / VcAttestationLifecycle / Organization* 等 view，
+	// AcceptedVcIssuers / AcceptedVcIssuerIndexMeta / VcAttestationCore / VcAttestationLifecycle / Organization* 等 view，
 	// 改为 DisclosedCredentialIds / DisclosedVcs / HasValidCredential / CredentialMetadata / CredentialSchemas /
 	// CredentialDefinition / CredentialId / VcLifecycle / VcAttestation / Key / Service。
 	views := []struct {
 		name string
 		args provider.Args
 	}{
-		{"Core", provider.Args{"subject": who.Address}},
+		{"Did", provider.Args{"subject": who.Address}},
 		{"Document", provider.Args{"subject": who.Address}},
 		{"KeyIndex", provider.Args{"subject": who.Address}},
 		{"Keys", provider.Args{"subject": who.Address}},
@@ -297,10 +297,6 @@ func actIdnReadbackRest(x *seedActCtx) seedStepOutcome {
 				name string
 				args provider.Args
 			}{"CredentialId", provider.Args{"issuer": issuer.Address, "credential_schema": schema}},
-			struct {
-				name string
-				args provider.Args
-			}{"NameBinding", provider.Args{"name": "seed-" + who.Name}},
 		)
 		if credID != "" {
 			views = append(views,

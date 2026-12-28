@@ -18,16 +18,25 @@ func main() {
 func example(networkConfig milon.Network) {
 	client := milon.MustNewClient(networkConfig)
 
-	// Create 4 signers: signerA/B/C/D as multisig participants
-	signerA := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
-	signerB := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
-	signerC := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
-	signerD := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
-
-	pkA := signerA.Ed25519Public()
-	pkB := signerB.Ed25519Public()
-	pkC := signerC.Ed25519Public()
-	pkD := signerD.Ed25519Public()
+	// Create 4 signers: signerA/B/C/D as multisig participants.
+	// Account management requires a post-quantum (FN-DSA-512) signature whose weight meets
+	// the account threshold, so all participants use FN-DSA-512 keys.
+	signerA, pkA, err := crypto.NewFnDsa512SecretKey()
+	if err != nil {
+		panic("failed to generate FN-DSA-512 secret key for signerA:" + err.Error())
+	}
+	_, pkB, err := crypto.NewFnDsa512SecretKey()
+	if err != nil {
+		panic("failed to generate FN-DSA-512 public key for signerB:" + err.Error())
+	}
+	signerC, pkC, err := crypto.NewFnDsa512SecretKey()
+	if err != nil {
+		panic("failed to generate FN-DSA-512 secret key for signerC:" + err.Error())
+	}
+	signerD, pkD, err := crypto.NewFnDsa512SecretKey()
+	if err != nil {
+		panic("failed to generate FN-DSA-512 secret key for signerD:" + err.Error())
+	}
 
 	fmt.Printf("pkA = %v \n", pkA)
 	fmt.Printf("pkB = %v \n", pkB)
@@ -155,7 +164,7 @@ func addSigner(client *milon.Client, pkA *crypto.PublicKey, signerA crypto.Secre
 func addSigners(client *milon.Client, pkA *crypto.PublicKey, signerA crypto.SecretKeyer, pkC *crypto.PublicKey, pkD *crypto.PublicKey) {
 	accountA, _ := crypto.NewAddressFromPublicKey(pkA)
 
-	wire, err := gen.Account.AddSigners.Args(accountA, []*crypto.PublicKey{pkC, pkD}, []byte{2, 3}, 2).Encode()
+	wire, err := gen.Account.AddSigners.Args(accountA, gen.AccountSignerSet{Keys: []*crypto.PublicKey{pkC, pkD}, Weights: []byte{2, 3}}, 2).Encode()
 	if err != nil {
 		panic("failed to encode AddSigners instruction:" + err.Error())
 	}

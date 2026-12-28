@@ -31,7 +31,7 @@ func TestSeedCoverageReport_Counts(t *testing.T) {
 	apps := []idlAppMeta{
 		{Name: "sftoken", AppID: 5, Instructions: []idlInstructionMeta{
 			{Name: "CreateSft", Kind: "entry"},
-			{Name: "CreateSlot", Kind: "entry"},
+			{Name: "CreateClass", Kind: "entry"},
 			{Name: "Split", Kind: "entry"},
 		}},
 	}
@@ -49,7 +49,7 @@ func TestSeedCoverageReport_Counts(t *testing.T) {
 	}
 	// 批2 起 sft.split 也覆盖 Split,三个都 covered
 	if covered != 3 {
-		t.Fatalf("covered=%d, want 3 (CreateSft/CreateSlot/Split)", covered)
+		t.Fatalf("covered=%d, want 3 (CreateSft/CreateClass/Split)", covered)
 	}
 }
 

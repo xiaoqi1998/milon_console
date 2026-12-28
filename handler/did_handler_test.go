@@ -2,6 +2,7 @@ package handler
 
 import (
 	"fmt"
+
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"milon-api-server/middleware"
 
 	"github.com/gin-gonic/gin"
+	"github.com/milon-labs/milon-go-sdk/crypto"
 )
 
 // newDidMutateRouter 组装挂了 ResolveNetwork 的测试路由（不可达 RPC 也无妨：
@@ -50,77 +52,24 @@ func TestDidFailCarriesIDLCrossRef(t *testing.T) {
 	}
 }
 
-// ==================== buildDidName ====================
-
-// TestBuildDidNameExplicitSuffix 显式指定 suffix 时原样采用。
-func TestBuildDidNameExplicitSuffix(t *testing.T) {
-	suffix := uint32(42)
-	name, err := buildDidName("alice", &suffix, func() uint32 { t.Fatal("不应调用随机源"); return 0 })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if name["alias"] != "alice" {
-		t.Errorf("alias = %v, want alice", name["alias"])
-	}
-	if name["suffix"] != uint32(42) {
-		t.Errorf("suffix = %v(%T), want uint32(42)", name["suffix"], name["suffix"])
-	}
-}
-
-// TestBuildDidNameRandomSuffix 未指定 suffix 时由注入的随机源代填。
-func TestBuildDidNameRandomSuffix(t *testing.T) {
-	calls := 0
-	name, err := buildDidName("alice", nil, func() uint32 { calls++; return 123456 })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if calls != 1 {
-		t.Errorf("随机源调用次数 = %d, want 1", calls)
-	}
-	if name["suffix"] != uint32(123456) {
-		t.Errorf("suffix = %v, want uint32(123456)", name["suffix"])
-	}
-}
-
-// TestBuildDidNameTrimsAlias alias 前后空白应裁剪。
-func TestBuildDidNameTrimsAlias(t *testing.T) {
-	name, err := buildDidName("  alice  ", nil, func() uint32 { return 1 })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if name["alias"] != "alice" {
-		t.Errorf("alias = %v, want alice(已裁剪)", name["alias"])
-	}
-}
-
-// TestBuildDidNameEmptyAlias 空白 alias 视为不设别名,返回 nil。
-func TestBuildDidNameEmptyAlias(t *testing.T) {
-	for _, alias := range []string{"", "   "} {
-		name, err := buildDidName(alias, nil, func() uint32 { return 1 })
-		if err != nil {
-			t.Fatalf("alias %q: %v", alias, err)
-		}
-		if name != nil {
-			t.Errorf("alias %q: 期望 nil, got %v", alias, name)
-		}
-	}
-}
-
 // ==================== buildDidDocInput ====================
 
 // TestBuildDidDocInput 校验 DidDocumentInput wire map 组装。
 func TestBuildDidDocInput(t *testing.T) {
-	doc := buildDidDocInput("Organization", "pub-base58", []didServiceSpec{
+	doc := buildDidDocInput("Organization", "alice", []didServiceSpec{
 		{Label: "website", Endpoint: "https://example.com"},
 	}, "https://a.b/c.png")
 
-	if doc["subject_type"] != "Organization" {
-		t.Errorf("subject_type = %v, want Organization", doc["subject_type"])
+	if doc["alias"] != "alice" {
+		t.Fatal("missing alias")
+	}
+	if doc["did_type"] != "Organization" {
+		t.Errorf("did_type = %v, want Organization", doc["did_type"])
 	}
 	if doc["avatar_uri"] != "https://a.b/c.png" {
 		t.Errorf("avatar_uri = %v", doc["avatar_uri"])
 	}
-	// 2026-12-23 SDK 同步：DidDocumentInput 改为 {subject_type, key_label, services, avatar_uri}，
+	// 2026-12-23 SDK 同步：DidDocumentInput 使用 {alias, did_type, key_label, services, avatar_uri}，
 	// 首把公钥不再放 doc.keys（改由 Create/CreateWithAlias 的 any_signer 槽 key 传入）。
 	if doc["key_label"] != "primary" {
 		t.Errorf("key_label = %v, want primary", doc["key_label"])
@@ -273,8 +222,8 @@ func TestPlanBackfillServiceDifference(t *testing.T) {
 		{"id": uint8(0), "label": "s1", "service_endpoint": "https://s1"},
 	}, "https://a.b")
 	req := didCreateRequest{Services: []didServiceSpec{
-		{Label: "s1", Endpoint: "https://s1"}, // 已存在
-		{Label: "s2", Endpoint: "https://s2"}, // 缺失
+		{Label: "s1", Endpoint: "https://s1"},    // 已存在
+		{Label: "s2", Endpoint: "https://s2"},    // 缺失
 		{Label: "s1", Endpoint: "https://other"}, // 同 label 不同 endpoint → 缺失
 	}}
 	plan := planDidBackfill(doc, req)
@@ -399,30 +348,6 @@ func TestDidServiceSpecFromRequest(t *testing.T) {
 	}
 }
 
-// TestDidAliasSuffixRange 服务端代填 suffix 的取值范围固定,
-// 便于排查链端 1038(后缀位数不符)时统一调整。
-func TestDidAliasSuffixRange(t *testing.T) {
-	if didAliasSuffixMin < 0 || didAliasSuffixMax <= didAliasSuffixMin {
-		t.Fatalf("suffix 范围非法: [%d, %d)", didAliasSuffixMin, didAliasSuffixMax)
-	}
-	for i := 0; i < 50; i++ {
-		s := randomDidSuffix()
-		if s < didAliasSuffixMin || s >= didAliasSuffixMax {
-			t.Fatalf("randomDidSuffix() = %d, 越界 [%d, %d)", s, didAliasSuffixMin, didAliasSuffixMax)
-		}
-	}
-}
-
-// TestFormatDidNameError 链端别名格式错误(1035-1039)的提示语组装。
-func TestFormatDidNameError(t *testing.T) {
-	msg := formatDidNameError(fmt.Errorf("NameInvalidFormat (1036)")).Error()
-	if !strings.Contains(msg, "alias-数字") || !strings.Contains(msg, "1036") {
-		t.Errorf("提示语未包含格式说明与原始错误: %s", msg)
-	}
-}
-
-// ==================== vc-flow 默认完整创建(自动别名) ====================
-
 // TestAutoDidAlias 自动别名规则:角色前缀 + 地址 base58 前 8 位,纯字母数字。
 func TestAutoDidAlias(t *testing.T) {
 	_, _, _, _, _, userAddr := vcFlowTestKeys(t)
@@ -477,6 +402,9 @@ func TestParseDidNameString(t *testing.T) {
 	if _, _, err := parseDidNameString("no-suffix-here"); err == nil {
 		t.Errorf("多段名称应报错")
 	}
+	if _, _, err := parseDidNameString("alice-65536"); err == nil {
+		t.Fatal("suffix exceeds u16")
+	}
 	if _, _, err := parseDidNameString("alice-abc"); err == nil {
 		t.Errorf("非数字 suffix 应报错")
 	}
@@ -490,99 +418,10 @@ func TestParseDidNameString(t *testing.T) {
 	}
 }
 
-// ==================== didBindAlias 撞名重试 ====================
-
-// didBindAliasSendCounter 包装 send,返回第 n 次调用的结果序列。
-func didBindAliasSendCounter(results []error) (func(map[string]any) (string, error), *int) {
-	calls := 0
-	return func(map[string]any) (string, error) {
-		i := calls
-		calls++
-		if i < len(results) {
-			return fmt.Sprintf("0x%d", i), results[i]
-		}
-		return fmt.Sprintf("0x%d", i), nil
-	}, &calls
-}
-
-// TestDidBindAliasSuccess 首次成功直接返回。
-func TestDidBindAliasSuccess(t *testing.T) {
-	send, calls := didBindAliasSendCounter(nil)
-	out := didBindAlias("alice", nil, send)
-	if out.Err != nil || *calls != 1 {
-		t.Errorf("首次成功: out=%+v calls=%d", out, *calls)
-	}
-}
-
-// TestDidBindAliasRetryOnCollision 服务端代填 suffix 撞他人占名(1028)时自动换号重试。
-func TestDidBindAliasRetryOnCollision(t *testing.T) {
-	err1028 := fmt.Errorf("contract error: NameAlreadyBound (1028): DID name already bound")
-	send, calls := didBindAliasSendCounter([]error{err1028, err1028}) // 第 3 次成功
-	out := didBindAlias("alice", nil, send)
-	if out.Err != nil {
-		t.Errorf("第 3 次应成功: %+v", out)
-	}
-	if *calls != 3 {
-		t.Errorf("send 调用次数 = %d, want 3(两次撞名重试)", *calls)
-	}
-}
-
-// TestDidBindAliasExplicitSuffixNoRetry 显式 suffix 撞名不重试,直接报错。
-func TestDidBindAliasExplicitSuffixNoRetry(t *testing.T) {
-	err1028 := fmt.Errorf("contract error: NameAlreadyBound (1028)")
-	send, calls := didBindAliasSendCounter([]error{err1028})
-	suffix := uint32(1234)
-	out := didBindAlias("alice", &suffix, send)
-	if out.Err == nil {
-		t.Errorf("显式 suffix 撞名应报错: %+v", out)
-	}
-	if !strings.Contains(out.Err.Error(), "1028") {
-		t.Errorf("错误应保留原文: %v", out.Err)
-	}
-	if *calls != 1 {
-		t.Errorf("send 调用次数 = %d, want 1(不重试)", *calls)
-	}
-}
-
-// TestDidBindAliasRetryLimit 代填 suffix 持续撞名时最多重试 didAliasMaxRetries 次。
-func TestDidBindAliasRetryLimit(t *testing.T) {
-	err1028 := fmt.Errorf("contract error: NameAlreadyBound (1028)")
-	results := make([]error, didAliasMaxRetries+1)
-	for i := range results {
-		results[i] = err1028
-	}
-	send, calls := didBindAliasSendCounter(results)
-	out := didBindAlias("alice", nil, send)
-	if out.Err == nil {
-		t.Errorf("持续撞名应最终报错")
-	}
-	if *calls != didAliasMaxRetries+1 {
-		t.Errorf("send 调用次数 = %d, want %d(初次+重试)", *calls, didAliasMaxRetries+1)
-	}
-}
-
-// TestDidBindAliasOtherError 剩余错误(如余额不足)不重试不包裹,原样透传。
-func TestDidBindAliasOtherError(t *testing.T) {
-	errOther := fmt.Errorf("simulate tx error: 余额不足 code 513")
-	send, calls := didBindAliasSendCounter([]error{errOther})
-	out := didBindAlias("alice", nil, send)
-	if out.Err == nil || !strings.Contains(out.Err.Error(), "513") || strings.Contains(out.Err.Error(), "alias-数字") {
-		t.Errorf("无关错误应原样透传: %+v", out)
-	}
-	if *calls != 1 {
-		t.Errorf("send 调用次数 = %d, want 1", *calls)
-	}
-}
-
-// TestDidBindAliasFormatErrorWrapped 链端格式错误(1036)应附加格式提示。
-func TestDidBindAliasFormatErrorWrapped(t *testing.T) {
-	errFmt := fmt.Errorf("NameInvalidFormat (1036): alias-digits format")
-	send, calls := didBindAliasSendCounter([]error{errFmt})
-	out := didBindAlias("alice!", nil, send)
-	if out.Err == nil || !strings.Contains(out.Err.Error(), "alias-数字") || !strings.Contains(out.Err.Error(), "1036") {
-		t.Errorf("格式错误应带提示: %+v", out)
-	}
-	if *calls != 1 {
-		t.Errorf("格式错误不应重试: %d", *calls)
+func TestDidCreateRejectsExplicitSuffix(t *testing.T) {
+	suffix := uint32(1)
+	_, err := didEnsureDocument(nil, crypto.Address{}, nil, nil, "Personal", &vcFlowDidOptions{Suffix: &suffix})
+	if err == nil || !strings.Contains(err.Error(), "suffix") {
+		t.Fatalf("expected suffix error, got %v", err)
 	}
 }

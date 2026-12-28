@@ -11,8 +11,8 @@ import (
 // ==================== 体检中心:L2 SFT 对账 ====================
 // 字段:total_supply(未就绪 1298 → skip)/ slot_count(索引自洽)/ token_count(索引自洽)/
 // total_balance_of(未就绪 1297 → skip)/ token_holder_balance 抽样(上限 5)/
-// slot_meta(SlotMetadata + IsSlotTransferable);holder_count 为矩阵声明的盲区。
-// 链上无 O(1) 槽位计数/份额计数 view(SlotOf 需逐个 token_id 反查),
+// slot_meta(ClassMetadata + IsClassTransferable);holder_count 为矩阵声明的盲区。
+// 链上无 O(1) 槽位计数/份额计数 view(ClassOf 需逐个 token_id 反查),
 // slot_count 与 token_count 以「索引自洽」方式核对并在 evidence 里标注 note。
 
 const sftFlowAppName = "sftoken"
@@ -338,23 +338,23 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 					return cur, idx, nil
 				}))
 
-				// slot meta:SlotMetadata + IsSlotTransferable vs rpc_sft_slot_metadata / transferable
+				// slot meta:ClassMetadata + IsClassTransferable vs rpc_sft_slot_metadata / transferable
 				fieldMeta := "slot." + slotID + ".meta"
 				items = append(items, reconcileL2Field(cc, "sft", t, fieldMeta, func() (any, any, error) {
 					if r == nil {
 						return nil, nil, fmt.Errorf("链上客户端不可用")
 					}
-					mv, err := r.CallView(sftFlowAppName, "SlotMetadata", map[string]any{"sft": addr, "slot_id": slotID})
+					mv, err := r.CallView(sftFlowAppName, "ClassMetadata", map[string]any{"sft": addr, "class_id": slotID})
 					if err != nil {
-						return nil, nil, fmt.Errorf("链上 SlotMetadata: %w", err)
+						return nil, nil, fmt.Errorf("链上 ClassMetadata: %w", err)
 					}
 					m, ok := mv.(map[string]any)
 					if !ok || m == nil {
-						return nil, nil, fmt.Errorf("链上 SlotMetadata 返回异常: %s", checkupViewFailureMsg(mv))
+						return nil, nil, fmt.Errorf("链上 ClassMetadata 返回异常: %s", checkupViewFailureMsg(mv))
 					}
-					tv, err := r.CallView(sftFlowAppName, "IsSlotTransferable", map[string]any{"sft": addr, "slot_id": slotID})
+					tv, err := r.CallView(sftFlowAppName, "IsClassTransferable", map[string]any{"sft": addr, "class_id": slotID})
 					if err != nil {
-						return nil, nil, fmt.Errorf("链上 IsSlotTransferable: %w", err)
+						return nil, nil, fmt.Errorf("链上 IsClassTransferable: %w", err)
 					}
 					onCanon := checkupSlotMetaCanon(m, tv)
 					slots, err := fetchCheckupSftSlotList(cc, addr)

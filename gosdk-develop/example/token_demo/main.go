@@ -107,7 +107,7 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
@@ -134,7 +134,7 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
@@ -175,7 +175,7 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
@@ -210,7 +210,7 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
@@ -245,7 +245,7 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)

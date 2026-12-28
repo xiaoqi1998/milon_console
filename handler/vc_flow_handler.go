@@ -34,25 +34,25 @@ import (
 // 组织已注册 / 凭证已披露时自动跳过,可直接重跑。
 
 const (
-	vcFlowDefaultCount = 5               // 缺省签发凭证张数
-	vcFlowMaxCount     = 20              // 单次最多签发张数
+	vcFlowDefaultCount = 5  // 缺省签发凭证张数
+	vcFlowMaxCount     = 20 // 单次最多签发张数
 	vcFlowAvatarURI    = "https://milon.example/avatar.png"
 	vcFlowIdentityApp  = "identity"
 )
 
 // vcFlowRequest 是 POST /api/tool/vc-flow 的请求体。
 type vcFlowRequest struct {
-	IssuerPrivateKey string `json:"issuerPrivateKey"` // 颁发者私钥(hex/base58),必填
-	IssuerPublicKey  string `json:"issuerPublicKey"`  // 颁发者公钥;FN-DSA-512 私钥时必填
-	IssuerAddress    string `json:"issuerAddress"`    // 可选;显式传入时须与私钥派生地址一致
-	UserPrivateKey   string `json:"userPrivateKey"`   // 个人用户私钥,必填
-	UserPublicKey    string `json:"userPublicKey"`    // 用户公钥;FN-DSA-512 私钥时必填
-	UserAddress      string `json:"userAddress"`      // 必填;32字节私钥在不同曲线下派生不同地址,显式地址用于锁定正确公钥
-	CredentialPrefix string `json:"credentialPrefix"` // 凭证 schema 前缀,缺省 Test
-	CredentialCount  int    `json:"credentialCount"`  // 凭证张数,缺省 5,上限 20
-	ValidUntilMs     *int64 `json:"validUntilMs"`     // 凭证有效期毫秒时间戳;null=永久
-	IssuerDid        *vcFlowDidOptions `json:"issuerDid"` // 可选;issuer DID 的别名/服务/头像透传
-	UserDid          *vcFlowDidOptions `json:"userDid"`   // 可选;user DID 的别名/服务/头像透传
+	IssuerPrivateKey string            `json:"issuerPrivateKey"` // 颁发者私钥(hex/base58),必填
+	IssuerPublicKey  string            `json:"issuerPublicKey"`  // 颁发者公钥;FN-DSA-512 私钥时必填
+	IssuerAddress    string            `json:"issuerAddress"`    // 可选;显式传入时须与私钥派生地址一致
+	UserPrivateKey   string            `json:"userPrivateKey"`   // 个人用户私钥,必填
+	UserPublicKey    string            `json:"userPublicKey"`    // 用户公钥;FN-DSA-512 私钥时必填
+	UserAddress      string            `json:"userAddress"`      // 必填;32字节私钥在不同曲线下派生不同地址,显式地址用于锁定正确公钥
+	CredentialPrefix string            `json:"credentialPrefix"` // 凭证 schema 前缀,缺省 Test
+	CredentialCount  int               `json:"credentialCount"`  // 凭证张数,缺省 5,上限 20
+	ValidUntilMs     *int64            `json:"validUntilMs"`     // 凭证有效期毫秒时间戳;null=永久
+	IssuerDid        *vcFlowDidOptions `json:"issuerDid"`        // 可选;issuer DID 的别名/服务/头像透传
+	UserDid          *vcFlowDidOptions `json:"userDid"`          // 可选;user DID 的别名/服务/头像透传
 }
 
 // validateVcFlowRequest 校验请求体必填约束与有效期(纯函数,便于单测)。
@@ -98,17 +98,17 @@ type vcFlowCredential struct {
 	Index           int    `json:"index"`
 	Schema          string `json:"schema"`
 	CredentialJSON  string `json:"credentialJson"`
-	CredentialHash  string `json:"credentialHash"`   // 0x 前缀 64 位 hex(sha256)
+	CredentialHash  string `json:"credentialHash"`  // 0x 前缀 64 位 hex(sha256)
 	ValidUntilMs    *int64 `json:"validUntilMs"`    // null=永久
 	IssuerSignature string `json:"issuerSignature"` // hex
 }
 
 // vcFlowPartyResult 单个参与方(issuer/user)的步骤明细。
 type vcFlowPartyResult struct {
-	Address      string          `json:"address"`
-	Faucet       flowFaucetStep  `json:"faucet"`
-	Did          flowStep        `json:"did"`
-	Organization *flowStep       `json:"organization,omitempty"` // 仅 issuer
+	Address      string         `json:"address"`
+	Faucet       flowFaucetStep `json:"faucet"`
+	Did          flowStep       `json:"did"`
+	Organization *flowStep      `json:"organization,omitempty"` // 仅 issuer
 }
 
 // vcFlowCredentialResult 单张凭证的签发 + 披露结果。
@@ -349,8 +349,8 @@ func vcFlowEnsureDID(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeye
 }
 
 // 2026-12-23 SDK 同步：新版 identity IDL 移除组织层（OrganizationCapabilities/RegisterOrganization），
-	// 改为签发方直接按 schema 注册凭证：AddCredentialSchema(issuer, schema, uri) + CredentialSchemas(issuer) 回读。
-	// 幂等：CredentialSchemas 已含全部目标 schema 则跳过，缺失的逐个 AddCredentialSchema。
+// 改为签发方直接按 schema 注册凭证：AddCredentialSchema(issuer, schema, uri) + CredentialSchemas(issuer) 回读。
+// 幂等：CredentialSchemas 已含全部目标 schema 则跳过，缺失的逐个 AddCredentialSchema。
 func vcFlowEnsureOrganization(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeyer, pub *crypto.PublicKey, schemas []string) (flowStep, error) {
 	step := flowStep{}
 	have := map[string]bool{}
@@ -448,14 +448,16 @@ func vcFlowDisclose(mc *milon.Client, userAddr crypto.Address, userSK crypto.Sec
 		validUntil = *cred.ValidUntilMs
 	}
 	args := provider.Args{
-		"subject":           userAddr.ToBase58(),
-		"issuer":            issuerAddr.ToBase58(),
-		"issuer_key_id":     0,
-		"credential_schema": cred.Schema,
-		"serial":            uint64(1),
-		"credential_hash":   cred.CredentialHash,
-		"valid_until_ms":    validUntil,
-		"issuer_signature":  cred.IssuerSignature,
+		"subject": userAddr.ToBase58(),
+		"attestation": map[string]any{
+			"issuer":            issuerAddr.ToBase58(),
+			"issuer_key_id":     0,
+			"credential_schema": cred.Schema,
+			"serial":            uint64(1),
+			"credential_hash":   cred.CredentialHash,
+			"valid_until_ms":    validUntil,
+			"issuer_signature":  cred.IssuerSignature,
+		},
 	}
 	tx, err := flowBuildTx(mc, vcFlowIdentityApp, "DiscloseVcAttestation", args, userAddr, userSK, userPub)
 	if err != nil {

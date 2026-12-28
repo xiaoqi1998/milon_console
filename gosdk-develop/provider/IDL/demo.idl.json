@@ -320,6 +320,29 @@
     {
       "args": [
         {
+          "name": "expected_version",
+          "role": "input",
+          "type": "u64"
+        },
+        {
+          "name": "new_version",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 30080,
+      "gas_exempt": true,
+      "handler": "approve_version",
+      "kind": "entry",
+      "name": "ApproveVersion",
+      "requires_pq_signature": true,
+      "validator": true,
+      "validator_quorum": true,
+      "validator_signer_mode": "any_signer"
+    },
+    {
+      "args": [
+        {
           "name": "caller",
           "role": "signer",
           "type": "Signer"
@@ -611,6 +634,16 @@
       }
     },
     {
+      "args": [],
+      "discriminator": 21690,
+      "handler": "approved_version",
+      "kind": "view",
+      "name": "ApprovedVersion",
+      "returns": {
+        "type": "u64"
+      }
+    },
+    {
       "args": [
         {
           "name": "mode",
@@ -703,6 +736,19 @@
       "returns": {
         "type": "u64"
       }
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "u8"
+        }
+      ],
+      "discriminator": 6214,
+      "handler": "fire",
+      "kind": "task",
+      "name": "Fire"
     }
   ],
   "types": [
@@ -945,6 +991,11 @@
       "typeTag": 5563585020063213298
     },
     {
+      "name": "_ApprovedVersion",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
       "name": "_SponsorPool",
       "type": "Address",
       "typeTag": 17438174819379414968
@@ -967,11 +1018,6 @@
           "indexed": false,
           "name": "board",
           "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "text",
-          "type": "String"
         }
       ],
       "name": "LabelChanged",
@@ -995,8 +1041,8 @@
           "type": "u64"
         }
       ],
-      "name": "EventCreditApplied",
-      "typeTag": 14232600292727055113
+      "name": "CreditApplied",
+      "typeTag": 743621737307945551
     }
   ],
   "errors": [

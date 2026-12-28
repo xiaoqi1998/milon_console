@@ -29,7 +29,10 @@ import (
 //   - an argument is descended into only when its top-level IDL type string
 //     contains "Address"/"Signer"/"PublicKey" (isAddressArgType); a custom
 //     struct whose NAME lacks those substrings is byte-skipped even if it
-//     embeds an Address field, exactly as before;
+//     embeds an Address field, exactly as before. Once entered, the whole value
+//     tree (struct fields, vec/array elements, option/map/tuple payloads) is
+//     walked and every address leaf is emitted, matching the reference
+//     recursion over the decoded value;
 //   - Address/Signer/AnySigner decode to a 20-byte address; PublicKey decodes to
 //     an address derived via crypto.NewAddressFromPublicKey;
 //   - map<K,V> keys are byte-consumed but never emitted, because the reference
@@ -83,8 +86,9 @@ func isAddressArgType(t string) bool {
 
 // walkTypeForAddresses advances offset exactly like deserializeValue while
 // appending only address leaves to addrs. It is entered only for types that
-// pass isAddressArgType, but its recursion re-checks each inner type so that
-// non-address sub-fields are byte-skipped rather than walked.
+// pass isAddressArgType at the top level; nested values are walked recursively
+// so struct fields such as SignerSet.keys or SignerAddressSet.addresses still
+// yield their address leaves, mirroring the reference collectAddresses.
 func walkTypeForAddresses(p *Provider, typeName string, body []byte, offset *int, addrs *[]string) error {
 	typeName = strings.TrimSpace(typeName)
 
@@ -103,11 +107,7 @@ func walkTypeForAddresses(p *Provider, typeName string, body []byte, offset *int
 			return err
 		}
 		for i := uint64(0); i < length; i++ {
-			if isAddressArgType(inner) {
-				if err := walkTypeForAddresses(p, inner, body, offset, addrs); err != nil {
-					return err
-				}
-			} else if err := consumeType(p, inner, body, offset); err != nil {
+			if err := walkTypeForAddresses(p, inner, body, offset, addrs); err != nil {
 				return err
 			}
 		}
@@ -123,14 +123,11 @@ func walkTypeForAddresses(p *Provider, typeName string, body []byte, offset *int
 		if hasValue == 0 {
 			return nil
 		}
-		if isAddressArgType(inner) {
-			return walkTypeForAddresses(p, inner, body, offset, addrs)
-		}
-		return consumeType(p, inner, body, offset)
+		return walkTypeForAddresses(p, inner, body, offset, addrs)
 	}
 
 	// map<K,V>: keys are consumed but never emitted (reference collectAddresses
-	// only descends into values); the value is guarded like any other position.
+	// only descends into values); the value is walked like any other position.
 	if keyType, valueType, ok, err := parseMapType(typeName); err != nil {
 		return err
 	} else if ok {
@@ -142,11 +139,7 @@ func walkTypeForAddresses(p *Provider, typeName string, body []byte, offset *int
 			if err := consumeType(p, keyType, body, offset); err != nil {
 				return err
 			}
-			if isAddressArgType(valueType) {
-				if err := walkTypeForAddresses(p, valueType, body, offset, addrs); err != nil {
-					return err
-				}
-			} else if err := consumeType(p, valueType, body, offset); err != nil {
+			if err := walkTypeForAddresses(p, valueType, body, offset, addrs); err != nil {
 				return err
 			}
 		}
@@ -158,21 +151,61 @@ func walkTypeForAddresses(p *Provider, typeName string, body []byte, offset *int
 		return err
 	} else if ok {
 		for _, itemType := range tupleTypes {
-			if isAddressArgType(itemType) {
-				if err := walkTypeForAddresses(p, itemType, body, offset, addrs); err != nil {
-					return err
-				}
-			} else if err := consumeType(p, itemType, body, offset); err != nil {
+			if err := walkTypeForAddresses(p, itemType, body, offset, addrs); err != nil {
 				return err
 			}
 		}
 		return nil
 	}
 
-	// A wrapped name reached here (custom struct/tuple whose string embeds
-	// "Address") or a builtin alias: consume its bytes without emitting, since
-	// only the hardcoded primitives are address leaves.
-	return consumeType(p, typeName, body, offset)
+	// array<T;N>: N elements in declaration order. array<u8;N> decodes as a
+	// fixed byte blob and never yields addresses.
+	if elemType, size, ok, err := parseArrayType(typeName); err != nil {
+		return err
+	} else if ok {
+		if elemType == "u8" {
+			return consumeFixed(body, offset, size, typeName)
+		}
+		for i := 0; i < size; i++ {
+			if err := walkTypeForAddresses(p, elemType, body, offset, addrs); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+
+	if idlType, ok := p.IDLTypeByName[typeName]; ok {
+		switch idlType.Kind {
+		case "struct":
+			for _, field := range idlType.Fields {
+				if err := walkTypeForAddresses(p, field.Type, body, offset, addrs); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "enum":
+			variantIndex, err := decodeViewVarUint(body, offset)
+			if err != nil {
+				return err
+			}
+			if int(variantIndex) >= len(idlType.Variants) {
+				return fmt.Errorf("invalid variant index %d for enum %s (has %d variants)", variantIndex, typeName, len(idlType.Variants))
+			}
+			for _, field := range idlType.Variants[variantIndex].Fields {
+				if err := walkTypeForAddresses(p, field.Type, body, offset, addrs); err != nil {
+					return err
+				}
+			}
+			return nil
+		case "builtin":
+			return consumePrim(typeName, body, offset)
+		default:
+			return fmt.Errorf("unsupported type kind: %s for type %s", idlType.Kind, typeName)
+		}
+	}
+
+	// Non-address primitive: consume its bytes without emitting.
+	return consumePrim(typeName, body, offset)
 }
 
 // consumeType advances offset past one value without emitting anything. Its
@@ -284,6 +317,9 @@ func consumeType(p *Provider, typeName string, body []byte, offset *int) error {
 // primitive switch at the end of deserializeValue so the byte count is identical.
 func consumePrim(typeName string, body []byte, offset *int) error {
 	switch typeName {
+	case "()":
+		// Unit type: zero bytes on the wire.
+		return nil
 	case "Address", "Signer", "AnySigner":
 		return consumeFixed(body, offset, 20, "Address")
 	case "PublicKey":

@@ -13,39 +13,9 @@
           "type": "Signer"
         },
         {
-          "name": "issuer",
+          "name": "attestation",
           "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "issuer_key_id",
-          "role": "input",
-          "type": "u8"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "serial",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "credential_hash",
-          "role": "input",
-          "type": "B256"
-        },
-        {
-          "name": "valid_until_ms",
-          "role": "input",
-          "type": "option<u64>"
-        },
-        {
-          "name": "issuer_signature",
-          "role": "input",
-          "type": "Signature"
+          "type": "SignedAttestation"
         }
       ],
       "discriminator": 23078,
@@ -227,34 +197,6 @@
           "type": "AnySigner"
         },
         {
-          "name": "doc",
-          "role": "input",
-          "type": "DidDocumentInput"
-        },
-        {
-          "name": "name",
-          "role": "input",
-          "type": "DidName"
-        }
-      ],
-      "discriminator": 48723,
-      "handler": "create_with_alias",
-      "kind": "entry",
-      "name": "CreateWithAlias"
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "key",
-          "role": "any_signer",
-          "type": "AnySigner"
-        },
-        {
           "name": "label",
           "role": "input",
           "type": "option<String>"
@@ -416,37 +358,6 @@
       "handler": "set_avatar_uri",
       "kind": "entry",
       "name": "SetAvatarUri"
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        }
-      ],
-      "discriminator": 25124,
-      "handler": "remove_alias",
-      "kind": "entry",
-      "name": "RemoveAlias"
-    },
-    {
-      "args": [
-        {
-          "name": "subject",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "name",
-          "role": "input",
-          "type": "DidName"
-        }
-      ],
-      "discriminator": 44782,
-      "handler": "set_alias",
-      "kind": "entry",
-      "name": "SetAlias"
     },
     {
       "args": [
@@ -630,12 +541,28 @@
           "type": "Address"
         }
       ],
-      "discriminator": 39696,
-      "handler": "core",
+      "discriminator": 19064,
+      "handler": "did",
       "kind": "view",
-      "name": "Core",
+      "name": "Did",
       "returns": {
-        "type": "DidSubject"
+        "type": "Did"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "reference",
+          "role": "input",
+          "type": "DidRef"
+        }
+      ],
+      "discriminator": 52949,
+      "handler": "resolve",
+      "kind": "view",
+      "name": "Resolve",
+      "returns": {
+        "type": "ResolvedDid"
       }
     },
     {
@@ -773,7 +700,23 @@
       "kind": "view",
       "name": "Alias",
       "returns": {
-        "type": "DidAliasState"
+        "type": "DidName"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "number",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 18669,
+      "handler": "address_by_number",
+      "kind": "view",
+      "name": "AddressByNumber",
+      "returns": {
+        "type": "Address"
       }
     },
     {
@@ -816,12 +759,12 @@
           "type": "DidName"
         }
       ],
-      "discriminator": 60506,
-      "handler": "name_binding",
+      "discriminator": 4951,
+      "handler": "address_by_name",
       "kind": "view",
-      "name": "NameBinding",
+      "name": "AddressByName",
       "returns": {
-        "type": "DidNameBinding"
+        "type": "Address"
       }
     }
   ],
@@ -1108,8 +1051,8 @@
     },
     {
       "kind": "enum",
-      "name": "DidSubjectType",
-      "typeTag": 9478614490553199961,
+      "name": "DidType",
+      "typeTag": 5795733910960915723,
       "variants": [
         {
           "fields": [],
@@ -1136,17 +1079,73 @@
     {
       "fields": [
         {
-          "name": "subject_type",
-          "type": "DidSubjectType"
+          "name": "number",
+          "type": "u64"
         },
         {
-          "name": "address",
-          "type": "Address"
+          "name": "did_type",
+          "type": "DidType"
+        },
+        {
+          "name": "deactivated",
+          "type": "bool"
         }
       ],
       "kind": "struct",
-      "name": "DidSubject",
-      "typeTag": 416089716071506385
+      "name": "Did",
+      "typeTag": 8466398929756479635
+    },
+    {
+      "kind": "enum",
+      "name": "DidRef",
+      "typeTag": 12491886451412859212,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "Address"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Address"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "u64"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Number"
+        },
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "DidName"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Name"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "address",
+          "type": "Address"
+        },
+        {
+          "name": "did",
+          "type": "Did"
+        }
+      ],
+      "kind": "struct",
+      "name": "ResolvedDid",
+      "typeTag": 12819349455080076899
     },
     {
       "fields": [
@@ -1205,7 +1204,7 @@
       "fields": [
         {
           "name": "subject",
-          "type": "DidSubject"
+          "type": "ResolvedDid"
         },
         {
           "name": "keys",
@@ -1217,7 +1216,7 @@
         },
         {
           "name": "alias",
-          "type": "option<DidName>"
+          "type": "DidName"
         },
         {
           "name": "avatar_uri",
@@ -1235,8 +1234,12 @@
     {
       "fields": [
         {
-          "name": "subject_type",
-          "type": "DidSubjectType"
+          "name": "alias",
+          "type": "String"
+        },
+        {
+          "name": "did_type",
+          "type": "DidType"
         },
         {
           "name": "key_label",
@@ -1263,27 +1266,12 @@
         },
         {
           "name": "suffix",
-          "type": "u32"
+          "type": "u16"
         }
       ],
       "kind": "struct",
       "name": "DidName",
       "typeTag": 7698729844929259832
-    },
-    {
-      "fields": [
-        {
-          "name": "name",
-          "type": "DidName"
-        },
-        {
-          "name": "subject",
-          "type": "DidSubject"
-        }
-      ],
-      "kind": "struct",
-      "name": "DidNameBinding",
-      "typeTag": 9074654765198733705
     },
     {
       "fields": [
@@ -1310,17 +1298,6 @@
     {
       "fields": [
         {
-          "name": "alias",
-          "type": "option<DidName>"
-        }
-      ],
-      "kind": "struct",
-      "name": "DidAliasState",
-      "typeTag": 17095860255518781422
-    },
-    {
-      "fields": [
-        {
           "name": "avatar_uri",
           "type": "String"
         }
@@ -1330,36 +1307,39 @@
       "typeTag": 8035018328542407503
     },
     {
-      "kind": "enum",
-      "name": "DidCoreData",
-      "typeTag": 9100860911640303648,
-      "variants": [
+      "fields": [
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Missing"
+          "name": "issuer",
+          "type": "Address"
         },
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Personal"
+          "name": "issuer_key_id",
+          "type": "u8"
         },
         {
-          "fields": [],
-          "kind": "unit",
-          "name": "Organization"
+          "name": "credential_schema",
+          "type": "String"
         },
         {
-          "fields": [
-            {
-              "name": "app_id",
-              "type": "u8"
-            }
-          ],
-          "kind": "struct",
-          "name": "Application"
+          "name": "serial",
+          "type": "u64"
+        },
+        {
+          "name": "credential_hash",
+          "type": "B256"
+        },
+        {
+          "name": "valid_until_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "issuer_signature",
+          "type": "Signature"
         }
-      ]
+      ],
+      "kind": "struct",
+      "name": "SignedAttestation",
+      "typeTag": 5262441685866201484
     },
     {
       "kind": "builtin",
@@ -1414,9 +1394,13 @@
   ],
   "resources": [
     {
+      "map": {
+        "key": "B256",
+        "value": "VcHistory"
+      },
       "name": "_VcHistory",
-      "type": "VcHistory",
-      "typeTag": 8607243395826069199
+      "type": "option<VcHistory>",
+      "typeTag": 8608749721250179442
     },
     {
       "name": "_VcAttestation",
@@ -1438,19 +1422,27 @@
       "typeTag": 17332869176282480459
     },
     {
+      "map": {
+        "key": "B256",
+        "value": "CredentialDefinition"
+      },
       "name": "_CredentialDefinition",
-      "type": "CredentialDefinition",
-      "typeTag": 16897828902719275228
+      "type": "option<CredentialDefinition>",
+      "typeTag": 16348341257828725709
     },
     {
+      "map": {
+        "key": "B256",
+        "value": "String"
+      },
       "name": "_CredentialMetadata",
-      "type": "CredentialMetadata",
-      "typeTag": 11615264466861252540
+      "type": "option<String>",
+      "typeTag": 7234466374041544189
     },
     {
-      "name": "_DidCore",
-      "type": "DidCoreData",
-      "typeTag": 9100860911640303648
+      "name": "_Did",
+      "type": "Did",
+      "typeTag": 8466398929756479635
     },
     {
       "name": "_DidKeyIndex",
@@ -1458,9 +1450,13 @@
       "typeTag": 7485109064351211459
     },
     {
+      "map": {
+        "key": "u8",
+        "value": "DidKey"
+      },
       "name": "_DidKey",
-      "type": "DidKey",
-      "typeTag": 8586647650877785738
+      "type": "option<DidKey>",
+      "typeTag": 4983816883995708947
     },
     {
       "name": "_DidServiceIndex",
@@ -1468,19 +1464,27 @@
       "typeTag": 10048772681438653071
     },
     {
+      "map": {
+        "key": "u8",
+        "value": "DidService"
+      },
       "name": "_DidService",
-      "type": "DidService",
-      "typeTag": 15584128414415683126
+      "type": "option<DidService>",
+      "typeTag": 17650203434832181547
     },
     {
-      "name": "_DidAlias",
-      "type": "DidAliasState",
-      "typeTag": 17095860255518781422
+      "name": "_DidNameByAddress",
+      "type": "DidName",
+      "typeTag": 7698729844929259832
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "String"
+      },
       "name": "_DidAvatar",
-      "type": "DidAvatarState",
-      "typeTag": 8035018328542407503
+      "type": "option<String>",
+      "typeTag": 13007868669362060683
     },
     {
       "name": "_DidUpdatedAt",
@@ -1488,9 +1492,32 @@
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_NameBinding",
-      "type": "DidNameBinding",
-      "typeTag": 9074654765198733705
+      "map": {
+        "key": "B256",
+        "value": "Address"
+      },
+      "name": "_AddressByName",
+      "type": "option<Address>",
+      "typeTag": 5232514717180648421
+    },
+    {
+      "name": "_DidSequence",
+      "type": "u64",
+      "typeTag": 5563585020063213298
+    },
+    {
+      "map": {
+        "key": "u64",
+        "value": "Address"
+      },
+      "name": "_AddressByNumber",
+      "type": "option<Address>",
+      "typeTag": 2251054184276058771
+    },
+    {
+      "name": "_DidSuffixSequence",
+      "type": "u64",
+      "typeTag": 5563585020063213298
     }
   ],
   "constants": [
@@ -1528,8 +1555,18 @@
     },
     {
       "code": 1028,
-      "message": "DID name already bound: {0}",
-      "name": "NameAlreadyBound"
+      "message": "DID alias has no remaining suffixes",
+      "name": "NameSuffixExhausted"
+    },
+    {
+      "code": 1030,
+      "message": "DID number exhausted",
+      "name": "DidNumberExhausted"
+    },
+    {
+      "code": 1031,
+      "message": "Unknown DID number: {0}",
+      "name": "DidNumberNotFound"
     },
     {
       "code": 1029,
@@ -1542,13 +1579,8 @@
       "name": "VcAttestationNotFound"
     },
     {
-      "code": 1034,
-      "message": "DID name length is invalid",
-      "name": "NameInvalidLength"
-    },
-    {
       "code": 1035,
-      "message": "DID name must use alias-digits format",
+      "message": "Invalid or reserved DID alias",
       "name": "NameInvalidFormat"
     },
     {
@@ -1558,13 +1590,8 @@
     },
     {
       "code": 1037,
-      "message": "DID name suffix must contain the required number of digits",
+      "message": "DID name suffix must be in 0..=9999",
       "name": "NameSuffixInvalid"
-    },
-    {
-      "code": 1038,
-      "message": "DID name hash collision",
-      "name": "NameHashCollision"
     },
     {
       "code": 1039,
@@ -1610,16 +1637,6 @@
       "code": 1047,
       "message": "DID service endpoint length is invalid",
       "name": "ServiceEndpointInvalidLength"
-    },
-    {
-      "code": 1048,
-      "message": "DID service endpoint is not an absolute URI",
-      "name": "ServiceEndpointNotAbsolute"
-    },
-    {
-      "code": 1049,
-      "message": "DID service endpoint scheme is invalid",
-      "name": "ServiceEndpointInvalidScheme"
     },
     {
       "code": 1050,

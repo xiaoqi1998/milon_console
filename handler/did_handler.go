@@ -3,7 +3,7 @@ package handler
 import (
 	"encoding/json"
 	"fmt"
-	"math/rand"
+
 	"net/http"
 	"net/url"
 	"strconv"
@@ -21,24 +21,8 @@ import (
 
 // ==================== DID 工具端点(/api/tool/did/*) ====================
 //
-// 把「建 DID」补成一整套:创建 + 别名(identity.CreateWithAlias/SetAlias) +
-// 服务 URI(AddService/UpdateService/RemoveService) + 头像(SetAvatarUri) +
-// 密钥管理(AddKey/UpdateKey/RemoveKey) + 停用(Deactivate) + 文档查询(Document/NameBinding)。
-//
-// 聚合 create 幂等:链上已有 DID 则跳过创建,按请求补齐差异(缺别名 SetAlias /
-// 缺服务 AddService / 头像不同 SetAvatarUri),可直接重跑。
-// 别名全局唯一,格式为「alias-数字」(链端 1035-1039 校验);suffix 未指定时由
-// 服务端代填(didAliasSuffixMin/Max,链端报 1038 时按实测调整范围)。
-// 复用 vc_flow_handler 的身份解析与交易设施(resolveVcFlowParty/vcFlowBuildTx/...)。
-
-const (
-	didAliasSuffixMin = 1000  // 服务端代填 suffix 的下界(含)
-	didAliasSuffixMax = 10000 // 服务端代填 suffix 的上界(不含)
-
-	didAliasMaxRetries = 3 // 服务端代填 suffix 撞名(1028)时的最大重试次数
-
-	didDefaultKeyLabel = "primary"
-)
+// DID 创建时提交别名主体，链上分配后缀。已有文档可补齐服务和头像。
+const didDefaultKeyLabel = "primary"
 
 // didServiceSpec 一条服务端点输入(label + 绝对 URI)。
 type didServiceSpec struct {
@@ -52,8 +36,8 @@ type didCreateRequest struct {
 	PublicKey   string           `json:"publicKey"`   // FN-DSA-512 私钥时必填
 	Address     string           `json:"address"`     // 必填;32字节私钥在不同曲线下派生不同地址,用于锁定正确公钥
 	SubjectType string           `json:"subjectType"` // Personal(缺省)/Organization
-	Alias       string           `json:"alias"`       // 可选;非空时创建即绑定别名(CreateWithAlias)
-	Suffix      *uint32          `json:"suffix"`      // 可选;覆盖服务端代填的数字后缀
+	Alias       string           `json:"alias"`       // 可选;非空时创建时指定别名主体
+	Suffix      *uint32          `json:"suffix"`      // 可选;旧版字段，当前后缀由链上分配
 	Services    []didServiceSpec `json:"services"`    // 可选;创建时一并登记的服务端点
 	AvatarURI   string           `json:"avatarUri"`   // 可选;创建时缺省用占位 URI,补齐时空值绝不覆盖链上
 }
@@ -89,7 +73,7 @@ type vcFlowDidOptions struct {
 }
 
 // autoDidAlias 生成 vc-flow 默认别名主体:角色前缀 + 地址 base58 前 8 位,
-// 纯字母数字(避开「alias-数字」格式的分隔歧义);数字后缀仍由 didBindAlias 代填。
+// 纯字母数字(避开「alias-数字」格式的分隔歧义);数字后缀由链上分配。
 func autoDidAlias(rolePrefix string, addr crypto.Address) string {
 	base := addr.ToBase58()
 	if len(base) > 8 {
@@ -138,41 +122,21 @@ type didServiceStep struct {
 
 // ==================== 纯函数(可单测) ====================
 
-// buildDidName 组装链上 DidName {alias, suffix};alias 为空(或全空白)表示不设别名,
-// 返回 nil。suffix 未指定时由 rnd 代填。
-func buildDidName(alias string, suffix *uint32, rnd func() uint32) (map[string]any, error) {
-	alias = strings.TrimSpace(alias)
-	if alias == "" {
-		return nil, nil
-	}
-	if suffix == nil {
-		s := rnd()
-		suffix = &s
-	}
-	return map[string]any{"alias": alias, "suffix": *suffix}, nil
-}
-
-// randomDidSuffix 服务端代填的数字后缀,范围 [didAliasSuffixMin, didAliasSuffixMax)。
-func randomDidSuffix() uint32 {
-	return didAliasSuffixMin + uint32(rand.Intn(int(didAliasSuffixMax-didAliasSuffixMin)))
-}
-
 // buildDidDocInput 组装链上 DidDocumentInput wire map。
 // 注意:struct 参数必须用 map[string]any —— args_coerce 的 struct 分支按
 // 精确类型 map[string]any 断言(与 vcFlowEnsureDID 相同的坑)。
 // 2026-12-23 SDK 同步：新版 DidDocumentInput 改为 {subject_type, key_label, services, avatar_uri}，
 // 首把公钥不再放 doc.keys，而由 Create/CreateWithAlias 的 any_signer 槽 `key` 传入（见调用方）。
-func buildDidDocInput(subjectType, pubBase58 string, services []didServiceSpec, avatarURI string) map[string]any {
-	_ = pubBase58 // 兼容旧签名；公钥改由 key 槽位传入
+func buildDidDocInput(subjectType, alias string, services []didServiceSpec, avatarURI string) map[string]any {
 	wireServices := make([]any, 0, len(services))
 	for _, s := range services {
 		wireServices = append(wireServices, map[string]any{"label": s.Label, "service_endpoint": s.Endpoint})
 	}
 	return map[string]any{
-		"subject_type": subjectType,
-		"key_label":    didDefaultKeyLabel,
-		"services":     wireServices,
-		"avatar_uri":   avatarURI,
+		"did_type": subjectType, "alias": alias,
+		"key_label":  didDefaultKeyLabel,
+		"services":   wireServices,
+		"avatar_uri": avatarURI,
 	}
 }
 
@@ -348,52 +312,6 @@ func isDidNotFoundErr(msg string) bool {
 
 // isDidNameFormatErr 判断链端错误是否属于别名格式/冲突类(1035-1039 与 1028),
 // 仅这类错误才附加「alias-数字」格式提示,避免把余额不足等无关错误误包。
-func isDidNameFormatErr(msg string) bool {
-	return isTolerableChainError(msg,
-		"NameAlreadyBound", "NameInvalidLength", "NameInvalidFormat",
-		"NameAliasInvalidLength", "NameSuffixInvalid", "NameHashCollision")
-}
-
-// formatDidNameError 包装链端别名相关错误,附上格式提示。
-func formatDidNameError(err error) error {
-	return fmt.Errorf("%v(别名须为「alias-数字」格式且全局唯一,如 alice-1024;错误 1035-1039 为格式/长度/后缀/冲突类错误)", err)
-}
-
-// didAliasOutcome 一次别名绑定的结果。
-type didAliasOutcome struct {
-	TxHash string
-	Name   map[string]any // 最终使用的 DidName wire 值
-	Err    error
-}
-
-// didBindAlias 把别名绑定到 DID(经 send 发起链上写,CreateWithAlias/SetAlias 均适用)。
-// 链上唯一性按完整 DidName(alias+suffix 整体)判定:服务端代填的随机 suffix 撞上
-// 已占名(1028)时自动换号重试至多 didAliasMaxRetries 次;显式 suffix 撞名直接报错。
-// 格式/冲突类错误(1035-1039/1028)附加格式提示,其余错误(余额不足等)原样透传。
-func didBindAlias(alias string, suffix *uint32, send func(name map[string]any) (string, error)) didAliasOutcome {
-	for attempt := 0; ; attempt++ {
-		name, err := buildDidName(alias, suffix, randomDidSuffix)
-		if err != nil {
-			return didAliasOutcome{Err: err}
-		}
-		txHash, err := send(name)
-		if err == nil {
-			return didAliasOutcome{TxHash: txHash, Name: name}
-		}
-		if isTolerableChainError(err.Error(), "NameAlreadyBound", "1028") {
-			// 显式指定的 suffix 被占 → 不换号直接报错;代填 → 换号重试
-			if suffix == nil && attempt < didAliasMaxRetries {
-				continue
-			}
-			return didAliasOutcome{Name: name, Err: formatDidNameError(err)}
-		}
-		if isDidNameFormatErr(err.Error()) {
-			return didAliasOutcome{Name: name, Err: formatDidNameError(err)}
-		}
-		return didAliasOutcome{Name: name, Err: err}
-	}
-}
-
 // parseDidNameString 把 "alice-1024" 拆成 DidName 所需的 (alias, suffix)。
 // 以最后一个 '-' 分隔,suffix 必须为纯数字。
 func parseDidNameString(s string) (string, uint32, error) {
@@ -403,7 +321,7 @@ func parseDidNameString(s string) (string, uint32, error) {
 		return "", 0, fmt.Errorf("invalid name %q: 链上别名为「alias-数字」格式,如 alice-1024", s)
 	}
 	alias, suffixStr := s[:idx], s[idx+1:]
-	suffix, err := strconv.ParseUint(suffixStr, 10, 32)
+	suffix, err := strconv.ParseUint(suffixStr, 10, 16)
 	if err != nil {
 		return "", 0, fmt.Errorf("invalid name %q: 后缀 %q 必须是数字", s, suffixStr)
 	}
@@ -550,39 +468,8 @@ func (h *DidHandler) Create(c *gin.Context) {
 
 // SetAlias 处理 POST /api/tool/did/set-alias。
 func (h *DidHandler) SetAlias(c *gin.Context) {
-	var req struct {
-		didMutateBase
-		Alias  string  `json:"alias"`
-		Suffix *uint32 `json:"suffix"`
-	}
-	if !h.bindMutate(c, "DidSetAlias", &req) {
-		return
-	}
-	req.Alias = strings.TrimSpace(req.Alias)
-	if req.Alias == "" {
-		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "alias is required", nil))
-		return
-	}
-	sk, pub, addr, ok := h.resolve(c, "DidSetAlias", req.didBase())
-	if !ok {
-		return
-	}
-	mc := h.didClient(c, "DidSetAlias")
-	if mc == nil {
-		return
-	}
-
-	out := didBindAlias(req.Alias, req.Suffix, func(name map[string]any) (string, error) {
-		return didSend(mc, "SetAlias", provider.Args{"subject": addr.ToBase58(), "name": name}, addr, sk, pub)
-	})
-	if out.Err != nil {
-		h.fail(c, "DidSetAlias", out.Err)
-		return
-	}
-	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
-		"address": addr.ToBase58(), "txHash": out.TxHash,
-		"name": out.Name, "nameBinding": didQueryNameBinding(mc, out.Name),
-	}, "ok"))
+	c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER,
+		"当前 identity 合约只支持创建 DID 时指定别名，后缀由链上分配", nil))
 }
 
 // AddService 处理 POST /api/tool/did/add-service,响应带最新文档(从中取链上分配的 service id)。
@@ -763,7 +650,7 @@ func (h *DidHandler) AddKey(c *gin.Context) {
 	}
 
 	// 2026-12-23 SDK 同步：新版 identity.AddKey(subject, key: AnySigner, label) 不再收 input{public_key}，
-// key 槽位传地址——由 newPublicKey 派生对应账户地址传入。
+	// key 槽位传地址——由 newPublicKey 派生对应账户地址传入。
 	pk, perr := types.ParsePublicKey(req.NewPublicKey)
 	if perr != nil {
 		c.JSON(http.StatusBadRequest, types.ErrorResponse(types.ERR_INVALID_PARAMETER, "invalid newPublicKey: "+perr.Error(), nil))
@@ -936,7 +823,7 @@ func (h *DidHandler) NameBinding(c *gin.Context) {
 		return
 	}
 	name := map[string]any{"alias": alias, "suffix": suffix}
-	value, err := flowCallView(mc, vcFlowIdentityApp, "NameBinding", provider.Args{"name": name})
+	value, err := flowCallView(mc, vcFlowIdentityApp, "AddressByName", provider.Args{"name": name})
 	if err != nil {
 		logSDKError(c, "DidNameBinding", err)
 		c.JSON(http.StatusInternalServerError, types.ErrorResponse(types.ERR_SDK_ERROR, err.Error(), nil))
@@ -1018,22 +905,7 @@ func didQueryDocument(mc *milon.Client, addr crypto.Address) any {
 	return value
 }
 
-// didQueryNameBinding 查询别名绑定(诊断用途,失败返回 nil)。
-func didQueryNameBinding(mc *milon.Client, name map[string]any) any {
-	value, err := flowCallView(mc, vcFlowIdentityApp, "NameBinding", provider.Args{"name": name})
-	if err != nil || !flowViewOK(value) {
-		return nil
-	}
-	return value
-}
-
-// didEnsureDocument 确保 addr 已建 DID 且别名/服务/头像与请求一致:
-//   - 链上无文档:Create(带齐 keys/services/avatar)或 CreateWithAlias(alias 非空时)
-//   - 链上已有:按 planDidBackfill 的差异执行 SetAlias/AddService/SetAvatarUri
-//
-// 幂等容忍:DidAlreadyExists(1024);NameAlreadyBound(1028) 仅在别名绑在本人时容忍,
-// 绑在他人则原样报错——除非 opts.AliasOptional(播种器语义:别名装饰性,被占降级为
-// 无别名创建/跳过绑定,DID 本体必须建成)。供 POST /api/tool/did/create 与 vc-flow DID 步骤共用。
+// didEnsureDocument 创建 DID 或补齐已有文档的服务和头像。
 func didEnsureDocument(mc *milon.Client, addr crypto.Address, sk crypto.SecretKeyer, pub *crypto.PublicKey, subjectType string, opts *vcFlowDidOptions) (didEnsureResult, error) {
 	res := didEnsureResult{}
 	opts = normalizeVcFlowDidOptions(opts)
@@ -1041,6 +913,9 @@ func didEnsureDocument(mc *milon.Client, addr crypto.Address, sk crypto.SecretKe
 		opts = &vcFlowDidOptions{}
 	}
 
+	if opts.Suffix != nil {
+		return res, fmt.Errorf("suffix 由链上分配，创建 DID 时请省略该参数")
+	}
 	// 链上文档现状
 	var doc map[string]any
 	if value, err := flowCallView(mc, vcFlowIdentityApp, "Document", provider.Args{"subject": addr.ToBase58()}); err == nil && flowViewOK(value) {
@@ -1055,36 +930,11 @@ func didEnsureDocument(mc *milon.Client, addr crypto.Address, sk crypto.SecretKe
 		if avatarURI == "" {
 			avatarURI = vcFlowAvatarURI
 		}
-		docInput := buildDidDocInput(subjectType, pub.ToBase58(), opts.Services, avatarURI)
-		if opts.Alias != "" {
-			// CreateWithAlias 一步建齐 + 绑名;代填 suffix 撞名时 didBindAlias 自动换号重试
-			out := didBindAlias(opts.Alias, opts.Suffix, func(name map[string]any) (string, error) {
-				return didSend(mc, "CreateWithAlias", provider.Args{
-					"subject": addr.ToBase58(), "key": addr.ToBase58(), "doc": docInput, "name": name,
-				}, addr, sk, pub)
-			})
-			if out.Err != nil {
-				// AliasOptional:别名被其他地址占用(1028)时降级为不带别名创建——
-				// 别名是装饰性数据,DID 文档本体必须建成;本体也失败才返回错误
-				if opts.AliasOptional && isTolerableChainError(out.Err.Error(), "NameAlreadyBound", "1028", "already bound") {
-					txHash, cerr := didSend(mc, "Create", provider.Args{"subject": addr.ToBase58(), "key": addr.ToBase58(), "doc": docInput}, addr, sk, pub)
-					if cerr != nil {
-						if isTolerableChainError(cerr.Error(), "DidAlreadyExists", "1024") {
-							res.Create = flowStep{Skipped: true, Detail: "DID already exists on chain: " + cerr.Error()}
-							return res, nil
-						}
-						return res, cerr
-					}
-					res.Created = true
-					res.Create = flowStep{TxHash: txHash, Detail: "created without alias: " + out.Err.Error()}
-					return res, nil
-				}
-				return res, out.Err
-			}
-			res.Created = true
-			res.Create = flowStep{TxHash: out.TxHash, Detail: "created with alias"}
-			return res, nil
+		alias := opts.Alias
+		if alias == "" {
+			alias = autoDidAlias("did", addr)
 		}
+		docInput := buildDidDocInput(subjectType, alias, opts.Services, avatarURI)
 		txHash, err := didSend(mc, "Create", provider.Args{"subject": addr.ToBase58(), "key": addr.ToBase58(), "doc": docInput}, addr, sk, pub)
 		if err != nil {
 			if isTolerableChainError(err.Error(), "DidAlreadyExists", "1024") {
@@ -1108,20 +958,10 @@ func didEnsureDocument(mc *milon.Client, addr crypto.Address, sk crypto.SecretKe
 	})
 
 	if plan.SetAlias {
-		out := didBindAlias(opts.Alias, opts.Suffix, func(name map[string]any) (string, error) {
-			return didSend(mc, "SetAlias", provider.Args{"subject": addr.ToBase58(), "name": name}, addr, sk, pub)
-		})
-		if out.Err != nil {
-			// AliasOptional:别名已被其他地址占用(1028)时跳过绑定不硬失败——
-			// 文档本体已在,别名缺失不影响 DID 功能(装饰性数据)
-			if opts.AliasOptional && isTolerableChainError(out.Err.Error(), "NameAlreadyBound", "1028", "already bound") {
-				res.Alias = &flowStep{Skipped: true, Detail: "alias occupied, binding skipped: " + out.Err.Error()}
-			} else {
-				return res, out.Err
-			}
-		} else {
-			res.Alias = &flowStep{TxHash: out.TxHash}
+		if !opts.AliasOptional {
+			return res, fmt.Errorf("已有 DID 的别名为 %q，当前合约仅支持创建时指定别名", didDocumentAliasName(doc))
 		}
+		res.Alias = &flowStep{Skipped: true, Detail: "保留已有 DID 别名"}
 	}
 
 	for _, s := range plan.AddServices {

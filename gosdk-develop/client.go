@@ -22,7 +22,7 @@ type RpcClientImpl interface {
 	CreateAccount(accountSk crypto.SecretKeyer, pk *crypto.PublicKey) error
 
 	BalanceOf(account *crypto.Address, token ...*crypto.Address) (uint64, error)
-	ListAccountSigners(account *crypto.Address) ([]any, error)
+	ListAccountSigners(account *crypto.Address) (gen.AccountAccountSigners, error)
 	AccountSignerBit(account *crypto.Address) (types.Bitmap64, error)
 	TokenMetadata(token *crypto.Address) (gen.TokenMetadata, error)
 

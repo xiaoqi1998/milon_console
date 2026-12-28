@@ -50,7 +50,7 @@ func example(networkConfig milon.Network) {
 	fmt.Printf("\n================ 1.CreateMultisig ================\n")
 
 	// 1. Encode instruction: create multisig account with signers [pkA, pkB, pkC] (positions 0/1/2), weights [1,2,3], threshold 4
-	wire, err := gen.Account.CreateMultisig.Args(accountMultiSig, []*crypto.PublicKey{pkA, pkB, pkC}, []uint8{1, 2, 3}, 4).Encode()
+	wire, err := gen.Account.CreateMultisig.Args(accountMultiSig, gen.AccountSignerSet{Keys: []*crypto.PublicKey{pkA, pkB, pkC}, Weights: []byte{1, 2, 3}}, 4).Encode()
 	if err != nil {
 		panic("failed to encode CreateMultisig instruction:" + err.Error())
 	}

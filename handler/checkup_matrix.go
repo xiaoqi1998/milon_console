@@ -47,7 +47,7 @@ var checkupFieldMatrix = []checkupMatrixRow{
 	{Object: "sft", Field: "token_count", Onchain: "sftoken.SftMetadata / slot 查询", Index: "/index/sft/{s}/token_list", Local: "", Compare: "整数精确比较", Comparable: true},
 	{Object: "sft", Field: "total_balance_of", Onchain: "sftoken.TotalBalanceOf(owner)", Index: "holder 列表聚合求和", Local: "", Compare: "整数精确比较(未就绪 1297 → skip)", Comparable: true},
 	{Object: "sft", Field: "token_holder_balance", Onchain: "sftoken.BalanceOf(owner,sft,tokenId)", Index: "token_holders 项", Local: "", Compare: "整数精确比较(抽样上限 5)", Comparable: true},
-	{Object: "sft", Field: "slot_meta", Onchain: "sftoken.SlotMetadata / IsSlotTransferable", Index: "/slot_list 对应字段", Local: "", Compare: "字段相等", Comparable: true},
+	{Object: "sft", Field: "slot_meta", Onchain: "sftoken.ClassMetadata / IsClassTransferable", Index: "/slot_list 对应字段", Local: "", Compare: "字段相等", Comparable: true},
 	{Object: "sft", Field: "holder_count", Onchain: "—", Index: "holder_stats 之和 vs holder_list 条数", Local: "", Compare: "索引内部自洽", Comparable: false, BlindReason: "链上无 O(1) SFT 持有人统计,只做索引自洽"},
 
 	// ---------- Block ----------

@@ -469,7 +469,7 @@ client.StreamBlocks(0, onBlock) // Client's own method (gRPC block stream)
 | Account | `ClaimFaucet(sk, address, mode)` | Claims test tokens |
 | | `CreateAccount(sk, pk)` | Creates an on-chain account |
 | | `BalanceOf(account, token ...*crypto.Address)` | Queries a token balance (`token` omitted means MIL; at most one) |
-| | `ListAccountSigners(address)` | Queries the account signer list (`[account info, signers]`) |
+| | `ListAccountSigners(address)` | Queries the account signers (`AccountSigners{Account, Signers}`) |
 | | `AccountSignerBit(address)` | Queries the slot bitmap of a single-signer account (`types.Bitmap64`) |
 | | `TokenMetadata(token)` | Queries token metadata (name / symbol / decimals / icon / URI) |
 | Transaction | `SubmitTx(tx, opts...)` | Validates with `ValidateWire`, then submits (postcard, no retry) |
@@ -823,7 +823,7 @@ Every directory under `example/` is a standalone runnable example; the table lis
 | `identity_demo`                   | On-chain identity: DID / institution registration / VC compliance |
 | `multi_ix_demo`                   | Multiple instructions in a single transaction |
 | `pubkey_signature_mode_demo`      | `SkipPubKey` signature mode |
-| `sft_demo`                        | Full SFT lifecycle: create_sft / slot / mint / split / transfer / approve / transfer_from / freeze / merge |
+| `sft_demo`                        | Full SFT lifecycle: create_sft / create_class / issue / mint / split / transfer / approve / transfer_from / freeze / burn |
 | `token_demo`                      | Token creation / minting / transfer / balance query |
 | `view_demo`                       | Read-only queries and batch decoding |
 

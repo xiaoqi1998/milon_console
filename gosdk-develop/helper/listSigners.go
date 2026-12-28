@@ -14,7 +14,7 @@ func DisplayAccountGetListSigners(client *milon.Client, account *crypto.Address)
 	if err != nil {
 		return fmt.Errorf("failed to get account list signers: %w", err)
 	}
-	fmt.Printf("ListSigners: %+v \n", signers)
+	fmt.Printf("ListSigners: account=%+v signers=%+v\n", signers.Account, signers.Signers)
 
 	fmt.Printf("\n================ Display Account.GetListSigners ================\n")
 	return nil

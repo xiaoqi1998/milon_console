@@ -152,19 +152,19 @@ func TestDefaultSignersModeFor(t *testing.T) {
 	pk1, _ := crypto.NewPublicKeyFromStringRelaxed("0x02f175c4673255dc8e674d70c3d6d45550ccebafb745fbd386fa52ce6f74bb2ef6")
 	pk2, _ := crypto.NewPublicKeyFromStringRelaxed("0x02f175c4673255dc8e674d70c3d6d45550ccebafb745fbd386fa52ce6f74bb2ef7")
 
-	t.Run("唯一签名者：缺省签名者列表模式 index 0", func(t *testing.T) {
-		mode, err := defaultSignersModeFor(crypto.Address{}, []string{pk1.ToBase58()})
+	t.Run("唯一签名者：缺省签名者列表模式使用链上 index 7", func(t *testing.T) {
+		mode, err := defaultSignersModeFor(crypto.Address{}, map[uint8]string{7: pk1.ToBase58()})
 		if err != nil {
 			t.Fatalf("单签名者应可推导: %v", err)
 		}
 		ms, ok := mode.(lib.MultisigKeySignatureMode)
-		if !ok || ms.Index != 0 || ms.PublicKey.ToBase58() != pk1.ToBase58() {
+		if !ok || ms.Index != 7 || ms.PublicKey.ToBase58() != pk1.ToBase58() {
 			t.Fatalf("want MultisigKey{0, pk1}, got %T %v", mode, mode)
 		}
 	})
 
 	t.Run("多签名者：错误列出全部签名者并指引 index", func(t *testing.T) {
-		_, err := defaultSignersModeFor(crypto.Address{}, []string{pk1.ToBase58(), pk2.ToBase58()})
+		_, err := defaultSignersModeFor(crypto.Address{}, map[uint8]string{0: pk1.ToBase58(), 1: pk2.ToBase58()})
 		if err == nil {
 			t.Fatal("多签名者应要求显式指定")
 		}

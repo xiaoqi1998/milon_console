@@ -184,14 +184,9 @@
           "type": "Address"
         },
         {
-          "name": "to",
+          "name": "recipients",
           "role": "input",
-          "type": "vec<Address>"
-        },
-        {
-          "name": "amount",
-          "role": "input",
-          "type": "vec<u64>"
+          "type": "Recipients"
         }
       ],
       "discriminator": 7494,
@@ -272,14 +267,9 @@
           "type": "Address"
         },
         {
-          "name": "to",
+          "name": "recipients",
           "role": "input",
-          "type": "vec<Address>"
-        },
-        {
-          "name": "amount",
-          "role": "input",
-          "type": "vec<u64>"
+          "type": "Recipients"
         }
       ],
       "discriminator": 28053,
@@ -482,6 +472,27 @@
           },
           "res": 241
         }
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "token",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "account",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 7352,
+      "handler": "balance_info",
+      "kind": "view",
+      "name": "BalanceInfo",
+      "returns": {
+        "type": "BalanceInfo"
       }
     },
     {
@@ -781,39 +792,9 @@
           "type": "Address"
         },
         {
-          "name": "issuer",
+          "name": "attestation",
           "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "issuer_key_id",
-          "role": "input",
-          "type": "u8"
-        },
-        {
-          "name": "credential_schema",
-          "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "serial",
-          "role": "input",
-          "type": "u64"
-        },
-        {
-          "name": "credential_hash",
-          "role": "input",
-          "type": "B256"
-        },
-        {
-          "name": "valid_until_ms",
-          "role": "input",
-          "type": "option<u64>"
-        },
-        {
-          "name": "issuer_signature",
-          "role": "input",
-          "type": "Signature"
+          "type": "SignedAttestation"
         }
       ],
       "discriminator": 39942,
@@ -1053,6 +1034,32 @@
       "returns": {
         "type": "u64"
       }
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 42162,
+      "handler": "resume",
+      "kind": "task",
+      "name": "Resume"
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 20700,
+      "handler": "settle_transfer",
+      "kind": "task",
+      "name": "SettleTransfer"
     }
   ],
   "types": [
@@ -1089,6 +1096,120 @@
     },
     {
       "kind": "enum",
+      "name": "AuthorityKind",
+      "typeTag": 3815501004222205803,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Owner"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Freezer"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "MetadataField",
+      "typeTag": 2608271348813590719,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Icon"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Uri"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "ScheduledTransferOutcome",
+      "typeTag": 7595113005217786076,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Executed"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Refunded"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Cancelled"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Frozen"
+        }
+      ]
+    },
+    {
+      "fields": [
+        {
+          "name": "created",
+          "type": "bool"
+        },
+        {
+          "name": "max_supply",
+          "type": "option<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Issuance",
+      "typeTag": 4832095500075853119
+    },
+    {
+      "fields": [
+        {
+          "name": "addresses",
+          "type": "vec<Address>"
+        },
+        {
+          "name": "amounts",
+          "type": "vec<u64>"
+        }
+      ],
+      "kind": "struct",
+      "name": "Recipients",
+      "typeTag": 7687408753989868844
+    },
+    {
+      "fields": [
+        {
+          "name": "available",
+          "type": "u64"
+        },
+        {
+          "name": "frozen",
+          "type": "u64"
+        },
+        {
+          "name": "freeze_limit",
+          "type": "u64"
+        },
+        {
+          "name": "pending",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "BalanceInfo",
+      "typeTag": 4553080828320621712
+    },
+    {
+      "kind": "enum",
       "name": "ComplianceMode",
       "typeTag": 11826989465527443636,
       "variants": [
@@ -1122,17 +1243,52 @@
     {
       "fields": [
         {
-          "name": "time_ms",
+          "name": "expires_at_ms",
           "type": "u64"
-        },
-        {
-          "name": "id",
-          "type": "Address"
         }
       ],
       "kind": "struct",
-      "name": "FreezeItem",
-      "typeTag": 15653602667853666248
+      "name": "FaucetCooldown",
+      "typeTag": 9044673338156280594
+    },
+    {
+      "fields": [
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "holder",
+          "type": "Address"
+        },
+        {
+          "name": "cursor",
+          "type": "option<B256>"
+        },
+        {
+          "name": "block",
+          "type": "u64"
+        },
+        {
+          "name": "retry_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "app",
+          "type": "u8"
+        },
+        {
+          "name": "protected",
+          "type": "bool"
+        },
+        {
+          "name": "coverage_complete",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "Recovery",
+      "typeTag": 6117781688118909195
     },
     {
       "fields": [
@@ -1234,6 +1390,29 @@
           "type": "Address"
         },
         {
+          "name": "plan",
+          "type": "VestingPlan"
+        },
+        {
+          "name": "claimed_amounts",
+          "type": "vec<u64>"
+        },
+        {
+          "name": "remaining_amount",
+          "type": "u64"
+        },
+        {
+          "name": "gas_refunded",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "VestingState",
+      "typeTag": 5151897875976358800
+    },
+    {
+      "fields": [
+        {
           "name": "creator",
           "type": "Address"
         },
@@ -1250,15 +1429,7 @@
           "type": "vec<VestingRecipient>"
         },
         {
-          "name": "claimed_amounts",
-          "type": "vec<u64>"
-        },
-        {
           "name": "total_amount",
-          "type": "u64"
-        },
-        {
-          "name": "remaining_amount",
           "type": "u64"
         },
         {
@@ -1266,17 +1437,63 @@
           "type": "u64"
         },
         {
-          "name": "gas_refunded",
-          "type": "bool"
-        },
-        {
           "name": "seed",
           "type": "B256"
         }
       ],
       "kind": "struct",
-      "name": "VestingState",
-      "typeTag": 5151897875976358800
+      "name": "VestingPlan",
+      "typeTag": 3574332425661866264
+    },
+    {
+      "fields": [
+        {
+          "name": "remaining_amount",
+          "type": "u64"
+        },
+        {
+          "name": "future_claims",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "VestingProgress",
+      "typeTag": 15256730389021238944
+    },
+    {
+      "fields": [
+        {
+          "name": "issuer",
+          "type": "Address"
+        },
+        {
+          "name": "issuer_key_id",
+          "type": "u8"
+        },
+        {
+          "name": "credential_schema",
+          "type": "String"
+        },
+        {
+          "name": "serial",
+          "type": "u64"
+        },
+        {
+          "name": "credential_hash",
+          "type": "B256"
+        },
+        {
+          "name": "valid_until_ms",
+          "type": "option<u64>"
+        },
+        {
+          "name": "issuer_signature",
+          "type": "Signature"
+        }
+      ],
+      "kind": "struct",
+      "name": "SignedAttestation",
+      "typeTag": 5262441685866201484
     },
     {
       "kind": "builtin",
@@ -1324,6 +1541,11 @@
       "name": "_Freezer",
       "type": "Address",
       "typeTag": 17438174819379414968
+    },
+    {
+      "name": "_Issuance",
+      "type": "Issuance",
+      "typeTag": 4832095500075853119
     },
     {
       "name": "_Metadata",
@@ -1377,8 +1599,15 @@
     },
     {
       "name": "_FaucetLastClaim",
-      "type": "u64",
-      "typeTag": 5563585020063213298
+      "ttl": {
+        "fields": [
+          "option<FaucetCooldown>",
+          "option<B256>"
+        ],
+        "source": "value.expires_at_ms"
+      },
+      "type": "FaucetCooldown",
+      "typeTag": 6683645967332725308
     },
     {
       "name": "_FreezeCancellationGuard",
@@ -1386,34 +1615,113 @@
       "typeTag": 14785269867199075517
     },
     {
-      "name": "_FreezeQueue",
-      "type": "u64",
-      "typeTag": 5563585020063213298
+      "map": {
+        "indexed": {
+          "groups": [],
+          "head": 64,
+          "key": "Address",
+          "kind": "indexed",
+          "name": "_RecoveryIndex",
+          "page": 16,
+          "resourceId": 127,
+          "type": "option<PagedNode<Address>>",
+          "typeTag": 16343893515161710810,
+          "variants": [
+            {
+              "name": "Page",
+              "type": "(u64,u64,vec<Address>)"
+            },
+            {
+              "name": "Locator",
+              "type": "u64"
+            },
+            {
+              "name": "Cursor",
+              "type": "Address"
+            }
+          ]
+        },
+        "key": "Address",
+        "value": "Recovery",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
+      "name": "_Recovery",
+      "type": "IndexedValue<Recovery>",
+      "typeTag": 12825808785946052878
     },
     {
-      "name": "_FreezeNode",
-      "type": "FreezeItem",
-      "typeTag": 15653602667853666248
-    },
-    {
-      "name": "_FreezePosition",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
+      "map": {
+        "indexed": {
+          "groups": [
+            "Address",
+            "Address"
+          ],
+          "head": 64,
+          "key": "Address",
+          "kind": "indexed",
+          "name": "_ScheduledTransferIndex",
+          "page": 16,
+          "resourceId": 2,
+          "type": "option<PagedNode<Address>>",
+          "typeTag": 2514905068414097385,
+          "variants": [
+            {
+              "name": "Page",
+              "type": "(u64,u64,vec<Address>)"
+            },
+            {
+              "name": "Locator",
+              "type": "u64"
+            },
+            {
+              "name": "Cursor",
+              "type": "Address"
+            }
+          ]
+        },
+        "key": "Address",
+        "value": "ScheduledTransfer",
+        "valueTags": {
+          "Excluded": 2,
+          "None": 0,
+          "Some": 1
+        }
+      },
       "name": "_ScheduledTransfer",
-      "type": "ScheduledTransfer",
-      "typeTag": 10312610608320666132
+      "type": "IndexedValue<ScheduledTransfer>",
+      "typeTag": 5579324543179570785
     },
     {
       "name": "_Vesting",
-      "type": "VestingState",
-      "typeTag": 5151897875976358800
+      "type": "VestingPlan",
+      "typeTag": 3574332425661866264
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "u64"
+      },
+      "name": "_VestingClaimed",
+      "type": "option<u64>",
+      "typeTag": 1132578446226962987
+    },
+    {
+      "name": "_VestingProgress",
+      "type": "VestingProgress",
+      "typeTag": 15256730389021238944
+    },
+    {
+      "map": {
+        "key": "Address",
+        "value": "Address"
+      },
       "name": "_TokenVesting",
-      "type": "Address",
-      "typeTag": 17438174819379414968
+      "type": "option<Address>",
+      "typeTag": 14682011379414075381
     }
   ],
   "constants": [
@@ -1468,6 +1776,137 @@
       "fields": [
         {
           "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        }
+      ],
+      "name": "TokenCreated",
+      "typeTag": 14060505586917120179
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "kind",
+          "type": "AuthorityKind"
+        },
+        {
+          "indexed": true,
+          "name": "previous",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "current",
+          "type": "Address"
+        }
+      ],
+      "name": "AuthorityChanged",
+      "typeTag": 3122215716611661091
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "spender",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "ApprovalSet",
+      "typeTag": 14174308787423289209
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "owner",
+          "type": "Address"
+        },
+        {
+          "indexed": true,
+          "name": "spender",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "name": "ApprovalSpent",
+      "typeTag": 11037152400367939901
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "mode",
+          "type": "ComplianceMode"
+        },
+        {
+          "indexed": false,
+          "name": "requirement_count",
+          "type": "u8"
+        }
+      ],
+      "name": "ComplianceChanged",
+      "typeTag": 6327452869306004897
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "token",
+          "type": "Address"
+        },
+        {
+          "indexed": false,
+          "name": "field",
+          "type": "MetadataField"
+        }
+      ],
+      "name": "MetadataChanged",
+      "typeTag": 7739283530295711571
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
           "name": "vesting_id",
           "type": "Address"
         },
@@ -1490,6 +1929,16 @@
           "indexed": false,
           "name": "gas_budget",
           "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "start_at_ms",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "recipient_count",
+          "type": "u8"
         }
       ],
       "name": "VestingCreated",
@@ -1539,8 +1988,8 @@
           "type": "u64"
         }
       ],
-      "name": "VestingGasRefunded",
-      "typeTag": 4140942304272679532
+      "name": "VestingClosed",
+      "typeTag": 14590818734050419346
     },
     {
       "fields": [
@@ -1586,90 +2035,13 @@
           "type": "Address"
         },
         {
-          "indexed": true,
-          "name": "from",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "to",
-          "type": "Address"
-        },
-        {
           "indexed": false,
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
+          "name": "outcome",
+          "type": "ScheduledTransferOutcome"
         }
       ],
-      "name": "ScheduledTransferExecuted",
-      "typeTag": 18309506642411117433
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "transfer_id",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "from",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "to",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "name": "ScheduledTransferRefunded",
-      "typeTag": 17110722102581309035
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "transfer_id",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "from",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "to",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "name": "ScheduledTransferCancelled",
-      "typeTag": 12155008265649708203
+      "name": "ScheduledTransferClosed",
+      "typeTag": 2228641876162122392
     },
     {
       "fields": [
@@ -1790,27 +2162,6 @@
       ],
       "name": "PendingBalanceCredited",
       "typeTag": 10543569878271161385
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "token",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "owner",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "name": "PendingBalanceClaimed",
-      "typeTag": 4301760177312918738
     },
     {
       "fields": [

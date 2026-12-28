@@ -42,7 +42,7 @@ func typeTagByName(t *testing.T, pd *provider.Provider, name string) uint64 {
 	return 0
 }
 
-func TestTxHistory_WithRealProvider_EventCreditApplied(t *testing.T) {
+func TestTxHistory_WithRealProvider_CreditApplied(t *testing.T) {
 	// 1. Load real provider from IDL
 	pd, err := provider.LoadProviderFromFile("../../provider/IDL/demo.idl.json")
 	assert.NoError(t, err)
@@ -50,11 +50,11 @@ func TestTxHistory_WithRealProvider_EventCreditApplied(t *testing.T) {
 	accountPD, err := provider.LoadProviderFromFile("../../provider/IDL/account.idl.json")
 	assert.NoError(t, err)
 
-	creditAppliedTag := eventTagByName(t, pd, "EventCreditApplied")
+	creditAppliedTag := eventTagByName(t, pd, "CreditApplied")
 	scoreTag := resourceTagByName(t, pd, "_Score")
 	accountTag := resourceTagByName(t, accountPD, "_Account")
 
-	// 2. Build event data for EventCreditApplied
+	// 2. Build event data for CreditApplied
 	// Fields: pool(Address, 20B), recipient(Address, 20B), amount(u64)
 	pool := make([]byte, 20)
 	for i := 0; i < 20; i++ {

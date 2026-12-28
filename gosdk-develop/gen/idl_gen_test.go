@@ -62,8 +62,7 @@ func TestDecodeView_UsesSingleViewBody(t *testing.T) {
 
 // TestDefaultIDLs_CarryResourceTTL guards the TTL metadata carried by the
 // generated inline IDLs: NewClient loads gen.DefaultIDLs, so a regenerated
-// file without ttl.fields would silently decode Stored envelopes as their
-// logical value type.
+// file without ttl would drop the GC marking of expiring resources.
 func TestDefaultIDLs_CarryResourceTTL(t *testing.T) {
 	for _, idl := range DefaultIDLs {
 		if idl.Metadata.Name != "sftoken" {
@@ -73,8 +72,10 @@ func TestDefaultIDLs_CarryResourceTTL(t *testing.T) {
 		if !ok {
 			t.Fatal("sftoken _Approval not found")
 		}
-		if resource.TTL == nil || len(resource.TTL.Fields) != 2 {
-			t.Fatalf("sftoken _Approval TTL = %+v, want Stored envelope fields", resource.TTL)
+		// _Approval persists the logical Approval value directly under a gc TTL
+		// keyed on value.expires_at_ms, with no Stored envelope fields.
+		if resource.TTL == nil || !resource.TTL.GC || resource.TTL.Source != "value.expires_at_ms" || len(resource.TTL.Fields) != 0 {
+			t.Fatalf("sftoken _Approval TTL = %+v, want gc TTL over the logical Approval value", resource.TTL)
 		}
 		return
 	}

@@ -12,10 +12,6 @@ type ChainHead struct {
 	TimestampMsecs uint64
 	// GenesisHash is the hash of block zero, stable for the lifetime of the
 	// chain instance (node wire: api/rpc/wire/src/envelope.rs::ChainHead).
-	//
-	// The node gained this trailing field in 2026-11. It is decoded when
-	// present and left zero when absent, so the same struct works against
-	// nodes of both generations.
 	GenesisHash TxHash
 }
 
@@ -66,20 +62,11 @@ func (ch *ChainHead) UnmarshalPostcard(deserializer *postcard.Deserializer) erro
 		return fmt.Errorf("failed to deserialize TimestampMsecs: %w", err)
 	}
 
-	// The genesis hash is optional: nodes that predate it stop here.
-	//
-	// The wire format has no version tag, so the only signal is the trailing
-	// byte count. Consume the hash only when a full one is present; any other
-	// trailing shape is left untouched so callers can keep the postcard
-	// allowTrailing contract (lenient mode still succeeds, strict mode reports
-	// "N trailing bytes").
-	if deserializer.Remaining() >= TxHashLen {
-		genesisHash, err := deserializer.DeserializeFixedBytes(TxHashLen)
-		if err != nil {
-			return fmt.Errorf("failed to deserialize GenesisHash: %w", err)
-		}
-		copy(ch.GenesisHash[:], genesisHash)
+	genesisHash, err := deserializer.DeserializeFixedBytes(TxHashLen)
+	if err != nil {
+		return fmt.Errorf("failed to deserialize GenesisHash: %w", err)
 	}
+	copy(ch.GenesisHash[:], genesisHash)
 
 	return nil
 }

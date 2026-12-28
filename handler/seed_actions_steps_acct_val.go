@@ -307,9 +307,8 @@ func actValRegister(x *seedActCtx) seedStepOutcome {
 	}
 	if _, err := seedSendDual(r.mc, "validator", "RegisterValidator", provider.Args{
 		"owner": owner.Address, "consensus_account": consensus.Address,
-		"consensus_pubkey": consPub, "bls_pubkey": blsPub, "bls_proof": blsProof,
-		"ed25519_pubkey": edPub, "self_stake": stake,
-		"commission_rate_bps": uint64(500),
+		"keys": map[string]any{"consensus_pubkey": consPub, "bls_pubkey": blsPub, "bls_proof": blsProof,
+			"ed25519_pubkey": edPub}, "self_stake": stake,
 	}, owner, consensus); err != nil {
 		if seedHasCode(err.Error(), 1792) || seedDomainAlreadyExists(err.Error()) {
 			return x.skip("验证人已注册(幂等)")
@@ -378,29 +377,6 @@ func actValLifecycle(x *seedActCtx) seedStepOutcome {
 			r.logf("    ⚠ top_up_self_stake(容忍): %v", err)
 		} else {
 			detail = append(detail, fmt.Sprintf("TopUp=%d", topUp))
-		}
-	}
-	// RequestPoolRewardConfig(佣金配置)
-	if _, err := seedSendSingle(r.mc, "validator", "RequestPoolRewardConfig", provider.Args{
-		"owner":  owner.Address,
-		"config": map[string]any{"commission_rate_bps": uint64(500), "commission_recipient": owner.Address},
-	}, owner); err != nil {
-		r.logf("    ⚠ request_pool_reward_config(容忍): %v", err)
-	} else {
-		detail = append(detail, "RewardConfig")
-	}
-	// ClaimPoolCommission / SweepPoolResidual(通常无可领,512 容忍)
-	for _, m := range []string{"ClaimPoolCommission", "SweepPoolResidual"} {
-		if _, err := seedSendSingle(r.mc, "validator", m, provider.Args{
-			"owner": owner.Address,
-		}, owner); err != nil {
-			if seedHasCode(err.Error(), 512) {
-				detail = append(detail, m+" 无可领(512 容忍)")
-			} else {
-				r.logf("    ⚠ %s(容忍): %v", m, err)
-			}
-		} else {
-			detail = append(detail, m)
 		}
 	}
 	// ExitValidator(收尾)

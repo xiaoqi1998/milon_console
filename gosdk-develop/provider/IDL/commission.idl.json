@@ -8,88 +8,6 @@
     {
       "args": [
         {
-          "name": "admin",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "rules",
-          "role": "input",
-          "type": "CollectionRules"
-        }
-      ],
-      "discriminator": 44293,
-      "handler": "create_collection",
-      "kind": "entry",
-      "name": "CreateCollection"
-    },
-    {
-      "args": [
-        {
-          "name": "admin",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "scheme_id",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 29185,
-      "handler": "stop_collection",
-      "kind": "entry",
-      "name": "StopCollection"
-    },
-    {
-      "args": [
-        {
-          "name": "admin",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "scheme_id",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 1711,
-      "handler": "destroy_collection",
-      "kind": "entry",
-      "name": "DestroyCollection"
-    },
-    {
-      "args": [
-        {
-          "name": "payer",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "collection_address",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "order_key",
-          "role": "input",
-          "type": "B96"
-        },
-        {
-          "name": "amount",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 2795,
-      "handler": "pay_collection",
-      "kind": "entry",
-      "name": "PayCollection"
-    },
-    {
-      "args": [
-        {
           "name": "authority",
           "role": "signer",
           "type": "Signer"
@@ -118,41 +36,110 @@
     {
       "args": [
         {
-          "name": "order_id",
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "rules",
           "role": "input",
-          "type": "Address"
+          "type": "PaymentRules"
         }
       ],
-      "discriminator": 44200,
-      "handler": "settle_order",
+      "discriminator": 14182,
+      "handler": "create_scheme",
       "kind": "entry",
-      "name": "SettleOrder"
+      "name": "CreateScheme"
     },
     {
       "args": [
         {
-          "name": "order_id",
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "scheme_id",
           "role": "input",
-          "type": "Address"
+          "type": "u64"
         }
       ],
-      "discriminator": 35668,
-      "handler": "claim_recipient",
+      "discriminator": 34324,
+      "handler": "pause_scheme",
       "kind": "entry",
-      "name": "ClaimRecipient"
+      "name": "PauseScheme"
     },
     {
       "args": [
         {
-          "name": "order_id",
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "scheme_id",
           "role": "input",
-          "type": "Address"
+          "type": "u64"
         }
       ],
-      "discriminator": 30103,
-      "handler": "claim_promoter",
+      "discriminator": 48707,
+      "handler": "resume_scheme",
       "kind": "entry",
-      "name": "ClaimPromoter"
+      "name": "ResumeScheme"
+    },
+    {
+      "args": [
+        {
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "scheme_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 7218,
+      "handler": "stop_scheme",
+      "kind": "entry",
+      "name": "StopScheme"
+    },
+    {
+      "args": [
+        {
+          "name": "admin",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "scheme_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 7644,
+      "handler": "destroy_scheme",
+      "kind": "entry",
+      "name": "DestroyScheme"
+    },
+    {
+      "args": [
+        {
+          "name": "payer",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "request",
+          "role": "input",
+          "type": "PaymentRequest"
+        }
+      ],
+      "discriminator": 51070,
+      "handler": "pay",
+      "kind": "entry",
+      "name": "Pay"
     },
     {
       "args": [
@@ -177,7 +164,7 @@
           "type": "Address"
         },
         {
-          "name": "slot_id",
+          "name": "class_id",
           "role": "input",
           "type": "u64"
         },
@@ -192,79 +179,10 @@
           "type": "SftRewardMode"
         }
       ],
-      "discriminator": 19308,
-      "handler": "bind_collection_sft",
+      "discriminator": 12187,
+      "handler": "bind_scheme_sft",
       "kind": "entry",
-      "name": "BindCollectionSft"
-    },
-    {
-      "args": [
-        {
-          "name": "scheme_id",
-          "role": "input",
-          "type": "u64"
-        }
-      ],
-      "discriminator": 37758,
-      "handler": "collection_scheme",
-      "kind": "view",
-      "name": "CollectionScheme",
-      "returns": {
-        "type": "option<CollectionScheme>"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "collection_address",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "order_key",
-          "role": "input",
-          "type": "B96"
-        }
-      ],
-      "discriminator": 28641,
-      "handler": "collection_order_id",
-      "kind": "view",
-      "name": "CollectionOrderId",
-      "returns": {
-        "type": "Address"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "order_id",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 28347,
-      "handler": "collection_order",
-      "kind": "view",
-      "name": "CollectionOrder",
-      "returns": {
-        "type": "option<CollectionOrder>"
-      }
-    },
-    {
-      "args": [
-        {
-          "name": "order_id",
-          "role": "input",
-          "type": "Address"
-        }
-      ],
-      "discriminator": 60520,
-      "handler": "order",
-      "kind": "view",
-      "name": "Order",
-      "returns": {
-        "type": "option<OrderState>"
-      }
+      "name": "BindSchemeSft"
     },
     {
       "args": [
@@ -306,6 +224,54 @@
     {
       "args": [
         {
+          "name": "request",
+          "role": "input",
+          "type": "PaymentRequest"
+        }
+      ],
+      "discriminator": 57269,
+      "handler": "quote_payment",
+      "kind": "view",
+      "name": "QuotePayment",
+      "returns": {
+        "type": "PaymentQuote"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "scheme_id",
+          "role": "input",
+          "type": "u64"
+        }
+      ],
+      "discriminator": 38328,
+      "handler": "payment_scheme",
+      "kind": "view",
+      "name": "PaymentScheme",
+      "returns": {
+        "type": "option<PaymentScheme>"
+      }
+    },
+    {
+      "args": [
+        {
+          "name": "payment_address",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 50575,
+      "handler": "payment_scheme_by_address",
+      "kind": "view",
+      "name": "PaymentSchemeByAddress",
+      "returns": {
+        "type": "option<PaymentScheme>"
+      }
+    },
+    {
+      "args": [
+        {
           "name": "amount",
           "role": "input",
           "type": "u64"
@@ -337,13 +303,26 @@
           "type": "Address"
         }
       ],
-      "discriminator": 26726,
-      "handler": "collection_sft_received",
+      "discriminator": 58471,
+      "handler": "scheme_sft_received",
       "kind": "view",
-      "name": "CollectionSftReceived",
+      "name": "SchemeSftReceived",
       "returns": {
         "type": "bool"
       }
+    },
+    {
+      "args": [
+        {
+          "name": "key",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 58433,
+      "handler": "settle_due_order",
+      "kind": "task",
+      "name": "SettleDueOrder"
     }
   ],
   "types": [
@@ -380,6 +359,40 @@
       ]
     },
     {
+      "kind": "enum",
+      "name": "PayoutRole",
+      "typeTag": 2178069947690378762,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Merchant"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Promoter"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "PayoutOutcome",
+      "typeTag": 13148705786921981246,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Paid"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Deferred"
+        }
+      ]
+    },
+    {
       "fields": [
         {
           "name": "asset",
@@ -390,45 +403,47 @@
           "type": "Address"
         },
         {
-          "name": "promoter",
-          "type": "option<Address>"
+          "name": "amount",
+          "type": "AmountRule"
         },
         {
-          "name": "commission_bps",
-          "type": "u16"
+          "name": "promotion",
+          "type": "option<Promotion>"
         },
         {
-          "name": "refund_mode",
-          "type": "u8"
-        },
-        {
-          "name": "refund_window_ms",
-          "type": "u64"
+          "name": "refund",
+          "type": "RefundRule"
         },
         {
           "name": "settlement_delay_ms",
           "type": "u64"
-        },
-        {
-          "name": "refund_authority",
-          "type": "Address"
-        },
-        {
-          "name": "max_order_validity_secs",
-          "type": "u32"
-        },
-        {
-          "name": "min_amount",
-          "type": "u64"
-        },
-        {
-          "name": "fixed_amount",
-          "type": "u64"
         }
       ],
       "kind": "struct",
-      "name": "CollectionRules",
-      "typeTag": 15488354332635492500
+      "name": "PaymentRules",
+      "typeTag": 6797605802153721935
+    },
+    {
+      "kind": "enum",
+      "name": "SchemeStatus",
+      "typeTag": 15934121995754628659,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Active"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Paused"
+        },
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Stopped"
+        }
+      ]
     },
     {
       "fields": [
@@ -441,12 +456,12 @@
           "type": "Address"
         },
         {
-          "name": "collection_address",
+          "name": "payment_address",
           "type": "Address"
         },
         {
-          "name": "stopped",
-          "type": "bool"
+          "name": "status",
+          "type": "SchemeStatus"
         },
         {
           "name": "outstanding_orders",
@@ -454,7 +469,7 @@
         },
         {
           "name": "rules",
-          "type": "CollectionRules"
+          "type": "PaymentRules"
         },
         {
           "name": "sft_campaign",
@@ -462,23 +477,8 @@
         }
       ],
       "kind": "struct",
-      "name": "CollectionScheme",
-      "typeTag": 3192223671778686206
-    },
-    {
-      "fields": [
-        {
-          "name": "scheme_id",
-          "type": "u64"
-        },
-        {
-          "name": "sft_campaign",
-          "type": "option<SftCampaign>"
-        }
-      ],
-      "kind": "struct",
-      "name": "CollectionOrder",
-      "typeTag": 6886062861590659611
+      "name": "PaymentScheme",
+      "typeTag": 9397217384677178047
     },
     {
       "fields": [
@@ -488,7 +488,7 @@
         },
         {
           "name": "rules",
-          "type": "CollectionRules"
+          "type": "PaymentRules"
         },
         {
           "name": "sft_campaign",
@@ -496,8 +496,27 @@
         }
       ],
       "kind": "struct",
-      "name": "CollectionDefinition",
-      "typeTag": 15351003286931387628
+      "name": "SchemeDefinition",
+      "typeTag": 1466664199176338324
+    },
+    {
+      "fields": [
+        {
+          "name": "payment_address",
+          "type": "Address"
+        },
+        {
+          "name": "order_key",
+          "type": "B96"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ],
+      "kind": "struct",
+      "name": "PaymentRequest",
+      "typeTag": 3099086996367616297
     },
     {
       "kind": "enum",
@@ -537,7 +556,7 @@
           "type": "Address"
         },
         {
-          "name": "slot_id",
+          "name": "class_id",
           "type": "u64"
         },
         {
@@ -561,8 +580,112 @@
         }
       ],
       "kind": "struct",
-      "name": "CollectionRewardWindow",
-      "typeTag": 2679137312440839164
+      "name": "SchemeRewardWindow",
+      "typeTag": 15567289482796935195
+    },
+    {
+      "fields": [
+        {
+          "name": "promoter",
+          "type": "Address"
+        },
+        {
+          "name": "commission_bps",
+          "type": "u16"
+        }
+      ],
+      "kind": "struct",
+      "name": "Promotion",
+      "typeTag": 9218893854766004763
+    },
+    {
+      "kind": "enum",
+      "name": "AmountRule",
+      "typeTag": 4113295723268624096,
+      "variants": [
+        {
+          "fields": [
+            {
+              "name": "0",
+              "type": "u64"
+            }
+          ],
+          "kind": "tuple",
+          "name": "Fixed"
+        },
+        {
+          "fields": [
+            {
+              "name": "min",
+              "type": "u64"
+            },
+            {
+              "name": "max",
+              "type": "option<u64>"
+            }
+          ],
+          "kind": "struct",
+          "name": "Variable"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "RefundRule",
+      "typeTag": 16648290485018090462,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Disabled"
+        },
+        {
+          "fields": [
+            {
+              "name": "authority",
+              "type": "Address"
+            },
+            {
+              "name": "window_ms",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "Authorized"
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "name": "NativeRefundRule",
+      "typeTag": 10092439887128999345,
+      "variants": [
+        {
+          "fields": [],
+          "kind": "unit",
+          "name": "Disabled"
+        },
+        {
+          "fields": [
+            {
+              "name": "window_ms",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "AppOnly"
+        },
+        {
+          "fields": [
+            {
+              "name": "window_ms",
+              "type": "u64"
+            }
+          ],
+          "kind": "struct",
+          "name": "AppOrPayer"
+        }
+      ]
     },
     {
       "fields": [
@@ -583,28 +706,12 @@
           "type": "Address"
         },
         {
-          "name": "promoter",
-          "type": "option<Address>"
+          "name": "promotion",
+          "type": "option<Promotion>"
         },
         {
-          "name": "commission_bps",
-          "type": "u16"
-        },
-        {
-          "name": "refund_mode",
-          "type": "u8"
-        },
-        {
-          "name": "refund_window_ms",
-          "type": "u64"
-        },
-        {
-          "name": "refund_authority",
-          "type": "Address"
-        },
-        {
-          "name": "pay_before_ms",
-          "type": "u64"
+          "name": "refund",
+          "type": "NativeRefundRule"
         },
         {
           "name": "terms_hash",
@@ -631,62 +738,81 @@
       "typeTag": 348271013082722207
     },
     {
-      "fields": [
+      "kind": "enum",
+      "name": "OrderTerms",
+      "typeTag": 14160562856704346209,
+      "variants": [
         {
-          "name": "source",
-          "type": "OrderSource"
+          "fields": [
+            {
+              "name": "scheme_id",
+              "type": "u64"
+            },
+            {
+              "name": "reward_eligible",
+              "type": "bool"
+            }
+          ],
+          "kind": "struct",
+          "name": "Scheme"
         },
+        {
+          "fields": [
+            {
+              "name": "app_id",
+              "type": "u8"
+            },
+            {
+              "name": "business_owner",
+              "type": "Address"
+            },
+            {
+              "name": "asset",
+              "type": "Address"
+            },
+            {
+              "name": "recipient",
+              "type": "Address"
+            },
+            {
+              "name": "promotion",
+              "type": "option<Promotion>"
+            },
+            {
+              "name": "refund",
+              "type": "NativeRefundRule"
+            }
+          ],
+          "kind": "struct",
+          "name": "Native"
+        }
+      ]
+    },
+    {
+      "fields": [
         {
           "name": "payer",
           "type": "Address"
         },
         {
-          "name": "terms",
-          "type": "PaymentTerms"
+          "name": "order_key",
+          "type": "B96"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
         },
         {
           "name": "paid_at_ms",
           "type": "u64"
         },
         {
-          "name": "refund_deadline_ms",
-          "type": "u64"
-        },
-        {
-          "name": "settle_at_ms",
-          "type": "option<u64>"
-        },
-        {
-          "name": "sft_campaign_id",
-          "type": "option<u64>"
-        },
-        {
           "name": "refunded",
           "type": "u64"
         },
         {
-          "name": "remaining",
-          "type": "u64"
-        },
-        {
-          "name": "settled",
-          "type": "bool"
-        },
-        {
-          "name": "recipient_amount",
-          "type": "u64"
-        },
-        {
-          "name": "commission_amount",
-          "type": "u64"
-        },
-        {
-          "name": "recipient_claimed",
-          "type": "bool"
-        },
-        {
-          "name": "promoter_claimed",
-          "type": "bool"
+          "name": "source",
+          "type": "OrderTerms"
         }
       ],
       "kind": "struct",
@@ -706,22 +832,12 @@
         {
           "fields": [],
           "kind": "unit",
-          "name": "ReadyToSettle"
-        },
-        {
-          "fields": [],
-          "kind": "unit",
-          "name": "AwaitingClaims"
-        },
-        {
-          "fields": [],
-          "kind": "unit",
           "name": "Refunded"
         },
         {
           "fields": [],
           "kind": "unit",
-          "name": "Closed"
+          "name": "Queued"
         }
       ]
     },
@@ -732,8 +848,28 @@
           "type": "Address"
         },
         {
+          "name": "scheme_id",
+          "type": "option<u64>"
+        },
+        {
+          "name": "source",
+          "type": "OrderSource"
+        },
+        {
+          "name": "payer",
+          "type": "Address"
+        },
+        {
           "name": "asset",
           "type": "Address"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "promotion",
+          "type": "option<Promotion>"
         },
         {
           "name": "as_of_ms",
@@ -744,12 +880,16 @@
           "type": "OrderStatus"
         },
         {
+          "name": "paid_at_ms",
+          "type": "u64"
+        },
+        {
           "name": "refund_deadline_ms",
           "type": "u64"
         },
         {
           "name": "settle_at_ms",
-          "type": "option<u64>"
+          "type": "u64"
         },
         {
           "name": "paid_amount",
@@ -757,10 +897,6 @@
         },
         {
           "name": "refunded_amount",
-          "type": "u64"
-        },
-        {
-          "name": "remaining_principal",
           "type": "u64"
         },
         {
@@ -776,25 +912,72 @@
           "type": "u64"
         },
         {
-          "name": "recipient_claimable",
-          "type": "u64"
-        },
-        {
-          "name": "promoter_claimable",
-          "type": "u64"
-        },
-        {
           "name": "refundable_amount",
           "type": "u64"
         },
         {
           "name": "task_due_ms",
           "type": "option<u64>"
+        },
+        {
+          "name": "sft_campaign",
+          "type": "option<SftCampaign>"
         }
       ],
       "kind": "struct",
       "name": "OrderOverview",
       "typeTag": 7320224591769319329
+    },
+    {
+      "fields": [
+        {
+          "name": "order_id",
+          "type": "Address"
+        },
+        {
+          "name": "asset",
+          "type": "Address"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "recipient",
+          "type": "Address"
+        },
+        {
+          "name": "promotion",
+          "type": "option<Promotion>"
+        },
+        {
+          "name": "recipient_amount",
+          "type": "u64"
+        },
+        {
+          "name": "commission_amount",
+          "type": "u64"
+        },
+        {
+          "name": "payment_deadline_ms",
+          "type": "u64"
+        },
+        {
+          "name": "refund_deadline_ms",
+          "type": "u64"
+        },
+        {
+          "name": "settle_at_ms",
+          "type": "u64"
+        },
+        {
+          "name": "reward_eligible",
+          "type": "bool"
+        }
+      ],
+      "kind": "struct",
+      "name": "PaymentQuote",
+      "typeTag": 2107181473064656260
     },
     {
       "kind": "builtin",
@@ -823,11 +1006,6 @@
     },
     {
       "kind": "builtin",
-      "name": "u32",
-      "typeTag": 5560783464435099345
-    },
-    {
-      "kind": "builtin",
       "name": "u64",
       "typeTag": 5563585020063213298
     },
@@ -839,58 +1017,74 @@
   ],
   "resources": [
     {
-      "name": "_NextCollectionId",
+      "name": "_NextSchemeId",
       "type": "u64",
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_CollectionDefinition",
-      "type": "CollectionDefinition",
-      "typeTag": 15351003286931387628
+      "map": {
+        "key": "u64",
+        "value": "SchemeDefinition"
+      },
+      "name": "_SchemeDefinition",
+      "type": "option<SchemeDefinition>",
+      "typeTag": 16359299374029866885
     },
     {
-      "name": "_CollectionStopped",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "map": {
+        "key": "u64",
+        "value": "SchemeStatus"
+      },
+      "name": "_SchemeStatus",
+      "type": "option<SchemeStatus>",
+      "typeTag": 14126729224009455198
     },
     {
-      "name": "_CollectionAddress",
+      "map": {
+        "key": "Address",
+        "value": "u64"
+      },
+      "name": "_SchemeAddress",
+      "type": "option<u64>",
+      "typeTag": 385548610804452298
+    },
+    {
+      "name": "_SchemeOutstanding",
       "type": "u64",
       "typeTag": 5563585020063213298
     },
     {
-      "name": "_CollectionOutstanding",
-      "type": "u64",
-      "typeTag": 5563585020063213298
-    },
-    {
-      "name": "_CollectionRewardWindow",
+      "name": "_SchemeRewardWindow",
       "ttl": {
         "fields": [
-          "option<CollectionRewardWindow>",
+          "option<SchemeRewardWindow>",
           "option<B256>"
         ],
         "source": "value.expires_at_ms"
       },
-      "type": "CollectionRewardWindow",
-      "typeTag": 10801397050100734805
+      "type": "SchemeRewardWindow",
+      "typeTag": 1665280042120215562
     },
     {
-      "name": "_CollectionSftReceived",
+      "name": "_SchemeSftReceived",
       "ttl": {
         "fields": [
           "option<bool>",
           "option<B256>"
         ],
-        "source": "_CollectionRewardWindow.expires_at_ms"
+        "source": "_SchemeRewardWindow.expires_at_ms"
       },
       "type": "bool",
-      "typeTag": 2195621350115453600
+      "typeTag": 8102269989688921449
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "OrderState"
+      },
       "name": "_Order",
-      "type": "OrderState",
-      "typeTag": 13764258922507694983
+      "type": "option<OrderState>",
+      "typeTag": 1615457584343836563
     }
   ],
   "constants": [
@@ -900,14 +1094,14 @@
       "value": 86400
     },
     {
+      "name": "MAX_REFUND_WINDOW_MS",
+      "type": "u64",
+      "value": 7776000000
+    },
+    {
       "name": "MIN_SETTLEMENT_DELAY_MS",
       "type": "u64",
       "value": 1000
-    },
-    {
-      "name": "MAX_REFUND_WINDOW_MS",
-      "type": "u64",
-      "value": "90 * milon_context :: TASK_PERIOD_MS"
     },
     {
       "name": "MAX_SFT_CAMPAIGN_DAYS",
@@ -930,12 +1124,45 @@
         },
         {
           "indexed": false,
-          "name": "collection_address",
+          "name": "payment_address",
           "type": "Address"
         }
       ],
-      "name": "CollectionCreated",
-      "typeTag": 17165750801407412428
+      "name": "SchemeCreated",
+      "typeTag": 17205681211149633337
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "scheme_id",
+          "type": "u64"
+        }
+      ],
+      "name": "SchemePaused",
+      "typeTag": 9877762178748584705
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "scheme_id",
+          "type": "u64"
+        }
+      ],
+      "name": "SchemeResumed",
+      "typeTag": 12768192829992157248
+    },
+    {
+      "fields": [
+        {
+          "indexed": true,
+          "name": "scheme_id",
+          "type": "u64"
+        }
+      ],
+      "name": "SchemeStopped",
+      "typeTag": 3035861539961994844
     },
     {
       "fields": [
@@ -945,19 +1172,24 @@
           "type": "u64"
         },
         {
+          "indexed": true,
+          "name": "sft",
+          "type": "Address"
+        },
+        {
           "indexed": false,
-          "name": "campaign",
-          "type": "SftCampaign"
+          "name": "class_id",
+          "type": "u64"
         }
       ],
-      "name": "CollectionSftBound",
-      "typeTag": 14385317076490602165
+      "name": "SchemeSftBound",
+      "typeTag": 7731044819231715550
     },
     {
       "fields": [
         {
           "indexed": false,
-          "name": "collection_address",
+          "name": "payment_address",
           "type": "Address"
         },
         {
@@ -986,8 +1218,8 @@
           "type": "SftCampaign"
         }
       ],
-      "name": "CollectionSftRequested",
-      "typeTag": 10854944960181260777
+      "name": "SchemeSftRequested",
+      "typeTag": 9811648110902231866
     },
     {
       "fields": [
@@ -1012,8 +1244,8 @@
           "type": "SftSkipReason"
         }
       ],
-      "name": "CollectionSftSkipped",
-      "typeTag": 16374377263404759925
+      "name": "SchemeSftSkipped",
+      "typeTag": 423625800552466790
     },
     {
       "fields": [
@@ -1034,7 +1266,7 @@
         },
         {
           "indexed": false,
-          "name": "slot_id",
+          "name": "class_id",
           "type": "u64"
         },
         {
@@ -1048,8 +1280,8 @@
           "type": "u64"
         }
       ],
-      "name": "CollectionSftIssued",
-      "typeTag": 15104242415306534470
+      "name": "SchemeSftIssued",
+      "typeTag": 8117666475494812363
     },
     {
       "fields": [
@@ -1069,8 +1301,8 @@
           "type": "Address"
         }
       ],
-      "name": "CollectionPaid",
-      "typeTag": 18232308749046114522
+      "name": "SchemePaid",
+      "typeTag": 10418740613265408953
     },
     {
       "fields": [
@@ -1080,11 +1312,31 @@
           "type": "u64"
         }
       ],
-      "name": "CollectionDestroyed",
-      "typeTag": 4521787113928327719
+      "name": "SchemeDestroyed",
+      "typeTag": 1915912073738229998
     },
     {
       "fields": [
+        {
+          "indexed": false,
+          "name": "source",
+          "type": "OrderSource"
+        },
+        {
+          "indexed": false,
+          "name": "order_key",
+          "type": "B96"
+        },
+        {
+          "indexed": false,
+          "name": "terms_hash",
+          "type": "option<B256>"
+        },
+        {
+          "indexed": false,
+          "name": "settle_at_ms",
+          "type": "u64"
+        },
         {
           "indexed": true,
           "name": "order_id",
@@ -1163,6 +1415,16 @@
     {
       "fields": [
         {
+          "indexed": false,
+          "name": "paid_amount",
+          "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "refunded_amount",
+          "type": "u64"
+        },
+        {
           "indexed": true,
           "name": "order_id",
           "type": "Address"
@@ -1183,34 +1445,8 @@
           "type": "u64"
         }
       ],
-      "name": "OrderSettled",
-      "typeTag": 4310159538867681105
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "order_id",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "asset",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "name": "RecipientClaimed",
-      "typeTag": 7722163711200475232
+      "name": "OrderClosed",
+      "typeTag": 6958827982113018320
     },
     {
       "fields": [
@@ -1233,62 +1469,20 @@
           "indexed": false,
           "name": "amount",
           "type": "u64"
+        },
+        {
+          "indexed": false,
+          "name": "role",
+          "type": "PayoutRole"
+        },
+        {
+          "indexed": false,
+          "name": "outcome",
+          "type": "PayoutOutcome"
         }
       ],
-      "name": "RecipientDeferred",
-      "typeTag": 11822826982040339952
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "order_id",
-          "type": "Address"
-        },
-        {
-          "indexed": true,
-          "name": "promoter",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "asset",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "name": "CommissionDeferred",
-      "typeTag": 546681034451612862
-    },
-    {
-      "fields": [
-        {
-          "indexed": true,
-          "name": "order_id",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "recipient",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "asset",
-          "type": "Address"
-        },
-        {
-          "indexed": false,
-          "name": "amount",
-          "type": "u64"
-        }
-      ],
-      "name": "CommissionClaimed",
-      "typeTag": 2987876547204411306
+      "name": "OrderPayout",
+      "typeTag": 54786674842253570
     }
   ],
   "errors": [
@@ -1365,23 +1559,13 @@
     },
     {
       "code": 3086,
-      "message": "commission must be within 0..=10000 bps and zero without a promoter",
+      "message": "invalid promotion rate",
       "name": "InvalidCommission"
-    },
-    {
-      "code": 3087,
-      "message": "refund mode must be 0, 1 or 2",
-      "name": "InvalidRefundMode"
     },
     {
       "code": 3088,
       "message": "refund window is invalid or its deadline overflows",
       "name": "InvalidRefundWindow"
-    },
-    {
-      "code": 3089,
-      "message": "refund authority does not match the order source",
-      "name": "InvalidRefundAuthority"
     },
     {
       "code": 3090,
@@ -1390,12 +1574,12 @@
     },
     {
       "code": 3091,
-      "message": "collection scheme not found",
+      "message": "payment scheme not found",
       "name": "SchemeNotFound"
     },
     {
       "code": 3092,
-      "message": "invalid immutable collection rules",
+      "message": "invalid immutable payment rules",
       "name": "InvalidScheme"
     },
     {
@@ -1425,13 +1609,13 @@
     },
     {
       "code": 3098,
-      "message": "scheduled collection task rejected",
-      "name": "CollectionTaskRejected"
+      "message": "scheduled order task rejected",
+      "name": "SchemeTaskRejected"
     },
     {
-      "code": 3101,
-      "message": "collection recipient must be paid or credited before the promoter",
-      "name": "RecipientNotClaimed"
+      "code": 3110,
+      "message": "scheme is paused",
+      "name": "SchemePaused"
     },
     {
       "code": 3102,
@@ -1441,12 +1625,12 @@
     },
     {
       "code": 3103,
-      "message": "once-per-address rewards require a locked non-transferable slot",
-      "name": "InvalidRewardSlot"
+      "message": "once-per-address rewards require a locked non-transferable class",
+      "name": "InvalidRewardClass"
     },
     {
       "code": 3104,
-      "message": "collection already bound to an SFT",
+      "message": "scheme already bound to an SFT",
       "name": "SftAlreadyBound"
     },
     {
@@ -1456,13 +1640,13 @@
     },
     {
       "code": 3106,
-      "message": "reward SFT or slot not found",
-      "name": "RewardSlotNotFound"
+      "message": "reward SFT or class not found",
+      "name": "RewardClassNotFound"
     },
     {
       "code": 3107,
-      "message": "reward slot expired",
-      "name": "RewardSlotExpired"
+      "message": "reward class expired",
+      "name": "RewardClassExpired"
     },
     {
       "code": 3108,

@@ -351,11 +351,13 @@ func deriveOrLookupPublicKey(mc *milon.Client, sk crypto.SecretKeyer, keyType st
 		if ok {
 			switch len(keys) {
 			case 1:
-				pk, err := crypto.NewPublicKeyFromStringRelaxed(keys[0])
-				if err != nil {
-					return nil, fmt.Errorf("账户 %s 的链上签名者公钥解析失败: %w", addr, err)
+				for _, key := range keys {
+					pk, err := crypto.NewPublicKeyFromStringRelaxed(key)
+					if err != nil {
+						return nil, fmt.Errorf("账户 %s 的链上签名者公钥解析失败: %w", addr, err)
+					}
+					return pk, nil
 				}
-				return pk, nil
 			default:
 				return nil, fmt.Errorf(
 					"signatureMode is required: 账户 %s 有 %d 个链上签名者 %v，fndsa512 无法从私钥派生公钥，请显式传 {\"type\":\"multisig\",\"index\":N,\"publicKey\":\"<base58公钥>\"}",

@@ -58,21 +58,8 @@ func actTokComplianceAdmin(x *seedActCtx) seedStepOutcome {
 	}
 	x.pushTx(txHash, "ClearComplianceRequirements")
 	detail += " → 已清空(该代币不再有合规门槛)"
-	// Disclose:发行方披露 VC 认证(材料缺失时容忍失败,kycorg 签)
-	issuer := r.acct("kycorg")
-	if issuer != nil {
-		txHash, err = seedSendSingle(r.mc, seedTokenApp, "DiscloseTokenVcAttestation", provider.Args{
-			"token": tok.Address, "issuer_signature": "", "issuer_key_id": uint64(0),
-		}, issuer)
-		if err == nil {
-			x.pushTx(txHash, "DiscloseTokenVcAttestation")
-			detail += " → 已披露 VC 认证"
-		} else if seedHasCode(err.Error(), 516) || strings.Contains(strings.ToLower(err.Error()), "not found") {
-			x.pushTx("", "DiscloseTokenVcAttestation(材料缺失跳过)")
-		} else {
-			r.logf("    ⚠ disclose %s: %v(容忍,继续)", victim, err)
-		}
-	}
+	// 披露需要完整签名凭证，当前播种步骤只提供代币地址。
+	x.pushTx("", "DiscloseTokenVcAttestation(材料缺失跳过)")
 	return x.ok(detail, x.txData(map[string]any{"victim": victim}))
 }
 
@@ -147,8 +134,8 @@ func actTokHongbaoCreate(x *seedActCtx) seedStepOutcome {
 	ids := map[string]string{}
 	for _, kind := range []string{"Equal", "Lucky"} {
 		txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "CreateHongbao", provider.Args{
-			"creator": admin.Address,
-			"prize":   map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
+			"creator":      admin.Address,
+			"prize":        map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
 			"total_amount": total, "claim_count": uint64(2),
 			"allocation":  map[string]any{"variant": kind},
 			"eligibility": eligibility,

@@ -151,10 +151,10 @@ func actSftAttributes(x *seedActCtx) seedStepOutcome {
 	}{
 		// author 是显式 Signer 参数(IDL 实参名,缺了编码层直接拒)
 		// 2026-12-23 SDK 同步：SetSlotAttribute/SetSlotCoverUrl/SetSlotUri 三指令已合并为
-		// SetSlotMetadata(field: CoverUrl|Uri|Attribute, value)。
-		{"SetSlotMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "field": map[string]any{"variant": "Attribute"}, "value": attr}, "Attribute"},
-		{"SetSlotMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "field": map[string]any{"variant": "CoverUrl"}, "value": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
-		{"SetSlotMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "slot_id": c.slotID, "field": map[string]any{"variant": "Uri"}, "value": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
+		// SetClassMetadata(field: CoverUrl|Uri|Attribute, value)。
+		{"SetClassMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "class_id": c.slotID, "field": map[string]any{"variant": "Attribute"}, "value": attr}, "Attribute"},
+		{"SetClassMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "class_id": c.slotID, "field": map[string]any{"variant": "CoverUrl"}, "value": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
+		{"SetClassMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "class_id": c.slotID, "field": map[string]any{"variant": "Uri"}, "value": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
 	}
 	detail := []string{}
 	for _, s := range steps {
@@ -273,10 +273,10 @@ func actSftReadbackSlot(x *seedActCtx) seedStepOutcome {
 		name string
 		args provider.Args
 	}{
-		{"SlotInfo", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID}},
-		{"SlotMetadata", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID}},
-		{"IsSlotTransferable", provider.Args{"sft": c.sftAddr, "slot_id": c.slotID}},
-		{"SlotOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID}},
+		{"ClassPolicy", provider.Args{"sft": c.sftAddr, "class_id": c.slotID}},
+		{"ClassMetadata", provider.Args{"sft": c.sftAddr, "class_id": c.slotID}},
+		{"IsClassTransferable", provider.Args{"sft": c.sftAddr, "class_id": c.slotID}},
+		{"ClassOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID}},
 		{"BalanceOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address}},
 		{"FrozenOf", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address}},
 	}
@@ -310,7 +310,6 @@ func actSftReadbackRest(x *seedActCtx) seedStepOutcome {
 		name string
 		args provider.Args
 	}{
-		{"Token", provider.Args{"sft": tok.Address}},
 		{"SftMetadata", provider.Args{"sft": tok.Address}},
 		{"RoyaltyInfo", provider.Args{"sft": tok.Address}},
 		{"MintAuthority", provider.Args{"sft": tok.Address}},

@@ -17,7 +17,7 @@ func main() {
 func example(networkConfig milon.Network) {
 	client := milon.MustNewClient(networkConfig)
 
-	//********************************* Create Account 1 Secp256k1
+	fmt.Printf("\n================ 1.Create Account 1 Secp256k1 UnifiedPayerGasOnly ================\n")
 
 	account1Sk := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
 	account1Pk, _ := account1Sk.Secp256k1Public()
@@ -66,14 +66,14 @@ func example(networkConfig milon.Network) {
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
 
 	// Show the on-chain account and its signers (the source for AccountSignerBit below).
-	if err := helper.DisplayGetAccount(client, account1); err != nil {
+	if err = helper.DisplayGetAccount(client, account1); err != nil {
 		panic(err)
 	}
-	if err := helper.DisplayAccountGetListSigners(client, account1); err != nil {
+	if err = helper.DisplayAccountGetListSigners(client, account1); err != nil {
 		panic(err)
 	}
 
-	//********************************* Create Account 2 Ed25519
+	fmt.Printf("\n================ 2.Create Account 2 Ed25519 UnifiedPayerSignAll ================\n")
 
 	account2Sk := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
 	account2Pk := account2Sk.Ed25519Public()
@@ -91,15 +91,21 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("account2 MIL: %d\n", accountBalance)
 
-	wire, err = gen.Account.Create.Args(account2Pk).Encode()
+	createWire, err := gen.Account.Create.Args(account2Pk).Encode()
 	if err != nil {
 		panic("failed to encode Create instruction:" + err.Error())
 	}
+	// Account.Create requires no ix signature, so add a second ix that account2 must sign
+	// to demonstrate the payment modes below.
+	transferWire, err := gen.Token.Transfer.Args(account2, api.MILToken, account1, 1).Encode()
+	if err != nil {
+		panic("failed to encode Transfer instruction:" + err.Error())
+	}
 
-	// UnifiedPayerSignAll mode: account2 signs the ix bit(s) and gas bit (bit63) in a single signature.
-	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
+	// UnifiedPayerSignAll mode: account2 signs the ix bit (ix1) and gas bit (bit63) in a single signature.
+	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{createWire, transferWire}).
 		WithPayer(account2).
-		AddIxAndPayerSig(*account2, account2Sk, 0, lib.PubKeySignatureMode{PublicKey: *account2Pk}).
+		AddIxAndPayerSig(*account2, account2Sk, 1, lib.PubKeySignatureMode{PublicKey: *account2Pk}).
 		Build()
 	if err != nil {
 		panic("failed to build and sign transaction:" + err.Error())
@@ -115,20 +121,20 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
 
 	// Show the on-chain account and its signers (the source for AccountSignerBit below).
-	if err := helper.DisplayGetAccount(client, account2); err != nil {
+	if err = helper.DisplayGetAccount(client, account2); err != nil {
 		panic(err)
 	}
-	if err := helper.DisplayAccountGetListSigners(client, account2); err != nil {
+	if err = helper.DisplayAccountGetListSigners(client, account2); err != nil {
 		panic(err)
 	}
 
-	//********************************* Create Account 3 BLS12381
+	fmt.Printf("\n================ 3.Create Account 3 BLS12381 UnifiedPayerSeparateIx ================\n")
 
 	account3Sk := crypto.AsClassicalSecretKey(crypto.NewPureClassicalSecretKey())
 	account3Pk := account3Sk.BLS12381Public()
@@ -152,16 +158,30 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("payer MIL: %d\n", accountBalance)
 
-	wire, err = gen.Account.Create.Args(account3Pk).Encode()
+	if err = client.ClaimFaucet(account3Sk, account3, lib.PubKeySignatureMode{PublicKey: *account3Pk}); err != nil {
+		panic("failed to ClaimFaucet account3:" + err.Error())
+	}
+	accountBalance, err = client.BalanceOf(account3)
+	if err != nil {
+		panic("failed to get account3 MIL:" + err.Error())
+	}
+	fmt.Printf("account3 MIL: %d\n", accountBalance)
+
+	createWire, err = gen.Account.Create.Args(account3Pk).Encode()
 	if err != nil {
 		panic("failed to encode Create instruction:" + err.Error())
 	}
+	// Account.Create requires no ix signature, so add a second ix that account3 must sign.
+	transferWire, err = gen.Token.Transfer.Args(account3, api.MILToken, account1, 1).Encode()
+	if err != nil {
+		panic("failed to encode Transfer instruction:" + err.Error())
+	}
 
-	// UnifiedPayerSeparateIx mode: payer signs gas (bit63) only, ix signed by a separate executor account.
-	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
+	// UnifiedPayerSeparateIx mode: payer signs gas (bit63) only, ix1 signed by a separate executor account.
+	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{createWire, transferWire}).
 		WithPayer(payer).
 		AddPayerSig(*payer, payerSk, lib.PubKeySignatureMode{PublicKey: *payerPk}).
-		AddIxesSig(*account3, account3Sk, []uint8{0}, false, lib.PubKeySignatureMode{PublicKey: *account3Pk}).
+		AddIxesSig(*account3, account3Sk, []uint8{1}, false, lib.PubKeySignatureMode{PublicKey: *account3Pk}).
 		Build()
 
 	if err != nil {
@@ -178,20 +198,20 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
 
 	// Show the on-chain account and its signers (the source for AccountSignerBit below).
-	if err := helper.DisplayGetAccount(client, account3.ToHex()); err != nil {
+	if err = helper.DisplayGetAccount(client, account3.ToHex()); err != nil {
 		panic(err)
 	}
-	if err := helper.DisplayAccountGetListSigners(client, account3); err != nil {
+	if err = helper.DisplayAccountGetListSigners(client, account3); err != nil {
 		panic(err)
 	}
 
-	//********************************* Create Account 4 FnDsa512
+	fmt.Printf("\n================ 4.Create Account 4 FnDsa512 SplitPayerSelfPay ================\n")
 
 	account4Sker, account4Pk, _ := crypto.NewFnDsa512SecretKey()
 	account4Sk := crypto.AsFnDsa512SecretKey(account4Sker)
@@ -209,16 +229,17 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("account4 MIL: %d\n", accountBalance)
 
-	wire, err = gen.Account.Create.Args(account4Pk).Encode()
+	// Account.Create requires no ix signature, so SplitPayerSelfPay uses CreateMultisig, which
+	// requires a post-quantum signature from the account being created.
+	wire, err = gen.Account.CreateMultisig.Args(account4, gen.AccountSignerSet{Keys: []*crypto.PublicKey{account4Pk}, Weights: []byte{1}}, 1).Encode()
 	if err != nil {
-		panic("failed to encode Create instruction:" + err.Error())
+		panic("failed to encode CreateMultisig instruction:" + err.Error())
 	}
 
 	// SplitPayerSelfPay mode: no payer; each executor signs its own ix bit(s) and gas bit (bit63).
 	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
 		AddIxesSig(*account4, account4Sk, []uint8{0}, true, lib.PubKeySignatureMode{PublicKey: *account4Pk}).
 		Build()
-
 	if err != nil {
 		panic("failed to build and sign transaction:" + err.Error())
 	}
@@ -233,16 +254,16 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to wait for transaction:" + err.Error())
 	}
-	if err := helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
+	if err = helper.CheckTxSuccess(getTxByHashResult.BodyTxHistory); err != nil {
 		panic(err)
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
 
 	// Show the on-chain account and its signers (the source for AccountSignerBit below).
-	if err := helper.DisplayGetAccount(client, account4.ToBase58()); err != nil {
+	if err = helper.DisplayGetAccount(client, account4.ToBase58()); err != nil {
 		panic(err)
 	}
-	if err := helper.DisplayAccountGetListSigners(client, account4); err != nil {
+	if err = helper.DisplayAccountGetListSigners(client, account4); err != nil {
 		panic(err)
 	}
 }

@@ -467,8 +467,8 @@ func actSocHongbao(x *seedActCtx) seedStepOutcome {
 	expires := uint64(time.Now().UnixMilli()) + x.params.Uint("expiresInSec", 60)*1000
 	// 2026-12-23 SDK 同步：hongbao.CreateHongbao 统一入口（allocation/eligibility/window 新参数）。
 	txHash, err := seedSendSingle(r.mc, seedHongbaoApp, "CreateHongbao", provider.Args{
-		"creator": admin.Address,
-		"prize":   map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
+		"creator":      admin.Address,
+		"prize":        map[string]any{"variant": "Token", "fields": map[string]any{"asset": tok.Address}},
 		"total_amount": total, "claim_count": uint64(2),
 		"allocation":  map[string]any{"variant": "Equal"},
 		"eligibility": map[string]any{"variant": "Recipients", "fields": map[string]any{"addresses": []any{claimant.Address}}},
@@ -584,10 +584,10 @@ func actSocReadback(x *seedActCtx) seedStepOutcome {
 		{"IsCommunityAdmin", provider.Args{"community_did": commDid, "admin": admin.Address}},
 		{"IsCommunityMember", provider.Args{"community_did": commDid, "member": u1.Address}},
 		{"HasPendingJoinRequest", provider.Args{"community_did": commDid, "member": u1.Address}},
-		{"MeetsCommunitySlotRequirement", provider.Args{"community_did": commDid, "member": u1.Address}},
+		{"MeetsCommunityClassRequirement", provider.Args{"community_did": commDid, "member": u1.Address}},
 		{"GetOrigin", provider.Args{"origin_id": 1}},
 		{"IsOriginPublisher", provider.Args{"origin_id": 1, "publisher": u1.Address}},
-		{"GetReference", provider.Args{"origin_id": 1, "object_type": "Content", "object_id": "seed"}},
+		{"GetReference", provider.Args{"key": map[string]any{"origin_id": 1, "object_type": "Content", "object_id": "seed"}}},
 	}
 	okN, failN := 0, 0
 	for _, v := range views {

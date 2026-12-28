@@ -54,9 +54,9 @@ func newFakeSFTReader() *fakeCheckupReader {
 				return "Owner1", nil
 			case "TotalBalanceOf":
 				return uint64(100), nil
-			case "SlotMetadata":
+			case "ClassMetadata":
 				return map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"}, nil
-			case "IsSlotTransferable":
+			case "IsClassTransferable":
 				return true, nil
 			case "BalanceOf":
 				tid, _ := checkupAnyU64(args["token_id"])

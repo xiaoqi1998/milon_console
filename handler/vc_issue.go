@@ -45,7 +45,6 @@ type vcIssueRequest struct {
 	OnlySign bool `json:"onlySign"`
 }
 
-
 // seedPlanForRequest 请求 → 计划(与 /tool/seed 同一套动作归一)。
 // 未指定 actions/preset 时回落 standard 预设(vc-issue 需要签发方)。
 func seedPlanForRequest(req seedStartRequest) (SeedPlan, error) {
@@ -104,7 +103,6 @@ func seedAccountFromExternalKey(addr, privKey, curve, pubKey string) (*SeedPlanA
 	}
 	return acct, nil
 }
-
 
 // IssueVcToAccount 单个 (issuer, subject) 的发证书链路(与 seed_runner_flows.seedVcFlow 同构)。
 // 幂等:领水/DID/组织注册/披露全部可重入;重复发同一 schema → already。
@@ -283,8 +281,8 @@ func (h *SeedJobHandler) VcIssue(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
-		"issuer":  gin.H{"name": issuer.Name, "address": issuer.Address},
-		"subject": gin.H{"name": subject.Name, "address": subject.Address},
+		"issuer":       gin.H{"name": issuer.Name, "address": issuer.Address},
+		"subject":      gin.H{"name": subject.Name, "address": subject.Address},
 		"schemaPrefix": req.SchemaPrefix,
 		"credentials":  items,
 	}, "ok"))
@@ -339,36 +337,37 @@ func (h *SeedJobHandler) vcIssueOnlySign(c *gin.Context, plan SeedPlan, req vcIs
 	docs := make([]gin.H, 0, len(creds))
 	for _, cred := range creds {
 		docs = append(docs, gin.H{
-			"format":  "milon-vc-disclosure",
-			"version": 1,
-			"schema":  cred.Schema,
+			"format":         "milon-vc-disclosure",
+			"version":        1,
+			"schema":         cred.Schema,
 			"credentialJson": cred.CredentialJSON,
 			"disclosure": gin.H{
 				"app":    "identity",
 				"method": "DiscloseVcAttestation",
 				"args": gin.H{
-					"subject":           req.SubjectAddress,
-					"issuer":            issuer.Address,
-					"issuer_key_id":     0,
-					"credential_schema": cred.Schema,
-					"serial":            uint64(1),
-					"credential_hash":   cred.CredentialHash,
-					"valid_until_ms":    cred.ValidUntilMs,
-					"issuer_signature":  cred.IssuerSignature,
+					"subject": req.SubjectAddress,
+					"attestation": map[string]any{
+						"issuer":            issuer.Address,
+						"issuer_key_id":     0,
+						"credential_schema": cred.Schema,
+						"serial":            uint64(1),
+						"credential_hash":   cred.CredentialHash,
+						"valid_until_ms":    cred.ValidUntilMs,
+						"issuer_signature":  cred.IssuerSignature,
+					},
 				},
 			},
 		})
 	}
 	c.JSON(http.StatusOK, types.SuccessResponse(gin.H{
-		"issuer":  gin.H{"name": issuer.Name, "address": issuer.Address},
-		"subject": gin.H{"name": "external-subject", "address": req.SubjectAddress},
+		"issuer":       gin.H{"name": issuer.Name, "address": issuer.Address},
+		"subject":      gin.H{"name": "external-subject", "address": req.SubjectAddress},
 		"schemaPrefix": req.SchemaPrefix,
 		"onlySign":     true,
 		"documents":    docs,
-		"note": "该文档需目标地址自行签名披露才能上链;签发方已签名,链上会验签",
+		"note":         "该文档需目标地址自行签名披露才能上链;签发方已签名,链上会验签",
 	}, "ok"))
 }
-
 
 // mustParseAddressOrZero 解析 base58 地址;失败返回零地址(只签发路径不签名,
 // 地址已由上层校验,这里不重复报错——链上披露时才会真正校验)。
@@ -378,7 +377,6 @@ func mustParseAddressOrZero(addr string) crypto.Address {
 	}
 	return crypto.Address{}
 }
-
 
 // seedFaucetUsable 领水失败后判断余额是否仍够付 gas。
 // 冷却被拒(冷却期长达 24h)不该阻断整条发证链路——余额够就能继续。

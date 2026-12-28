@@ -16,13 +16,13 @@ func main() {
 }
 
 // example demonstrates the full lifecycle of the sftoken contract:
-// create_sft -> create_slot -> mint -> split -> transfer (partial/full) -> approve -> transfer_from
+// create_sft -> create_class -> issue -> split -> transfer (partial/full) -> approve -> transfer_from
 // -> freeze/unfreeze -> burn
 //
 // Ownership model: TOKEN shares are accounted independently by (token_id, owner); the same token_id can be held by multiple addresses at once.
 //   - transfer / transfer_from only move shares, token_id stays unchanged;
-//   - split detaches shares from the source TOKEN and derives a new token_id in the same SLOT (the split amount must be strictly less than the signer's shares);
-//   - three-level metadata inheritance: SFT metadata <- SLOT override <- TOKEN override; view returns the resolved result.
+//   - split detaches shares from the source TOKEN and derives a new token_id in the same CLASS (the split amount must be strictly less than the source TOKEN's total supply);
+//   - three-level metadata inheritance: SFT metadata <- CLASS override <- TOKEN override; view returns the resolved result.
 func example(networkConfig milon.Network) {
 	client := milon.MustNewClient(networkConfig)
 
@@ -103,22 +103,21 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
 
-	fmt.Printf("\n================ 3.CreateSlot(owner sign, is_transferable=true) ================\n")
-	// a slot can only be created by the SFT owner; SlotData.metadata is an optional MetadataOverride,
+	fmt.Printf("\n================ 3.CreateClass(owner sign, is_transferable=true) ================\n")
+	// a class can only be created by the SFT owner; metadata is an optional MetadataOverride,
 	// fields not provided (or empty strings) dynamically inherit the SFT metadata.
-	// SlotPolicy carries transferable / mint_limit(optional) / expires_at_ms(optional) / locked.
-	// mint / update / freeze authorities are no longer specified in create_slot; they default to the SFT owner,
+	// ClassPolicy carries transferable / max_supply(optional) / expires_at_ms(optional) / locked.
+	// mint / update / freeze authorities are not specified in create_class; they default to the SFT owner,
 	// and can be transferred later via transfer_mint_authority / transfer_update_author / transfer_freeze_authority when needed.
-	wire, err = gen.Sftoken.CreateSlot.Args(owner, sft, gen.SftokenSlotData{
-		Metadata: &gen.SftokenMetadataOverride{
-			Name:      strPtr("Level-1 VIP Card"),
-			Attribute: strPtr("series=2026&level=1"),
-		},
-	}, gen.SftokenSlotPolicy{
+	wire, err = gen.Sftoken.CreateClass.Args(owner, sft, gen.SftokenClassPolicy{
 		Transferable: true,
+	}, &gen.SftokenMetadataOverride{
+		Name:      strPtr("VIP Card"),
+		Symbol:    strPtr("Level-1"),
+		Attribute: strPtr("series=2026&level=1"),
 	}).Encode()
 	if err != nil {
-		panic("failed to encode CreateSlot instruction:" + err.Error())
+		panic("failed to encode CreateClass instruction:" + err.Error())
 	}
 	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
 		WithPayer(owner).
@@ -127,27 +126,25 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to build and sign transaction:" + err.Error())
 	}
-	// slot_id is assigned by a global on-chain increment (starting from 1); extract it from the receipt event to avoid hardcoding.
+	// class_id is assigned by an on-chain sequence (starting from 1); extract it from the receipt event to avoid hardcoding.
 	txHistory, err = client.SubmitAndWait(tx)
 	if err != nil {
 		panic("failed to submit and wait:" + err.Error())
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
-	slotID := receiptEventU64(client, txHistory, "SlotCreatedEvent", "slot_id")
-	fmt.Printf("slot created: slot_id = %d\n", slotID)
-	// A new SFT's slot_id is assigned incrementally from 1, so the first slot must be 1.
-	requireU64(slotID, 1, "slot_id")
+	classID := receiptEventU64(client, txHistory, "ClassCreated", "class_id")
+	fmt.Printf("class created: class_id = %d\n", classID)
+	// A new SFT's class_id is assigned incrementally from 1, so the first class must be 1.
+	requireU64(classID, 1, "class_id")
 
-	fmt.Printf("\n================ 4.Mint 100 to owner(owner sign) ================\n")
-	// mint requires the mint authority's signature (the SFT owner when not transferred); amount must be greater than 0;
-	// remaining_supply is an optional supply cap (nil leaves the default cap);
-	// metadata is a TOKEN-level override, fully inheriting the SLOT when nil. Shares are recorded directly on (token_id, to).
-	wire, err = gen.Sftoken.Mint.Args(owner, sft, slotID, owner, 100, nil, &gen.SftokenMetadataOverride{
-		Name:      strPtr("Gold Card #1"),
-		Attribute: strPtr("series=2026&level=1&grade=A"),
-	}).Encode()
+	fmt.Printf("\n================ 4.Issue 100 to owner(owner sign) ================\n")
+	// issue is the first issuance of a new root TOKEN in a class; it requires the mint authority's signature
+	// (the SFT owner when not transferred); amount must be greater than 0;
+	// max_supply is an optional cumulative issuance cap for the root token (nil means u64::MAX);
+	// metadata is a TOKEN-level override, fully inheriting the class when nil. Shares are recorded directly on (token_id, to).
+	wire, err = gen.Sftoken.Issue.Args(owner, sft, classID, owner, 100, nil, nil).Encode()
 	if err != nil {
-		panic("failed to encode Mint instruction:" + err.Error())
+		panic("failed to encode Issue instruction:" + err.Error())
 	}
 	tx, err = lib.NewTransactionBuilder([]api.PackedInstruction{wire}).
 		WithPayer(owner).
@@ -161,17 +158,17 @@ func example(networkConfig milon.Network) {
 		panic("failed to submit and wait:" + err.Error())
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
-	token1 := receiptEventU64(client, txHistory, "TokenMintedEvent", "token_id")
-	fmt.Printf("minted: token_id = %d, owner holds 100\n", token1)
-	// A new SFT's token_id is assigned incrementally from 1, so the first minted TOKEN must be 1.
-	requireU64(token1, 1, "minted token_id")
+	token1 := receiptEventU64(client, txHistory, "TokenIssued", "token_id")
+	fmt.Printf("issued: token_id = %d, owner holds 100\n", token1)
+	// A new SFT's token_id is assigned incrementally from 1, so the first issued TOKEN must be 1.
+	requireU64(token1, 1, "issued token_id")
 	requireU64(balanceOf(client, sft, token1, owner), 100, "owner balance after mint")
 	displayToken(client, sft, token1, holders...)
 
 	fmt.Printf("\n================ 5.Split: owner splits 40 of token %d to alice(owner sign) ================\n", token1)
-	// split is signed by the share holder: detach amount from the source TOKEN and create a new TOKEN in the same SLOT for to (to can be oneself).
-	// Constraints: amount must be strictly less than the signer's current shares (use transfer for a full transfer-out);
-	// when to is not oneself, the slot must also have is_transferable=true; the new TOKEN inherits the source TOKEN's metadata override.
+	// split is signed by the share holder: detach amount from the source TOKEN and create a new TOKEN in the same CLASS for to (to can be oneself).
+	// Constraints: amount must be strictly less than the source TOKEN's current total supply (use transfer for a full transfer-out);
+	// when to is not oneself, the class must also have transferable=true; the new TOKEN inherits the source TOKEN's metadata override.
 	wire, err = gen.Sftoken.Split.Args(owner, sft, token1, alice, 40).Encode()
 	if err != nil {
 		panic("failed to encode Split instruction:" + err.Error())
@@ -183,13 +180,15 @@ func example(networkConfig milon.Network) {
 	if err != nil {
 		panic("failed to build and sign transaction:" + err.Error())
 	}
-	// split reuses TokenTransferredEvent: from_token_id is the source TOKEN, to_token_id is the newly derived TOKEN.
+	// split emits TokenIssued for the new token followed by TokenTransferred:
+	// from_token_id is the source TOKEN, to_token_id is the newly derived TOKEN.
 	txHistory, err = client.SubmitAndWait(tx)
 	if err != nil {
 		panic("failed to submit and wait:" + err.Error())
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
-	token2 := receiptEventU64(client, txHistory, "TokenTransferredEvent", "to_token_id")
+	token2 := receiptEventU64(client, txHistory, "TokenIssued", "token_id")
+	requireU64(receiptEventU64(client, txHistory, "TokenTransferred", "to_token_id"), token2, "split to_token_id")
 	fmt.Printf("split: token %d (100) -> new token %d (40 for alice), owner keeps 60 on token %d\n", token1, token2, token1)
 	// The new TOKEN derived by split gets the next token_id.
 	requireU64(token2, 2, "split to_token_id")
@@ -201,7 +200,7 @@ func example(networkConfig milon.Network) {
 
 	fmt.Printf("\n================ 6.Transfer part: owner transfers 20 of token %d to bob(owner sign) ================\n", token1)
 	// transfer only moves shares: token_id is unchanged, the sender decreases and the receiver increases, so the same TOKEN is co-held by multiple people.
-	// Requires slot is_transferable=true, sufficient and unfrozen shares, and from != to.
+	// Requires the class to have transferable=true, sufficient and unfrozen shares, and from != to.
 	wire, err = gen.Sftoken.Transfer.Args(owner, sft, token1, bob, 20).Encode()
 	if err != nil {
 		panic("failed to encode Transfer instruction:" + err.Error())
@@ -218,9 +217,9 @@ func example(networkConfig milon.Network) {
 		panic("failed to submit and wait:" + err.Error())
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
-	requireU64(receiptEventU64(client, txHistory, "TokenTransferredEvent", "amount"), 20, "transferred amount")
+	requireU64(receiptEventU64(client, txHistory, "TokenTransferred", "amount"), 20, "transferred amount")
 	// A share transfer does not derive a new TOKEN: in the event, to_token_id equals from_token_id.
-	requireU64(receiptEventU64(client, txHistory, "TokenTransferredEvent", "to_token_id"), token1, "transfer to_token_id")
+	requireU64(receiptEventU64(client, txHistory, "TokenTransferred", "to_token_id"), token1, "transfer to_token_id")
 	fmt.Printf("part transfer: token %d -> owner keeps 40, bob holds 20 (same token_id)\n", token1)
 	requireU64(balanceOf(client, sft, token1, owner), 40, "owner balance on token1 after part transfer")
 	requireU64(balanceOf(client, sft, token1, bob), 20, "bob balance on token1 after part transfer")
@@ -384,10 +383,10 @@ func example(networkConfig milon.Network) {
 		panic("failed to submit and wait:" + err.Error())
 	}
 	fmt.Printf("submit transaction hash: %s, gas charged: %d\n", tx.TxHash(), txHistory.Receipt.GasCharged)
-	burnedAmount := receiptEventU64(client, txHistory, "TokenBurnedEvent", "amount")
+	burnedAmount := receiptEventU64(client, txHistory, "TokenBurned", "amount")
 	// Bob burns all 10 of his shares on token2.
 	requireU64(burnedAmount, 10, "burned amount")
-	requireU64(receiptEventU64(client, txHistory, "TokenBurnedEvent", "token_id"), token2, "burn token_id")
+	requireU64(receiptEventU64(client, txHistory, "TokenBurned", "token_id"), token2, "burn token_id")
 	fmt.Printf("burn: %d shares of token %d destroyed, bob's balance on token %d becomes 0\n", burnedAmount, token2, token2)
 	requireU64(balanceOf(client, sft, token2, bob), 0, "bob balance on token2 after burn")
 	displayToken(client, sft, token1, holders...)
@@ -426,21 +425,25 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("authorities: mint=%v update=%v freeze=%v\n", mintAuthority, updateAuthor, freezeAuthority)
 
-	transferable, err := milon.ViewValue(client, gen.Sftoken.IsSlotTransferable.Args(sft, slotID).Encode, gen.Sftoken.IsSlotTransferable.DecodeView)
+	transferable, err := milon.ViewValue(client, gen.Sftoken.IsClassTransferable.Args(sft, classID).Encode, gen.Sftoken.IsClassTransferable.DecodeView)
 	if err != nil {
-		panic("failed to view IsSlotTransferable:" + err.Error())
+		panic("failed to view IsClassTransferable:" + err.Error())
 	}
-	slotInfo, err := milon.ViewValue(client, gen.Sftoken.SlotInfo.Args(sft, slotID).Encode, gen.Sftoken.SlotInfo.DecodeView)
+	classPolicy, err := milon.ViewValue(client, gen.Sftoken.ClassPolicy.Args(sft, classID).Encode, gen.Sftoken.ClassPolicy.DecodeView)
 	if err != nil {
-		panic("failed to view SlotInfo:" + err.Error())
+		panic("failed to view ClassPolicy:" + err.Error())
 	}
-	slotMeta, err := milon.ViewValue(client, gen.Sftoken.SlotMetadata.Args(sft, slotID).Encode, gen.Sftoken.SlotMetadata.DecodeView)
+	classOverride, err := milon.ViewValue(client, gen.Sftoken.ClassMetadataOverride.Args(sft, classID).Encode, gen.Sftoken.ClassMetadataOverride.DecodeView)
 	if err != nil {
-		panic("failed to view SlotMetadata:" + err.Error())
+		panic("failed to view ClassMetadataOverride:" + err.Error())
 	}
-	fmt.Printf("slot %d: is_transferable=%v override=%v\n", slotID, transferable, overrideStr(slotInfo.Metadata))
-	fmt.Printf("slot %d resolved metadata: name=%q symbol=%q attribute=%s\n",
-		slotID, slotMeta.Name, slotMeta.Symbol, optStr(slotMeta.Attribute))
+	classMeta, err := milon.ViewValue(client, gen.Sftoken.ClassMetadata.Args(sft, classID).Encode, gen.Sftoken.ClassMetadata.DecodeView)
+	if err != nil {
+		panic("failed to view ClassMetadata:" + err.Error())
+	}
+	fmt.Printf("class %d: is_transferable=%v locked=%v override=%s\n", classID, transferable, classPolicy.Locked, overrideStr(classOverride))
+	fmt.Printf("class %d resolved metadata: name=%q symbol=%q attribute=%s\n",
+		classID, classMeta.Name, classMeta.Symbol, optStr(classMeta.Attribute))
 
 	approval, err = milon.ViewValue(client, gen.Sftoken.ApprovalOf.Args(sft, token2, bob, alice).Encode, gen.Sftoken.ApprovalOf.DecodeView)
 	if err != nil {
@@ -526,7 +529,7 @@ func sftokenEventTypeTag(eventName string) uint64 {
 	panic("sftoken event not found in IDL: " + eventName)
 }
 
-// receiptEventU64 extracts a u64 field (e.g. slot_id / token_id / to_token_id / amount) of the given event from the transaction receipt.
+// receiptEventU64 extracts a u64 field (e.g. class_id / token_id / to_token_id / amount) of the given event from the transaction receipt.
 func receiptEventU64(client *milon.Client, txHistory *api.TxHistory, eventName, fieldName string) uint64 {
 	typeTag := sftokenEventTypeTag(eventName)
 	for _, event := range txHistory.Receipt.Events {
@@ -552,15 +555,15 @@ func receiptEventU64(client *milon.Client, txHistory *api.TxHistory, eventName, 
 
 // displayToken prints a TOKEN's latest on-chain state: the inheritance-resolved metadata, plus each holder's shares and freeze status.
 func displayToken(client *milon.Client, sft *crypto.Address, tokenID uint64, holders ...holder) {
-	slotID, err := milon.ViewValue(client, gen.Sftoken.SlotOf.Args(sft, tokenID).Encode, gen.Sftoken.SlotOf.DecodeView)
+	classID, err := milon.ViewValue(client, gen.Sftoken.ClassOf.Args(sft, tokenID).Encode, gen.Sftoken.ClassOf.DecodeView)
 	if err != nil {
-		panic("failed to view SlotOf:" + err.Error())
+		panic("failed to view ClassOf:" + err.Error())
 	}
-	meta, err := milon.ViewValue(client, gen.Sftoken.Token.Args(sft, tokenID).Encode, gen.Sftoken.Token.DecodeView)
+	meta, err := milon.ViewValue(client, gen.Sftoken.TokenMetadata.Args(sft, tokenID).Encode, gen.Sftoken.TokenMetadata.DecodeView)
 	if err != nil {
-		panic("failed to view Token:" + err.Error())
+		panic("failed to view TokenMetadata:" + err.Error())
 	}
-	fmt.Printf("  token_id=%d slot_id=%d name=%q symbol=%q cover_url=%q attribute=%s\n", tokenID, slotID, meta.Name, meta.Symbol, meta.CoverUrl, optStr(meta.Attribute))
+	fmt.Printf("  token_id=%d class_id=%d name=%q symbol=%q cover_url=%q attribute=%s\n", tokenID, classID, meta.Name, meta.Symbol, meta.CoverUrl, optStr(meta.Attribute))
 
 	for _, h := range holders {
 		balance := balanceOf(client, sft, tokenID, h.addr)

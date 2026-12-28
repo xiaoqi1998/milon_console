@@ -92,13 +92,13 @@
         {
           "name": "requirement",
           "role": "input",
-          "type": "option<SlotRequirement>"
+          "type": "option<ClassRequirement>"
         }
       ],
-      "discriminator": 60861,
-      "handler": "set_community_slot_requirement",
+      "discriminator": 49131,
+      "handler": "set_community_class_requirement",
       "kind": "entry",
-      "name": "SetCommunitySlotRequirement"
+      "name": "SetCommunityClassRequirement"
     },
     {
       "args": [
@@ -265,6 +265,43 @@
     {
       "args": [
         {
+          "name": "follower",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "targets",
+          "role": "input",
+          "type": "vec<Address>"
+        }
+      ],
+      "discriminator": 30167,
+      "handler": "unfollow_batch",
+      "kind": "entry",
+      "name": "UnfollowBatch"
+    },
+    {
+      "args": [
+        {
+          "name": "follower",
+          "role": "signer",
+          "type": "Signer"
+        },
+        {
+          "name": "targets",
+          "role": "input",
+          "type": "vec<Address>"
+        }
+      ],
+      "discriminator": 7761,
+      "gas_exempt": true,
+      "handler": "unfollow_deactivated",
+      "kind": "entry",
+      "name": "UnfollowDeactivated"
+    },
+    {
+      "args": [
+        {
           "name": "admin",
           "role": "signer",
           "type": "Signer"
@@ -338,32 +375,6 @@
       "handler": "cancel_join_request",
       "kind": "entry",
       "name": "CancelJoinRequest"
-    },
-    {
-      "args": [
-        {
-          "name": "requester",
-          "role": "signer",
-          "type": "Signer"
-        },
-        {
-          "name": "community_did",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "applicants",
-          "role": "input",
-          "type": "vec<Address>"
-        }
-      ],
-      "discriminator": 40798,
-      "handler": "cleanup_join_requests",
-      "kind": "entry",
-      "name": "CleanupJoinRequests",
-      "returns": {
-        "type": "u32"
-      }
     },
     {
       "args": [
@@ -465,7 +476,7 @@
       "kind": "entry",
       "name": "RegisterOrigin",
       "returns": {
-        "type": "u32"
+        "type": "u64"
       }
     },
     {
@@ -478,7 +489,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         },
         {
           "name": "publisher",
@@ -501,7 +512,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         },
         {
           "name": "publisher",
@@ -524,7 +535,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         },
         {
           "name": "new_owner",
@@ -547,7 +558,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         }
       ],
       "discriminator": 14647,
@@ -565,7 +576,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         }
       ],
       "discriminator": 9516,
@@ -599,34 +610,14 @@
           "type": "Signer"
         },
         {
-          "name": "origin_id",
+          "name": "key",
           "role": "input",
-          "type": "u32"
+          "type": "ReferenceKey"
         },
         {
-          "name": "object_type",
+          "name": "content",
           "role": "input",
-          "type": "ObjectType"
-        },
-        {
-          "name": "object_id",
-          "role": "input",
-          "type": "String"
-        },
-        {
-          "name": "subject",
-          "role": "input",
-          "type": "Address"
-        },
-        {
-          "name": "content_hash",
-          "role": "input",
-          "type": "B256"
-        },
-        {
-          "name": "uri",
-          "role": "input",
-          "type": "String"
+          "type": "ReferenceContent"
         }
       ],
       "discriminator": 32627,
@@ -642,19 +633,9 @@
           "type": "Signer"
         },
         {
-          "name": "origin_id",
+          "name": "key",
           "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "object_type",
-          "role": "input",
-          "type": "ObjectType"
-        },
-        {
-          "name": "object_id",
-          "role": "input",
-          "type": "String"
+          "type": "ReferenceKey"
         }
       ],
       "discriminator": 41015,
@@ -783,10 +764,10 @@
           "type": "Address"
         }
       ],
-      "discriminator": 39593,
-      "handler": "meets_community_slot_requirement",
+      "discriminator": 57471,
+      "handler": "meets_community_class_requirement",
       "kind": "view",
-      "name": "MeetsCommunitySlotRequirement",
+      "name": "MeetsCommunityClassRequirement",
       "returns": {
         "type": "bool"
       }
@@ -868,6 +849,27 @@
     {
       "args": [
         {
+          "name": "follower",
+          "role": "input",
+          "type": "Address"
+        },
+        {
+          "name": "target",
+          "role": "input",
+          "type": "Address"
+        }
+      ],
+      "discriminator": 51997,
+      "handler": "follow_record",
+      "kind": "view",
+      "name": "FollowRecord",
+      "returns": {
+        "type": "option<FollowRecord>"
+      }
+    },
+    {
+      "args": [
+        {
           "name": "community_did",
           "role": "input",
           "type": "Address"
@@ -912,7 +914,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         }
       ],
       "discriminator": 37653,
@@ -928,7 +930,7 @@
         {
           "name": "origin_id",
           "role": "input",
-          "type": "u32"
+          "type": "u64"
         },
         {
           "name": "publisher",
@@ -963,19 +965,9 @@
     {
       "args": [
         {
-          "name": "origin_id",
+          "name": "key",
           "role": "input",
-          "type": "u32"
-        },
-        {
-          "name": "object_type",
-          "role": "input",
-          "type": "ObjectType"
-        },
-        {
-          "name": "object_id",
-          "role": "input",
-          "type": "String"
+          "type": "ReferenceKey"
         }
       ],
       "discriminator": 7408,
@@ -1135,7 +1127,7 @@
           "type": "Address"
         },
         {
-          "name": "slot_id",
+          "name": "class_id",
           "type": "u64"
         },
         {
@@ -1144,8 +1136,8 @@
         }
       ],
       "kind": "struct",
-      "name": "SlotRequirement",
-      "typeTag": 14422661318497904281
+      "name": "ClassRequirement",
+      "typeTag": 13871009402973960821
     },
     {
       "fields": [
@@ -1158,8 +1150,8 @@
           "type": "JoinMode"
         },
         {
-          "name": "slot_requirement",
-          "type": "option<SlotRequirement>"
+          "name": "class_requirement",
+          "type": "option<ClassRequirement>"
         },
         {
           "name": "mutations_enabled",
@@ -1185,16 +1177,12 @@
           "type": "JoinMode"
         },
         {
-          "name": "slot_requirement",
-          "type": "option<SlotRequirement>"
+          "name": "class_requirement",
+          "type": "option<ClassRequirement>"
         },
         {
           "name": "mutations_enabled",
           "type": "bool"
-        },
-        {
-          "name": "uri",
-          "type": "String"
         }
       ],
       "kind": "struct",
@@ -1204,17 +1192,55 @@
     {
       "fields": [
         {
-          "name": "present",
-          "type": "bool"
+          "name": "followed_at",
+          "type": "u64"
         },
         {
-          "name": "since_ms",
-          "type": "u64"
+          "name": "active",
+          "type": "bool"
         }
       ],
       "kind": "struct",
-      "name": "RelationSince",
-      "typeTag": 2241789141171412132
+      "name": "FollowRecord",
+      "typeTag": 14487037760799072294
+    },
+    {
+      "fields": [
+        {
+          "name": "origin_id",
+          "type": "u64"
+        },
+        {
+          "name": "object_type",
+          "type": "ObjectType"
+        },
+        {
+          "name": "object_id",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "ReferenceKey",
+      "typeTag": 9628211294586104254
+    },
+    {
+      "fields": [
+        {
+          "name": "subject",
+          "type": "Address"
+        },
+        {
+          "name": "content_hash",
+          "type": "B256"
+        },
+        {
+          "name": "uri",
+          "type": "String"
+        }
+      ],
+      "kind": "struct",
+      "name": "ReferenceContent",
+      "typeTag": 9687976900412698640
     },
     {
       "kind": "builtin",
@@ -1254,64 +1280,116 @@
   ],
   "resources": [
     {
+      "map": {
+        "key": "Address",
+        "value": "String"
+      },
       "name": "_SocialProfile",
+      "type": "option<String>",
+      "typeTag": 2475920192780131471
+    },
+    {
+      "map": {
+        "key": "u64",
+        "value": "Origin"
+      },
+      "name": "_Origin",
+      "type": "option<Origin>",
+      "typeTag": 16051229932907655185
+    },
+    {
+      "map": {
+        "key": "Address",
+        "value": "()"
+      },
+      "name": "_OriginPublisher",
+      "type": "option<()>",
+      "typeTag": 17167053499638925217
+    },
+    {
+      "map": {
+        "key": "B256",
+        "value": "Reference"
+      },
+      "name": "_Reference",
+      "type": "option<Reference>",
+      "typeTag": 15251599600178806862
+    },
+    {
+      "map": {
+        "key": "Address",
+        "value": "CommunitySettings"
+      },
+      "name": "_CommunityControl",
+      "type": "option<CommunitySettings>",
+      "typeTag": 7271132824234120957
+    },
+    {
+      "name": "_CommunityProfile",
       "type": "String",
       "typeTag": 8566531010829758022
     },
     {
-      "name": "_Origin",
-      "type": "Origin",
-      "typeTag": 8225021480022946212
-    },
-    {
-      "name": "_OriginPublisher",
-      "type": "bool",
-      "typeTag": 14785269867199075517
-    },
-    {
-      "name": "_Reference",
-      "type": "Reference",
-      "typeTag": 5381990978971768279
-    },
-    {
-      "name": "_CommunityControl",
-      "type": "CommunitySettings",
-      "typeTag": 14953250702271763066
-    },
-    {
+      "map": {
+        "key": "Address",
+        "value": "Address"
+      },
       "name": "_CommunityOwner",
-      "type": "Address",
-      "typeTag": 17438174819379414968
+      "type": "option<Address>",
+      "typeTag": 12611370054668866631
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "()"
+      },
       "name": "_CommunityAdmin",
-      "type": "bool",
-      "typeTag": 14785269867199075517
+      "type": "option<()>",
+      "typeTag": 3060706824321714071
     },
     {
       "name": "_JoinRequest",
+      "ttl": {
+        "fields": [
+          "option<bool>",
+          "option<B256>"
+        ],
+        "source": "7DAY"
+      },
       "type": "bool",
-      "typeTag": 14785269867199075517
+      "typeTag": 313875340864576860
     },
     {
       "name": "_OriginSequence",
-      "type": "u32",
-      "typeTag": 5560783464435099345
+      "type": "u64",
+      "typeTag": 5563585020063213298
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "u64"
+      },
       "name": "_CommunityMember",
-      "type": "RelationSince",
-      "typeTag": 2241789141171412132
+      "type": "option<u64>",
+      "typeTag": 15778687867648197120
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "u64"
+      },
       "name": "_Follow",
-      "type": "RelationSince",
-      "typeTag": 2241789141171412132
+      "type": "option<u64>",
+      "typeTag": 2235027301113988718
     },
     {
+      "map": {
+        "key": "Address",
+        "value": "Address"
+      },
       "name": "_FollowSponsor",
-      "type": "Address",
-      "typeTag": 17438174819379414968
+      "type": "option<Address>",
+      "typeTag": 3744073402036372466
     },
     {
       "name": "_CommunityRemainingSeats",
@@ -1326,12 +1404,12 @@
       "value": 10000
     },
     {
-      "name": "MAX_MEMBERS_PER_REMOVAL",
+      "name": "MAX_UNFOLLOWS_PER_BATCH",
       "type": "usize",
       "value": 64
     },
     {
-      "name": "MAX_REQUESTS_PER_CLEANUP",
+      "name": "MAX_MEMBERS_PER_REMOVAL",
       "type": "usize",
       "value": 64
     },
@@ -1580,16 +1658,6 @@
       "name": "ProfileNotFound"
     },
     {
-      "code": 2611,
-      "message": "community is not dissolved: {0}",
-      "name": "CommunityNotDissolved"
-    },
-    {
-      "code": 2612,
-      "message": "request cleanup must contain between 1 and 64 addresses",
-      "name": "InvalidRequestCleanupCount"
-    },
-    {
       "code": 2613,
       "message": "an origin publisher must be a personal or organization DID",
       "name": "InvalidPublisherDid"
@@ -1607,13 +1675,23 @@
     },
     {
       "code": 2616,
-      "message": "slot holding threshold must be positive",
-      "name": "InvalidSlotThreshold"
+      "message": "class holding threshold must be positive",
+      "name": "InvalidClassThreshold"
     },
     {
       "code": 2617,
-      "message": "member does not meet the slot holding requirement: {0}",
-      "name": "SlotHoldingRequired"
+      "message": "member does not meet the class holding requirement: {0}",
+      "name": "ClassHoldingRequired"
+    },
+    {
+      "code": 2620,
+      "message": "unfollow batch must contain between 1 and 64 targets",
+      "name": "InvalidUnfollowCount"
+    },
+    {
+      "code": 2621,
+      "message": "follow target DID is still active: {0}",
+      "name": "DidStillActive"
     }
   ]
 }

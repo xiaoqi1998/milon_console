@@ -2,11 +2,9 @@ package main
 
 import (
 	"bytes"
-	"encoding/binary"
 	"fmt"
 
 	"github.com/milon-labs/milon-go-sdk"
-	"github.com/milon-labs/milon-go-sdk/crypto"
 	"github.com/milon-labs/milon-go-sdk/gen"
 )
 
@@ -18,50 +16,43 @@ const (
 	didDemoAvatarUri       = "https://alice.example.com/avatar.png"
 )
 
-// didNameSuffix derives a 1000-9999 suffix from the account address so that the demo
-// can be rerun with fresh random accounts without colliding with names bound by
-// previous runs.
-func didNameSuffix(addr *crypto.Address, word int) uint32 {
-	return 1000 + uint32(binary.BigEndian.Uint16(addr.Bytes[word*2:word*2+2]))%9000
-}
-
-// demoDid walks the full personal DID lifecycle for alice: creation with an alias and
-// a single key, key / service / avatar operations, alias rotation, and finally
-// remove_alias (which releases the name while keeping the DID). It covers every did
-// entry and every did view.
+// demoDid walks the full personal DID lifecycle for alice: creation with a permanent
+// alias and a single key, address / number / name resolution, and key / service /
+// avatar operations. It covers every did entry and every did view.
 func demoDid(client *milon.Client, alice *account) {
-	fmt.Printf("\n================ 1.DID: create_with_alias ================\n")
+	fmt.Printf("\n================ 1.DID: create ================\n")
 
 	// create only installs key 0, whose public key is resolved from the AnySigner
-	// argument; alice signs the instruction, so key 0 is alice's key.
+	// argument; alice signs the instruction, so key 0 is alice's key. The suffix of
+	// the permanent name is assigned by the chain.
 	doc := gen.IdentityDidDocumentInput{
-		SubjectType: gen.IdentityDidSubjectType{Variant: "Personal"},
-		KeyLabel:    strPtr(didDemoKeyLabel),
+		Alias:    "Alice",
+		DidType:  gen.IdentityDidType{Variant: "Personal"},
+		KeyLabel: strPtr(didDemoKeyLabel),
 		Services: []gen.IdentityDidServiceInput{
 			// a service endpoint must be an absolute URL with an https or wss scheme
 			{Label: didDemoServiceLabel, ServiceEndpoint: didDemoServiceEndpoint},
 		},
 		AvatarUri: didDemoAvatarUri,
 	}
-	// aliases are normalized on chain (whitespace stripped + unicode lowercased),
-	// so "Alice" is stored as "alice"
-	aliceName := gen.IdentityDidName{Alias: "Alice", Suffix: didNameSuffix(alice.addr, 0)}
+	// aliases are normalized on chain (ascii lowercased), so "Alice" is stored as "alice"
 	submitIx(
 		client,
 		alice,
-		"CreateWithAlias",
-		gen.Identity.CreateWithAlias.Args(alice.addr, alice.addr, doc, aliceName).Encode,
+		"Create",
+		gen.Identity.Create.Args(alice.addr, alice.addr, doc).Encode,
 	)
 
-	// did views: core / document
-	core, err := milon.ViewValue(client, gen.Identity.Core.Args(alice.addr).Encode, gen.Identity.Core.DecodeView)
+	// did views: did / document
+	did, err := milon.ViewValue(client, gen.Identity.Did.Args(alice.addr).Encode, gen.Identity.Did.DecodeView)
 	if err != nil {
-		panic("failed to view Core: " + err.Error())
+		panic("failed to view Did: " + err.Error())
 	}
-	fmt.Printf("  [view] Core => %+v\n", core)
-	if core.SubjectType.Variant != "Personal" ||
-		*core.Address != *alice.addr {
-		panic(fmt.Sprintf("unexpected DID core: %+v", core))
+	fmt.Printf("  [view] Did => %+v\n", did)
+	if did.Number == 0 ||
+		did.DidType.Variant != "Personal" ||
+		did.Deactivated {
+		panic(fmt.Sprintf("unexpected DID: %+v", did))
 	}
 
 	document, err := milon.ViewValue(client, gen.Identity.Document.Args(alice.addr).Encode, gen.Identity.Document.DecodeView)
@@ -69,11 +60,12 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view Document: " + err.Error())
 	}
 	fmt.Printf("  [view] Document => %+v\n", document)
-	if len(document.Keys) != 1 ||
+	if document.Subject.Address == nil ||
+		*document.Subject.Address != *alice.addr ||
+		document.Subject.Did.Number != did.Number ||
+		len(document.Keys) != 1 ||
 		len(document.Services) != 1 ||
-		document.Alias == nil ||
 		document.Alias.Alias != "alice" ||
-		document.Alias.Suffix != aliceName.Suffix ||
 		document.AvatarUri != didDemoAvatarUri ||
 		document.UpdatedAtMs == 0 {
 		panic(fmt.Sprintf("unexpected DID document: %+v", document))
@@ -85,7 +77,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view KeyIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] KeyIndex => %+v\n", keyIndex)
-	if keyIndex.Bitmap != (1<<0) || keyIndex.Bitmap != 1 {
+	if keyIndex.Bitmap&(1<<0) != (1<<0) || keyIndex.Bitmap != 1 {
 		panic(fmt.Sprintf("unexpected key index: %+v", keyIndex))
 	}
 
@@ -114,7 +106,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view ServiceIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] ServiceIndex => %+v\n", serviceIndex)
-	if serviceIndex.Bitmap != (1<<0) || serviceIndex.Bitmap != 1 {
+	if serviceIndex.Bitmap&(1<<0) != (1<<0) || serviceIndex.Bitmap != 1 {
 		panic(fmt.Sprintf("unexpected service index: %+v", serviceIndex))
 	}
 
@@ -136,16 +128,14 @@ func demoDid(client *milon.Client, alice *account) {
 	}
 	fmt.Printf("  [view] Service(0) => %+v\n", service0)
 
-	// did views: alias / avatar / updated_at / name_binding
-	aliasState, err := milon.ViewValue(client, gen.Identity.Alias.Args(alice.addr).Encode, gen.Identity.Alias.DecodeView)
+	// did views: alias / avatar / updated_at / address resolution
+	aliceName, err := milon.ViewValue(client, gen.Identity.Alias.Args(alice.addr).Encode, gen.Identity.Alias.DecodeView)
 	if err != nil {
 		panic("failed to view Alias: " + err.Error())
 	}
-	fmt.Printf("  [view] Alias => %+v\n", aliasState)
-	if aliasState.Alias == nil ||
-		aliasState.Alias.Alias != "alice" ||
-		aliasState.Alias.Suffix != aliceName.Suffix {
-		panic(fmt.Sprintf("unexpected alias state: %+v", aliasState))
+	fmt.Printf("  [view] Alias => %+v\n", aliceName)
+	if aliceName.Alias != "alice" || aliceName.Suffix >= 10000 {
+		panic(fmt.Sprintf("unexpected alias state: %+v", aliceName))
 	}
 
 	avatarState, err := milon.ViewValue(client, gen.Identity.Avatar.Args(alice.addr).Encode, gen.Identity.Avatar.DecodeView)
@@ -166,18 +156,40 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("updated_at must be set after create")
 	}
 
-	// the name_binding view normalizes its arguments as well
-	binding, err := milon.ViewValue(client, gen.Identity.NameBinding.Args(aliceName).Encode, gen.Identity.NameBinding.DecodeView)
+	// address_by_name normalizes its arguments as well
+	byName, err := milon.ViewValue(client, gen.Identity.AddressByName.Args(gen.IdentityDidName{Alias: "Alice", Suffix: aliceName.Suffix}).Encode, gen.Identity.AddressByName.DecodeView)
 	if err != nil {
-		panic(fmt.Sprintf("failed to view NameBinding(Alice-%d): %v", aliceName.Suffix, err))
+		panic(fmt.Sprintf("failed to view AddressByName(Alice-%d): %v", aliceName.Suffix, err))
 	}
-	fmt.Printf("  [view] NameBinding(Alice-%d) => %+v\n", aliceName.Suffix, binding)
-	if *binding.Subject.Address != *alice.addr ||
-		binding.Subject.SubjectType.Variant != "Personal" ||
-		binding.Name.Alias != "alice" ||
-		binding.Name.Suffix != aliceName.Suffix {
-		panic(fmt.Sprintf("unexpected name binding: %+v", binding))
+	fmt.Printf("  [view] AddressByName(Alice-%d) => %+v\n", aliceName.Suffix, byName)
+	if *byName != *alice.addr {
+		panic(fmt.Sprintf("unexpected address by name: %+v", byName))
 	}
+
+	// the permanent number resolves back to the same address
+	byNumber, err := milon.ViewValue(client, gen.Identity.AddressByNumber.Args(did.Number).Encode, gen.Identity.AddressByNumber.DecodeView)
+	if err != nil {
+		panic(fmt.Sprintf("failed to view AddressByNumber(%d): %v", did.Number, err))
+	}
+	fmt.Printf("  [view] AddressByNumber(%d) => %+v\n", did.Number, byNumber)
+	if *byNumber != *alice.addr {
+		panic(fmt.Sprintf("unexpected address by number: %+v", byNumber))
+	}
+
+	// resolve maps address, number and name references to the same permanent identity
+	resolve := func(what string, ref gen.IdentityDidRef) {
+		resolved, err := milon.ViewValue(client, gen.Identity.Resolve.Args(ref).Encode, gen.Identity.Resolve.DecodeView)
+		if err != nil {
+			panic(fmt.Sprintf("failed to view Resolve(%s): %v", what, err))
+		}
+		fmt.Printf("  [view] Resolve(%s) => %+v\n", what, resolved)
+		if resolved.Address == nil || *resolved.Address != *alice.addr || resolved.Did.Number != did.Number {
+			panic(fmt.Sprintf("unexpected Resolve(%s): %+v", what, resolved))
+		}
+	}
+	resolve("address", gen.IdentityDidRef{Variant: "Address", Fields: []any{alice.addr}})
+	resolve("number", gen.IdentityDidRef{Variant: "Number", Fields: []any{did.Number}})
+	resolve("name", gen.IdentityDidRef{Variant: "Name", Fields: []any{aliceName}})
 
 	fmt.Printf("\n================ 2.DID: key lifecycle ================\n")
 
@@ -200,7 +212,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view KeyIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] KeyIndex => %+v\n", keyIndex)
-	if keyIndex.Bitmap != (1<<0|1<<1) || keyIndex.Bitmap != 3 {
+	if keyIndex.Bitmap&(1<<0|1<<1) != (1<<0|1<<1) || keyIndex.Bitmap != 3 {
 		panic(fmt.Sprintf("unexpected key index after add_key: %+v", keyIndex))
 	}
 
@@ -256,7 +268,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view KeyIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] KeyIndex => %+v\n", keyIndex)
-	if keyIndex.Bitmap != (1<<0) || keyIndex.Bitmap != 1 {
+	if keyIndex.Bitmap&(1<<0) != (1<<0) || keyIndex.Bitmap != 1 {
 		panic(fmt.Sprintf("unexpected key index after remove_key: %+v", keyIndex))
 	}
 	expectViewFail(client,
@@ -278,7 +290,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view KeyIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] KeyIndex => %+v\n", keyIndex)
-	if keyIndex.Bitmap != (1<<0|1<<1) || keyIndex.Bitmap != 3 {
+	if keyIndex.Bitmap&(1<<0|1<<1) != (1<<0|1<<1) || keyIndex.Bitmap != 3 {
 		panic(fmt.Sprintf("expected key id 1 to be reused: %+v", keyIndex))
 	}
 
@@ -307,7 +319,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view ServiceIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] ServiceIndex => %+v\n", serviceIndex)
-	if serviceIndex.Bitmap != (1<<0|1<<1) || serviceIndex.Bitmap != 3 {
+	if serviceIndex.Bitmap&(1<<0|1<<1) != (1<<0|1<<1) || serviceIndex.Bitmap != 3 {
 		panic(fmt.Sprintf("unexpected service index after add_service: %+v", serviceIndex))
 	}
 
@@ -337,7 +349,7 @@ func demoDid(client *milon.Client, alice *account) {
 		panic("failed to view ServiceIndex: " + err.Error())
 	}
 	fmt.Printf("  [view] ServiceIndex => %+v\n", serviceIndex)
-	if serviceIndex.Bitmap != (1<<0) || serviceIndex.Bitmap != 1 {
+	if serviceIndex.Bitmap&(1<<0) != (1<<0) || serviceIndex.Bitmap != 1 {
 		panic(fmt.Sprintf("unexpected service index after remove_service: %+v", serviceIndex))
 	}
 
@@ -359,108 +371,4 @@ func demoDid(client *milon.Client, alice *account) {
 		panic(fmt.Sprintf("unexpected avatar after update: %+v", avatarState))
 	}
 
-	fmt.Printf("\n================ 5.DID: rotate alias ================\n")
-
-	aliciaName := gen.IdentityDidName{Alias: "Alicia", Suffix: didNameSuffix(alice.addr, 1)}
-
-	submitIx(
-		client,
-		alice,
-		"SetAlias",
-		gen.Identity.SetAlias.Args(alice.addr, aliciaName).Encode,
-	)
-
-	aliasState, err = milon.ViewValue(client, gen.Identity.Alias.Args(alice.addr).Encode, gen.Identity.Alias.DecodeView)
-	if err != nil {
-		panic("failed to view Alias: " + err.Error())
-	}
-	fmt.Printf("  [view] Alias => %+v\n", aliasState)
-	if aliasState.Alias == nil ||
-		aliasState.Alias.Alias != "alicia" ||
-		aliasState.Alias.Suffix != aliciaName.Suffix {
-		panic(fmt.Sprintf("unexpected alias state after rotate: %+v", aliasState))
-	}
-
-	aliciaBinding, err := milon.ViewValue(client, gen.Identity.NameBinding.Args(aliciaName).Encode, gen.Identity.NameBinding.DecodeView)
-	if err != nil {
-		panic(fmt.Sprintf("failed to view NameBinding(alicia-%d): %v", aliciaName.Suffix, err))
-	}
-	fmt.Printf("  [view] NameBinding(alicia-%d) => %+v\n", aliciaName.Suffix, aliciaBinding)
-	if *aliciaBinding.Subject.Address != *alice.addr {
-		panic(fmt.Sprintf("unexpected alicia binding: %+v", aliciaBinding))
-	}
-
-	// rotating the alias releases the previous name binding
-	expectViewFail(
-		client,
-		fmt.Sprintf("NameBinding(alice-%d) after rotate", aliceName.Suffix),
-		gen.Identity.NameBinding.Args(aliceName).Encode,
-		gen.Identity.NameBinding.DecodeView,
-	)
-
-	fmt.Printf("\n================ 6.DID: remove_alias (name released, DID kept) ================\n")
-
-	submitIx(
-		client,
-		alice,
-		"RemoveAlias",
-		gen.Identity.RemoveAlias.Args(alice.addr).Encode,
-	)
-
-	aliasState, err = milon.ViewValue(client, gen.Identity.Alias.Args(alice.addr).Encode, gen.Identity.Alias.DecodeView)
-	if err != nil {
-		panic("failed to view Alias: " + err.Error())
-	}
-	fmt.Printf("  [view] Alias => %+v\n", aliasState)
-	if aliasState.Alias != nil {
-		panic(fmt.Sprintf("alias should be released after remove_alias: %+v", aliasState))
-	}
-
-	expectViewFail(
-		client,
-		fmt.Sprintf("NameBinding(alicia-%d) after remove_alias", aliciaName.Suffix),
-		gen.Identity.NameBinding.Args(aliciaName).Encode,
-		gen.Identity.NameBinding.DecodeView)
-
-	// remove_alias keeps the DID document alive, and the released name can be bound again
-	core, err = milon.ViewValue(client, gen.Identity.Core.Args(alice.addr).Encode, gen.Identity.Core.DecodeView)
-	if err != nil {
-		panic("failed to view Core after remove_alias: " + err.Error())
-	}
-	fmt.Printf("  [view] Core after remove_alias => %+v\n", core)
-	if *core.Address != *alice.addr {
-		panic(fmt.Sprintf("DID should stay alive after remove_alias: %+v", core))
-	}
-
-	// invalid names are rejected deterministically (alias shorter than 3 chars)
-	expectOnChainError(
-		client,
-		alice,
-		"SetAlias(too short)",
-		gen.Identity.SetAlias.Args(alice.addr, gen.IdentityDidName{Alias: "Al", Suffix: aliceName.Suffix}).Encode,
-	)
-
-	submitIx(
-		client,
-		alice,
-		"SetAlias(rebind)",
-		gen.Identity.SetAlias.Args(alice.addr, aliceName).Encode,
-	)
-	aliasState, err = milon.ViewValue(client, gen.Identity.Alias.Args(alice.addr).Encode, gen.Identity.Alias.DecodeView)
-	if err != nil {
-		panic("failed to view Alias: " + err.Error())
-	}
-	fmt.Printf("  [view] Alias after rebind => %+v\n", aliasState)
-	if aliasState.Alias == nil || aliasState.Alias.Alias != "alice" || aliasState.Alias.Suffix != aliceName.Suffix {
-		panic(fmt.Sprintf("unexpected alias state after rebind: %+v", aliasState))
-	}
-
-	binding, err = milon.ViewValue(client, gen.Identity.NameBinding.Args(aliceName).Encode, gen.Identity.NameBinding.DecodeView)
-	if err != nil {
-		panic(fmt.Sprintf("failed to view NameBinding(alice-%d) after rebind: %v", aliceName.Suffix, err))
-	}
-	fmt.Printf("  [view] NameBinding(alice-%d) after rebind => %+v\n", aliceName.Suffix, binding)
-	if *binding.Subject.Address != *alice.addr {
-		panic(fmt.Sprintf("unexpected name binding after rebind: %+v", binding))
-	}
 }

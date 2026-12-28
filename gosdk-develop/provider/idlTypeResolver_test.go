@@ -140,7 +140,7 @@ func TestIDLTypeResolver_MultipleProviders(t *testing.T) {
 
 	// event from demo: pool(20) + recipient(20) + amount varint(42 -> 1 byte)
 	eventData := append(append([]byte{}, make([]byte, 40)...), 42)
-	eventBytes, remaining, err := resolver.DecodeEvent(eventTagOf(t, demoPd, "EventCreditApplied"), eventData)
+	eventBytes, remaining, err := resolver.DecodeEvent(eventTagOf(t, demoPd, "CreditApplied"), eventData)
 	assert.NoError(t, err)
 	assert.Len(t, eventBytes, 41)
 	assert.Len(t, remaining, 0)
@@ -173,14 +173,14 @@ func TestIDLTypeResolver_DecodeEvent(t *testing.T) {
 
 	resolver := &IDLTypeResolver{Providers: map[string]*Provider{"demo": pd}}
 
-	// demo EventCreditApplied: pool(Address) + recipient(Address) + amount(u64)
+	// demo CreditApplied: pool(Address) + recipient(Address) + amount(u64)
 	serializer := postcard.NewSerializer()
 	serializer.SerializeFixedBytes(make([]byte, 20)) // no error return
 	serializer.SerializeFixedBytes(make([]byte, 20))
 	assert.NoError(t, serializer.SerializeU64(7))
 	payload := serializer.Bytes()
 
-	eventBytes, remaining, err := resolver.DecodeEvent(eventTagOf(t, pd, "EventCreditApplied"), append(append([]byte{}, payload...), 0xEE))
+	eventBytes, remaining, err := resolver.DecodeEvent(eventTagOf(t, pd, "CreditApplied"), append(append([]byte{}, payload...), 0xEE))
 	assert.NoError(t, err)
 	assert.Equal(t, payload, eventBytes)
 	assert.Equal(t, []byte{0xEE}, remaining)
@@ -207,7 +207,7 @@ func TestIDLTypeResolver_DecodeResource_TTLEnvelope(t *testing.T) {
 
 	resolver := &IDLTypeResolver{Providers: map[string]*Provider{"commission": pd}}
 
-	receivedTag := resourceTagOf(t, pd, "_CollectionSftReceived")
+	receivedTag := resourceTagOf(t, pd, "_SchemeSftReceived")
 	resource, ok := pd.GetResourceByTypeTag(receivedTag)
 	assert.True(t, ok)
 	assert.Equal(t, "bool", resource.Type)

@@ -40,7 +40,6 @@ func example(networkConfig milon.Network) {
 	accountA, _ := crypto.NewAddressFromPublicKey(pkA)
 	accountMultiSig, _ := crypto.NewAddressFromPublicKey(pkMultiSig)
 
-
 	fmt.Printf("accountA = %v \n", accountA)
 	fmt.Printf("accountMultiSig = %v \n\n", accountMultiSig)
 
@@ -57,7 +56,7 @@ func example(networkConfig milon.Network) {
 
 	// Create multisig: signers [pkA, pkB, pkC] (positions 0/1/2), weights [1,2,3], threshold 4.
 	// Unified-payer: creator signs ix0 + gas (bit63) solo.
-	wire, err := gen.Account.CreateMultisig.Args(accountMultiSig, []*crypto.PublicKey{pkA, pkB, pkC}, []uint8{1, 2, 3}, 4).Encode()
+	wire, err := gen.Account.CreateMultisig.Args(accountMultiSig, gen.AccountSignerSet{Keys: []*crypto.PublicKey{pkA, pkB, pkC}, Weights: []byte{1, 2, 3}}, 4).Encode()
 	if err != nil {
 		panic("failed to encode CreateMultisig instruction:" + err.Error())
 	}
@@ -159,16 +158,12 @@ func example(networkConfig milon.Network) {
 	}
 	fmt.Printf("Vote committed: tx %s, gas charged: %d\n\n", tx.TxHash(), getTxByHashResult.BodyTxHistory.Receipt.GasCharged)
 
-	// 5. Query on-chain vote progress: GetVote -> tuple<VoteMeta, sig_bit, ready>.
+	// 5. Query on-chain vote progress: GetVote -> VoteProgress{meta, sig_bit, ready}.
 	voteView, err := milon.ViewValue(client, gen.Account.GetVote.Args(accountMultiSig, proposalHash).Encode, gen.Account.GetVote.DecodeView)
 	if err != nil {
 		panic("failed to query GetVote view:" + err.Error())
 	}
-	sigBit, sigBitOK := voteView[1].(uint64)
-	ready, readyOK := voteView[2].(bool)
-	if !sigBitOK || !readyOK {
-		panic("unexpected GetVote view payload")
-	}
+	sigBit, ready := voteView.SigBit, voteView.Ready
 	fmt.Printf("vote progress: sig_bit=0b%b (signerB|signerC), ready=%v\n", sigBit, ready)
 	if !ready {
 		panic("vote weight below threshold: execute transaction would be rejected")

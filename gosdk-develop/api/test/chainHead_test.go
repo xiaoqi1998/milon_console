@@ -191,31 +191,4 @@ func TestChainHead_DeserializeErrors(t *testing.T) {
 		}, true)
 		assert.NoError(t, err)
 	})
-
-	// 老节点（2026-11 之前）不返回创世哈希，chain_head 的响应体到
-	// TimestampMsecs 为止。解码必须成功，且 GenesisHash 保持零值——链重置
-	// 检测依赖这个字段，"读不到"不能变成"解码失败"。
-	t.Run("legacy node without genesis hash", func(t *testing.T) {
-		s := postcard.NewSerializer()
-		assert.NoError(t, s.SerializeU64(10010))
-		assert.NoError(t, s.SerializeU64(1652))
-		blockHash := api.TxHash{0xAB, 0xCD}
-		s.SerializeFixedBytes(blockHash[:])
-		assert.NoError(t, s.SerializeU64(1797564239500))
-
-		legacyBody := s.Bytes()
-
-		ch, err := postcard.DeserializePostcard(legacyBody, func(d *postcard.Deserializer) (api.ChainHead, error) {
-			var head api.ChainHead
-			if err := head.UnmarshalPostcard(d); err != nil {
-				return head, err
-			}
-			return head, nil
-		}, false)
-		assert.NoError(t, err)
-		assert.Equal(t, uint64(10010), ch.ChainId)
-		assert.Equal(t, uint64(1652), ch.BlockHeight)
-		assert.Equal(t, uint64(1797564239500), ch.TimestampMsecs)
-		assert.Equal(t, api.TxHash{}, ch.GenesisHash)
-	})
 }

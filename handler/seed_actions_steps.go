@@ -22,68 +22,68 @@ import (
 
 // seedActionHandlers 动作 id → 实现。缺注册的动作在执行器里报「尚未接入」。
 var seedActionHandlers = map[string]seedActionFn{
-	"acct.faucet":             actFaucet,
-	"acct.did":                actDid,
-	"acct.balance_tiers":      actBalanceTiers,
+	"acct.faucet":              actFaucet,
+	"acct.did":                 actDid,
+	"acct.balance_tiers":       actBalanceTiers,
 	"acct.consolidate":         actConsolidate,
-	"ms.pq_owner":             actMsPqOwner,
-	"ms.faucet":               actMsFaucet,
-	"ms.did":                  actMsDid,
-	"ms.create":               actMsCreate,
-	"tok.create":              actTokCreate,
-	"tok.mint":                actTokMint,
-	"tok.freeze_demo":         actTokFreezeDemo,
-	"sft.create":              actSftCreate,
-	"sft.slot":                actSftSlot,
-	"sft.post_burn":           actSftPostBurn,
-	"sft.post_transfer":       actSftPostTransfer,
+	"ms.pq_owner":              actMsPqOwner,
+	"ms.faucet":                actMsFaucet,
+	"ms.did":                   actMsDid,
+	"ms.create":                actMsCreate,
+	"tok.create":               actTokCreate,
+	"tok.mint":                 actTokMint,
+	"tok.freeze_demo":          actTokFreezeDemo,
+	"sft.create":               actSftCreate,
+	"sft.slot":                 actSftSlot,
+	"sft.post_burn":            actSftPostBurn,
+	"sft.post_transfer":        actSftPostTransfer,
 	"sft.post_reject_transfer": actSftPostReject,
-	"sft.post_freeze":         actSftPostFreeze,
-	"sft.post_merge":          actSftPostMerge,
-	"vest.mint_escrow":        actVestMintEscrow,
-	"vest.create":             actVestCreate,
-	"vest.claim":              actVestClaim,
-	"vc.issue":                actVcIssue,
-	"vc.freeze":               actVcFreeze,
-	"vc.revoke":               actVcRevoke,
-	"cmp.credential_id":       actCmpCredentialID,
-	"cmp.create_token":        actCmpCreateToken,
-	"cmp.set_mode":            actCmpSetMode,
-	"cmp.add_requirement":     actCmpAddRequirement,
-	"cmp.mint_to_minter":      actCmpMintToMinter,
-	"cmp.accept_transfer":     actCmpAcceptTransfer,
-	"cmp.reject_uncertified":  actCmpRejectUncertified,
-	"cmp.verify_config":       actCmpVerifyConfig,
-	"tx.mil_transfer":         actTxMilTransfer,
-	"tx.batch_transfer":       actTxBatchTransfer,
-	"tx.expect_fail":          actTxExpectFail,
-	"stk.create_pool":         actStkCreatePool,
-	"stk.lifecycle":           actStkLifecycle,
-	"stk.stake":               actStkStake,
-	"stk.unstake":             actStkUnstake,
-	"stk.rewards":             actStkRewards,
-	"stk.commission":          actStkCommission,
-	"stk.readback":            actStkReadback,
+	"sft.post_freeze":          actSftPostFreeze,
+	"sft.post_merge":           actSftPostMerge,
+	"vest.mint_escrow":         actVestMintEscrow,
+	"vest.create":              actVestCreate,
+	"vest.claim":               actVestClaim,
+	"vc.issue":                 actVcIssue,
+	"vc.freeze":                actVcFreeze,
+	"vc.revoke":                actVcRevoke,
+	"cmp.credential_id":        actCmpCredentialID,
+	"cmp.create_token":         actCmpCreateToken,
+	"cmp.set_mode":             actCmpSetMode,
+	"cmp.add_requirement":      actCmpAddRequirement,
+	"cmp.mint_to_minter":       actCmpMintToMinter,
+	"cmp.accept_transfer":      actCmpAcceptTransfer,
+	"cmp.reject_uncertified":   actCmpRejectUncertified,
+	"cmp.verify_config":        actCmpVerifyConfig,
+	"tx.mil_transfer":          actTxMilTransfer,
+	"tx.batch_transfer":        actTxBatchTransfer,
+	"tx.expect_fail":           actTxExpectFail,
+	"stk.create_pool":          actStkCreatePool,
+	"stk.lifecycle":            actStkLifecycle,
+	"stk.stake":                actStkStake,
+	"stk.unstake":              actStkUnstake,
+	"stk.rewards":              actStkRewards,
+	"stk.commission":           actStkCommission,
+	"stk.readback":             actStkReadback,
 
 	// 批2 token 补全
-	"tok.approve":         actTokApprove,
-	"tok.burn":            actTokBurn,
-	"tok.metadata":        actTokMetadata,
-	"tok.owner_transfer":  actTokOwnerTransfer,
+	"tok.approve":          actTokApprove,
+	"tok.burn":             actTokBurn,
+	"tok.metadata":         actTokMetadata,
+	"tok.owner_transfer":   actTokOwnerTransfer,
 	"tok.compliance_admin": actTokComplianceAdmin,
-	"tok.hongbao_create":  actTokHongbaoCreate,
-	"tok.hongbao_life":    actTokHongbaoLife,
-	"tok.readback_rest":   actTokReadbackRest,
+	"tok.hongbao_create":   actTokHongbaoCreate,
+	"tok.hongbao_life":     actTokHongbaoLife,
+	"tok.readback_rest":    actTokReadbackRest,
 
 	// 批2 sftoken 补全
-	"sft.split":            actSftSplit,
-	"sft.approve":          actSftApprove,
-	"sft.attributes":       actSftAttributes,
-	"sft.meta":             actSftMeta,
+	"sft.split":              actSftSplit,
+	"sft.approve":            actSftApprove,
+	"sft.attributes":         actSftAttributes,
+	"sft.meta":               actSftMeta,
 	"sft.authority_transfer": actSftAuthorityTransfer,
-	"sft.backfill":         actSftBackfill,
-	"sft.readback_slot":    actSftReadbackSlot,
-	"sft.readback_rest":    actSftReadbackRest,
+	"sft.backfill":           actSftBackfill,
+	"sft.readback_slot":      actSftReadbackSlot,
+	"sft.readback_rest":      actSftReadbackRest,
 
 	// 批2 social 补全
 	"soc.follow":          actSocFollow,
@@ -105,14 +105,14 @@ var seedActionHandlers = map[string]seedActionFn{
 	"idn.readback_rest": actIdnReadbackRest,
 
 	// 批3 account/validator/system 补全
-	"acct.ms_admin":     actAcctMsAdmin,
-	"acct.vote_init":    actAcctVoteInit,
+	"acct.ms_admin":      actAcctMsAdmin,
+	"acct.vote_init":     actAcctVoteInit,
 	"acct.readback_rest": actAcctReadbackRest,
-	"val.register":      actValRegister,
-	"val.lifecycle":     actValLifecycle,
-	"val.readback":      actValReadback,
-	"sys.readback":      actSysReadback,
-	"sys.noop":          actSysNoop,
+	"val.register":       actValRegister,
+	"val.lifecycle":      actValLifecycle,
+	"val.readback":       actValReadback,
+	"sys.readback":       actSysReadback,
+	"sys.noop":           actSysNoop,
 }
 
 // ---------- 计划查询辅助 ----------
@@ -622,7 +622,7 @@ func actMsCreate(x *seedActCtx) seedStepOutcome {
 		}
 	}
 	txHash, err := seedSendSingle(r.mc, "account", "CreateMultisig", provider.Args{
-		"owner": acct.Address, "signers": list, "weights": weights, "threshold": threshold,
+		"owner": acct.Address, "signers": map[string]any{"keys": list, "weights": weights}, "threshold": threshold,
 	}, acct)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("create multisig %s: %w", x.target, err)}
@@ -750,7 +750,7 @@ func actTokMint(x *seedActCtx) seedStepOutcome {
 			seedSleepSeconds(retryWait)
 		}
 		if txHash, lastErr = seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
-			"token": tok.Address, "to": addrs, "amount": amounts,
+			"token": tok.Address, "recipients": map[string]any{"addresses": addrs, "amounts": amounts},
 		}, admin); lastErr == nil {
 			minted := map[string]any{}
 			for i, a := range addrs {
@@ -1619,7 +1619,7 @@ func actCmpMintToMinter(x *seedActCtx) seedStepOutcome {
 	}
 	// 合规代币的 Mint 须 owner 签名(链端校验 role owner signer)
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "MintBatch", provider.Args{
-		"token": tok.Address, "to": []string{holder.Address}, "amount": []uint64{amount},
+		"token": tok.Address, "recipients": map[string]any{"addresses": []string{holder.Address}, "amounts": []uint64{amount}},
 	}, r.cmpOwner(c))
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("compliance mint: %w", err)}
@@ -1828,7 +1828,7 @@ func actTxBatchTransfer(x *seedActCtx) seedStepOutcome {
 	}
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "TransferBatch", provider.Args{
 		"from": src.Address, "token": api.MILToken.ToBase58(),
-		"to": tos, "amount": amounts,
+		"recipients": map[string]any{"addresses": tos, "amounts": amounts},
 	}, src)
 	if err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("batch: %w", err)}
@@ -1972,7 +1972,6 @@ func seedRatioBatchAmounts(balance uint64, ratio, n int) []uint64 {
 
 // seedDefaultTransferRatio 默认转账比例(%):留 2% 作 gas。
 const seedDefaultTransferRatio = 98
-
 
 // cmpOwner 合规代币的 owner = 持证收款人(链端要求 owner 持 VC)。
 // 用 admin 会报「requires role owner signer」。

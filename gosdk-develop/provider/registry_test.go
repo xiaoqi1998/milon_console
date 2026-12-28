@@ -240,8 +240,8 @@ func TestIDLRegistry_DecodeEventDataByTag(t *testing.T) {
 	reg, err := NewIDLRegistry(map[string]*Provider{"demo": pd})
 	assert.NoError(t, err)
 
-	// demo EventCreditApplied: pool(Address) + recipient(Address) + amount(u64)
-	typeTag := eventTagOf(t, pd, "EventCreditApplied")
+	// demo CreditApplied: pool(Address) + recipient(Address) + amount(u64)
+	typeTag := eventTagOf(t, pd, "CreditApplied")
 
 	var pool [20]byte
 	var recipient [20]byte
@@ -257,7 +257,7 @@ func TestIDLRegistry_DecodeEventDataByTag(t *testing.T) {
 
 	assert.Equal(t, pd.IDL.Metadata.AppID, decoded["app_id"])
 	assert.Equal(t, "demo", decoded["app_name"])
-	assert.Equal(t, "EventCreditApplied", decoded["event_name"])
+	assert.Equal(t, "CreditApplied", decoded["event_name"])
 
 	record := decoded["data"].(map[string]any)
 
@@ -280,7 +280,7 @@ func TestIDLRegistry_DecodeEventDataByTag(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, pd.IDL.Metadata.AppID, decodedPrefixed["app_id"])
 	assert.Equal(t, "demo", decodedPrefixed["app_name"])
-	assert.Equal(t, "EventCreditApplied", decodedPrefixed["event_name"])
+	assert.Equal(t, "CreditApplied", decodedPrefixed["event_name"])
 
 	prefixedRecord := decodedPrefixed["data"].(map[string]any)
 
@@ -358,9 +358,9 @@ func TestIDLRegistry_DecodeResourceDataByTag_TTLEnvelope(t *testing.T) {
 
 	// Non-gc TTL resource: Stored { value: Option<bool>, group_id: Option<B256> }
 	// with value=Some(true), group_id=None -> 0x01 0x01 0x00.
-	decoded, err := reg.DecodeResourceDataByTag(resourceTagOf(t, pd, "_CollectionSftReceived"), []byte{0x01, 0x01, 0x00})
+	decoded, err := reg.DecodeResourceDataByTag(resourceTagOf(t, pd, "_SchemeSftReceived"), []byte{0x01, 0x01, 0x00})
 	assert.NoError(t, err)
-	assert.Equal(t, "_CollectionSftReceived", decoded["resource_name"])
+	assert.Equal(t, "_SchemeSftReceived", decoded["resource_name"])
 	assert.Equal(t, "bool", decoded["resource_type"])
 
 	data, ok := decoded["data"].(map[string]any)
@@ -420,10 +420,10 @@ func TestIDLRegistry_FormatDecodedEvent(t *testing.T) {
 
 	decoded := map[string]any{
 		"app_name":   "demo",
-		"event_name": "EventCreditApplied",
+		"event_name": "CreditApplied",
 		"data":       map[string]any{"amount": uint64(42), "pool": "0x00"},
 	}
 	out := reg.FormatDecodedEvent(decoded)
-	assert.Contains(t, out, "[demo] EventCreditApplied")
+	assert.Contains(t, out, "[demo] CreditApplied")
 	assert.Contains(t, out, "amount: U64(42)")
 }
