@@ -326,17 +326,27 @@ func (h *SeedJobHandler) SeedLatest(c *gin.Context) {
 	if id == "" {
 		if list := listSeedJobSnapshots(1); len(list) > 0 {
 			s := list[0]
-			c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
+			row := gin.H{
 				"jobId": s.ID, "status": s.Status, "datasetId": s.DatasetID,
 				"startedAt": s.StartedAt, "finishedAt": s.FinishedAt,
-			}, "ok"))
+			}
+			if s.Report != nil {
+				row["counts"] = s.Report.Counts
+			}
+			c.PureJSON(http.StatusOK, types.SuccessResponse(row, "ok"))
 			return
 		}
 	}
 
-	c.PureJSON(http.StatusOK, types.SuccessResponse(gin.H{
+	row := gin.H{
 		"jobId": id, "status": status, "startedAt": startedAt, "finishedAt": finishedAt,
-	}, "ok"))
+	}
+	if id != "" {
+		if snap, ok := h.snapshotOf(id); ok && snap.Report != nil {
+			row["counts"] = snap.Report.Counts
+		}
+	}
+	c.PureJSON(http.StatusOK, types.SuccessResponse(row, "ok"))
 }
 
 // readSeedJobBasics 取最新任务的四元组。调用方须已持 h.jobsMu;

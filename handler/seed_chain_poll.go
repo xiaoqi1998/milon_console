@@ -183,6 +183,12 @@ func checkOnce(nm *client.NetworkManager, h *SeedJobHandler) {
 				count := 0
 				if resume && auto.LastJob != nil {
 					count = auto.LastJob.ResumeCount + 1
+					snap.Status = "interrupted"
+					snap.FinishedAt = seedNowMs()
+					snap.Error = "原任务中断，已启动续跑任务 " + jobID
+					if err := saveSeedJobSnapshot(snap); err != nil {
+						roundErr = "保存中断任务状态失败: " + err.Error()
+					}
 				}
 				auto.LastJob = &seedAutoJob{ID: jobID, Preset: auto.Preset,
 					GenesisHash: gHash, StartedAt: seedNowMs(), ResumeCount: count}
