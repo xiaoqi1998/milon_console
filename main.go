@@ -77,6 +77,7 @@ func main() {
 		ops.GET("/health", systemHandler.Health)
 		ops.GET("/chain-head", systemHandler.GetChainHead)
 		ops.GET("/version", systemHandler.Version)
+		ops.GET("/repo-visibility", systemHandler.RepoVisibility)
 	}
 
 	api := r.Group("/api")

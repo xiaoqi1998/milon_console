@@ -6873,7 +6873,7 @@ function reloadIDLHistory(h) {
 
 // ===== 开源核验页脚 =====
 // /api/version 自报构建指纹（commit/构建时间/二进制 SHA256/开源仓库地址），
-// 页脚常驻展示开源地址，展开可按步骤本地构建并比对哈希。
+// 仅在服务端确认仓库公开时展示核验页脚。
 // 所有来自接口的字符串一律用 DOM API（textContent 等）写入，不走 innerHTML。
 var ossVersionData = null;
 
@@ -6987,8 +6987,22 @@ function renderOssSteps(d) {
 }
 
 async function loadVersionFooter() {
+  var footer = $('ossFooter');
+  var refreshMs = 300000;
   try {
+    var check = await fetch('/api/repo-visibility', {cache:'no-store'});
+    if (!check.ok) throw new Error('仓库状态查询失败');
+    var visibility = (await check.json()).data;
+    if (Number.isFinite(visibility.refreshMs)) {
+      refreshMs = Math.max(1000, Math.min(refreshMs, visibility.refreshMs));
+    }
+    if (visibility.public !== true) {
+      footer.hidden = true;
+      return;
+    }
+    if (!footer.hidden) return;
     var resp = await fetch('/api/version');
+    if (!resp.ok) throw new Error('版本查询失败');
     var body = await resp.json();
     var d = body && body.data;
     if (!d) throw new Error('响应缺少 data');
@@ -7012,10 +7026,15 @@ async function loadVersionFooter() {
     }
     renderOssFingerprint(d);
     renderOssSteps(d);
+    footer.hidden = false;
   } catch (err) {
-    $('ossRepoLink').textContent = '/api/version 不可用';
-    $('ossRepoLink').removeAttribute('href');
-    $('ossRepoLink').className = 'oss-repo oss-repo-plain';
+    footer.hidden = true;
+  } finally {
+    if (footer.hidden) {
+      $('ossPanel').style.display = 'none';
+      $('ossToggleBtn').classList.remove('open');
+    }
+    setTimeout(loadVersionFooter, refreshMs);
   }
 }
 
