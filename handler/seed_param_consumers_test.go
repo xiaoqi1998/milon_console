@@ -133,6 +133,8 @@ var seedParamConsumers = map[string]string{
 	"tok.hongbao_create.token":      "run:actTokHongbaoCreate",
 	"tok.hongbao_create.expiresInSec": "run:actTokHongbaoCreate",
 	"tok.hongbao_life.claimant":     "run:actTokHongbaoLife",
+	"tok.schedule_cancel.token":       "run:actTokScheduleCancel",
+	"commission.scheme.orderKey":      "run:actCommissionScheme",
 
 	"sft.approve.spender":           "run:actSftApprove",
 	"sft.attributes.attribute":      "run:actSftAttributes",

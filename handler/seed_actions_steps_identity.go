@@ -62,6 +62,19 @@ func actIdnKeys(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("update_key %s: %w", who.Name, err)}
 	}
 	detail = append(detail, "UpdateKey")
+	const label = "seed-demo-key-v3"
+	txLabel, err := seedSendSingle(r.mc, vcFlowIdentityApp, "UpdateKeyLabel", provider.Args{
+		"subject": who.Address, "id": keyID, "label": label,
+	}, who)
+	if err != nil {
+		return x.failf("UpdateKeyLabel %s: %v", who.Name, err)
+	}
+	x.pushTx(txLabel, "UpdateKeyLabel")
+	keys, err := flowCallView(r.mc, vcFlowIdentityApp, "Keys", provider.Args{"subject": who.Address})
+	if err != nil || seedFindKeyIDByLabel(keys, label) != keyID {
+		return x.failf("UpdateKeyLabel 回读未匹配密钥 %d: %v", keyID, err)
+	}
+	detail = append(detail, "UpdateKeyLabel")
 	// 3) RemoveKey(恢复原状)
 	if _, err := seedSendSingle(r.mc, vcFlowIdentityApp, "RemoveKey", provider.Args{
 		"subject": who.Address, "id": keyID,
@@ -69,9 +82,9 @@ func actIdnKeys(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("remove_key %s: %w", who.Name, err)}
 	}
 	detail = append(detail, "RemoveKey")
-	return x.ok(fmt.Sprintf("%s: %v", who.Name, detail), map[string]any{
+	return x.ok(fmt.Sprintf("%s: %v", who.Name, detail), x.txData(map[string]any{
 		"user": who.Name, "keyId": keyID,
-	})
+	}))
 }
 
 // seedFindKeyIDByLabel 从 Keys view 结果里按 label 找 key id(找不到 0)。
@@ -268,6 +281,27 @@ func actIdnReadbackRest(x *seedActCtx) seedStepOutcome {
 	// AcceptedVcIssuers / AcceptedVcIssuerIndexMeta / VcAttestationCore / VcAttestationLifecycle / Organization* 等 view，
 	// 改为 DisclosedCredentialIds / DisclosedVcs / HasValidCredential / CredentialMetadata / CredentialSchemas /
 	// CredentialDefinition / CredentialId / VcLifecycle / VcAttestation / Key / Service。
+	extended := []seedViewProbe{
+		{Name: "Resolve", Args: provider.Args{"reference": map[string]any{"variant": "Address", "fields": []any{who.Address}}}, Required: true},
+	}
+	alias, err := flowCallView(r.mc, vcFlowIdentityApp, "Alias", provider.Args{"subject": who.Address})
+	if err == nil && flowViewOK(alias) {
+		extended = append(extended, seedViewProbe{Name: "AddressByName", Args: provider.Args{"name": alias}, Required: true})
+	}
+	if result := x.probeViews(vcFlowIdentityApp, extended); result.Err != nil {
+		return result
+	}
+	did, err := flowCallView(r.mc, vcFlowIdentityApp, "Did", provider.Args{"subject": who.Address})
+	record, _ := did.(map[string]any)
+	number, ok := record["number"].(uint64)
+	if err != nil || !ok {
+		return x.failf("Did 未返回编号: %v", err)
+	}
+	address, err := flowCallView(r.mc, vcFlowIdentityApp, "AddressByNumber", provider.Args{"number": number})
+	resolved, ok := address.(interface{ ToBase58() string })
+	if err != nil || !ok || resolved.ToBase58() != who.Address {
+		return x.failf("AddressByNumber 未匹配 DID %d 的账号: %v", number, err)
+	}
 	views := []struct {
 		name string
 		args provider.Args

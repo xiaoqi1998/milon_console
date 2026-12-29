@@ -252,6 +252,72 @@ func actTokHongbaoLife(x *seedActCtx) seedStepOutcome {
 	}))
 }
 
+// 定时转账事件的首个索引字段是 transfer_id，不能使用同笔交易的其他地址。
+func seedScheduledTransferID(events []api.EventEntry, tag uint64) string {
+	for _, event := range events {
+		if event.Data.TypeTag == tag {
+			return seedEventAddr0([]api.EventEntry{event})
+		}
+	}
+	return ""
+}
+
+func actTokScheduleCancel(x *seedActCtx) seedStepOutcome {
+	r := x.r
+	if len(r.plan.Tokens) == 0 || x.target != x.params.Str("token", r.plan.Tokens[0].Symbol) {
+		return x.skip("非定时转账测试代币")
+	}
+	token := r.acct(x.target)
+	from, to := r.seedPickUser("", 0), r.seedPickUser("", 1)
+	if token == nil || from == nil || to == nil || from.Address == to.Address {
+		return x.skip("需要代币和两个不同的测试用户")
+	}
+	if err := seedEnsureTokenBalance(r, x.target, from, 1); err != nil {
+		return x.failf("定时转账准备余额: %v", err)
+	}
+	pd := r.mc.GetAllPd()[seedTokenApp]
+	if pd == nil {
+		return x.failf("缺少 token IDL")
+	}
+	tags := make(map[string]uint64)
+	for _, event := range pd.IDL.Events {
+		tags[event.Name] = event.TypeTag
+	}
+	created, closed := tags["ScheduledTransferCreated"], tags["ScheduledTransferClosed"]
+	if created == 0 || closed == 0 {
+		return x.failf("缺少定时转账事件定义")
+	}
+	due := uint64(time.Now().Add(10 * time.Minute).UnixMilli())
+	tx, err := seedSendSingle(r.mc, seedTokenApp, "ScheduleTransfer", provider.Args{
+		"from": from.Address, "to": to.Address, "token": token.Address, "amount": uint64(1), "execute_at_ms": due,
+	}, from)
+	if err != nil && tx == "" {
+		return x.failf("ScheduleTransfer: %v", err)
+	}
+	x.pushTx(tx, "ScheduleTransfer")
+	id := seedScheduledTransferID(seedEventsOf(r, tx), created)
+	if id == "" {
+		return x.failf("交易 %s 未提取到 transfer_id，计划执行时间 %d，回执错误: %v", tx, due, err)
+	}
+	view, readErr := flowCallView(r.mc, seedTokenApp, "ScheduledTransfer", provider.Args{"transfer_id": id})
+	// 回读失败也要尝试取消，避免留下待执行的转账。
+	cancel, err := seedSendSingle(r.mc, seedTokenApp, "CancelScheduledTransfer", provider.Args{
+		"from": from.Address, "transfer_id": id,
+	}, from)
+	if err != nil && cancel == "" {
+		return x.failf("CancelScheduledTransfer %s: %v", id, err)
+	}
+	x.pushTx(cancel, "CancelScheduledTransfer")
+	if seedScheduledTransferID(seedEventsOf(r, cancel), closed) != id {
+		return x.failf("未确认定时转账 %s 的关闭事件", id)
+	}
+	info, _ := view.(map[string]any)
+	if readErr != nil || info["amount"] != uint64(1) || info["execute_at_ms"] != due {
+		return x.failf("ScheduledTransfer %s 回读不匹配: %v", id, readErr)
+	}
+	return x.ok("定时转账已回读并取消", x.txData(map[string]any{"transferId": id, "executeAtMs": due}))
+}
+
 // actTokReadbackRest token 域剩余 view 回读。
 func actTokReadbackRest(x *seedActCtx) seedStepOutcome {
 	r := x.r
@@ -261,6 +327,18 @@ func actTokReadbackRest(x *seedActCtx) seedStepOutcome {
 	}
 	admin := r.acct("admin")
 	args := provider.Args{"token": tok.Address}
+	if admin == nil {
+		return x.skip("admin 不在计划中")
+	}
+	extended := []seedViewProbe{
+		{Name: "CumulativeSupply", Args: provider.Args{"token": tok.Address}},
+		{Name: "BalanceInfo", Args: provider.Args{"token": tok.Address, "account": admin.Address}, Required: true},
+		{Name: "PendingBalance", Args: provider.Args{"token": tok.Address, "owner": admin.Address}},
+		{Name: "FreezeLimit", Args: provider.Args{"token": tok.Address, "account": admin.Address}},
+	}
+	if result := x.probeViews(seedTokenApp, extended); result.Err != nil {
+		return result
+	}
 	type view struct {
 		name string
 		args provider.Args

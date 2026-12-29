@@ -42,7 +42,8 @@ func actAcctMsAdmin(x *seedActCtx) seedStepOutcome {
 	}
 	// 新签名者公钥:取第二个用户的公钥
 	newPub := ""
-	if other := r.seedPickUser("", 1); other != nil && other.PUB != nil {
+	other := r.seedPickUser("", 1)
+	if other != nil && other.PUB != nil {
 		newPub = hex.EncodeToString(other.PUB.Bytes)
 	}
 	if newPub == "" {
@@ -85,13 +86,34 @@ func actAcctMsAdmin(x *seedActCtx) seedStepOutcome {
 		if _, err := seedSendSingle(r.mc, "account", "RemoveSigner", provider.Args{
 			"owner": ms.Address, "slot": slot,
 		}, signerAcct); err != nil {
-			r.logf("    ⚠ remove_signer(容忍): %v", err)
+			return x.failf("RemoveSigner: %v", err)
 		} else {
 			detail = append(detail, "RemoveSigner(恢复)")
 		}
 	} else {
-		detail = append(detail, "新槽位回读不到(ListSigners 形态待校准)")
+		return x.failf("ListSigners 未找到新增签名人")
 	}
+	tx, err := seedSendSingle(r.mc, "account", "AddSignerByAddress", provider.Args{
+		"owner": ms.Address, "signer": other.Address, "weight": uint64(1),
+	}, signerAcct)
+	if err != nil {
+		return x.failf("AddSignerByAddress: %v", err)
+	}
+	x.pushTx(tx, "AddSignerByAddress")
+	signers, err := flowCallView(r.mc, "account", "ListSigners", provider.Args{"owner": ms.Address})
+	if err != nil {
+		return x.failf("ListSigners: %v", err)
+	}
+	slot = seedFindSignerSlot(signers, newPub)
+	if slot == 0 {
+		return x.failf("AddSignerByAddress 后未找到签名人槽位")
+	}
+	tx, err = seedSendSingle(r.mc, "account", "RemoveSigner", provider.Args{"owner": ms.Address, "slot": slot}, signerAcct)
+	if err != nil {
+		return x.failf("恢复签名人列表: %v", err)
+	}
+	x.pushTx(tx, "RemoveSigner")
+	detail = append(detail, "AddSignerByAddress → RemoveSigner")
 	// 5) SetThreshold(改回原值)
 	if spec := r.msSpecOf(ms.Name); spec != nil && spec.Threshold > 0 {
 		if _, err := seedSendSingle(r.mc, "account", "SetThreshold", provider.Args{
@@ -108,8 +130,23 @@ func actAcctMsAdmin(x *seedActCtx) seedStepOutcome {
 }
 
 // seedFindSignerSlot 从 ListSigners view 里按公钥找槽位号(找不到 0)。
-// 返回形态:[Account, [[PublicKey, weight, slot], ...]]。
+// 新版 SDK 解码为 AccountSigners，旧版返回元组。
 func seedFindSignerSlot(v any, pubHex string) uint64 {
+	if account, ok := v.(map[string]any); ok {
+		list, _ := account["signers"].([]any)
+		for _, item := range list {
+			row, _ := item.(map[string]any)
+			identity, _ := row["identity"].(map[string]any)
+			fields, _ := identity["fields"].([]any)
+			if len(fields) != 1 || seedPubKeyHexOf(fields[0]) != pubHex {
+				continue
+			}
+			if index, ok := seedCoerceInt(row["index"]); ok {
+				return uint64(index)
+			}
+		}
+		return 0
+	}
 	arr, ok := v.([]any)
 	if !ok || len(arr) < 2 {
 		return 0
@@ -141,6 +178,18 @@ func seedPubKeyHexOf(v any) string {
 		return t
 	case []byte:
 		return hex.EncodeToString(t)
+	case [32]byte:
+		return hex.EncodeToString(t[:])
+	case []any:
+		bytes := make([]byte, len(t))
+		for i, value := range t {
+			b, ok := value.(uint8)
+			if !ok {
+				return ""
+			}
+			bytes[i] = b
+		}
+		return hex.EncodeToString(bytes)
 	case map[string]any:
 		for _, key := range []string{"bytes", "Bytes", "0"} {
 			if inner, ok := t[key]; ok {
@@ -263,6 +312,9 @@ func actAcctReadbackRest(x *seedActCtx) seedStepOutcome {
 		}
 	}
 	check("account", "GetAccount", provider.Args{"owner": who.Address})
+	if result := x.probeViews("account", []seedViewProbe{{Name: "AutoRegistrationEnabled", Args: provider.Args{}, Required: true}}); result.Err != nil {
+		return result
+	}
 	check("account", "ResolveSigners", provider.Args{"owner": who.Address})
 	check("account", "ListActiveVotes", provider.Args{"owner": who.Address})
 	if ms != nil {
@@ -462,12 +514,43 @@ func actSysReadback(x *seedActCtx) seedStepOutcome {
 	}
 	okN, failN := 0, 0
 	// system 可达 view
-	for _, name := range []string{"UpgradeStatus", "ProposalHistory", "AvailableMethods"} {
+	for _, name := range []string{"UpgradeStatus", "ProposalHistory", "AvailableMethods", "EpochClock"} {
 		if v, err := flowCallView(r.mc, "system", name, provider.Args{}); err == nil && flowViewOK(v) {
 			okN++
 		} else {
 			failN++
 		}
+	}
+	quote, err := seedViewU64(r.mc, "commission", "QuoteCommission", provider.Args{"amount": 10000, "bps": 100})
+	if err != nil || quote != 100 {
+		return x.failf("QuoteCommission 预期 100，实际 %d: %v", quote, err)
+	}
+	split, err := flowCallView(r.mc, "funds", "StandardFeeSplit", provider.Args{
+		"total": 10000, "promoted": false, "policy": map[string]any{
+			"foundation_bps": 1000, "staking_bps": 2000, "promotion_bps": 1000,
+		},
+	})
+	parts, _ := split.(map[string]any)
+	var sum uint64
+	for _, field := range []string{"foundation", "staking", "promotion", "app_share"} {
+		value, ok := parts[field].(uint64)
+		if !ok {
+			return x.failf("StandardFeeSplit 缺少 %s: %v", field, err)
+		}
+		sum += value
+	}
+	if sum != 10000 {
+		return x.failf("StandardFeeSplit 分配合计 %d，预期 10000", sum)
+	}
+	clock, err := flowCallView(r.mc, "system", "EpochClock", provider.Args{})
+	epochData, _ := clock.(map[string]any)
+	epoch, ok := epochData["epoch"].(uint64)
+	if err != nil || !ok {
+		return x.failf("EpochClock 未返回 epoch: %v", err)
+	}
+	budget, err := flowCallView(r.mc, "funds", "AppRewardBudget", provider.Args{"epoch": epoch})
+	if err != nil {
+		return x.failf("AppRewardBudget: %v", err)
 	}
 	// keyless view 试探测(devNet 未开放则全 fail,记录即可)
 	keylessOK := 0
@@ -479,7 +562,7 @@ func actSysReadback(x *seedActCtx) seedStepOutcome {
 		}
 	}
 	return x.ok(fmt.Sprintf("system views ok=%d fail=%d; keyless reachable=%d", okN, failN, keylessOK),
-		map[string]any{"okViews": okN, "failViews": failN, "keylessOK": keylessOK})
+		map[string]any{"okViews": okN, "failViews": failN, "keylessOK": keylessOK, "commission": quote, "feeTotal": sum, "epoch": epoch, "budgetAvailable": flowViewOK(budget)})
 }
 
 // actSysNoop system.Noop(无参数,admin 发一笔验证 system app 可写)。

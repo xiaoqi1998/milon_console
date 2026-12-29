@@ -123,6 +123,9 @@ func actSftApprove(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("approve %s: %w", x.target, err)}
 	}
 	x.pushTx(txHash, "Approve")
+	approval, readErr := flowCallView(r.mc, sftFlowIdentityApp, "ApprovalOf", provider.Args{
+		"sft": c.sftAddr, "token_id": c.tokenID, "owner": c.holder.Address, "spender": spender.Address,
+	})
 	txHash2, err := seedSendSingle(r.mc, sftFlowIdentityApp, "RevokeApproval", provider.Args{
 		"owner": c.holder.Address, "sft": c.sftAddr,
 		"token_id": c.tokenID, "spender": spender.Address,
@@ -131,6 +134,9 @@ func actSftApprove(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("revoke %s: %w", x.target, err)}
 	}
 	x.pushTx(txHash2, "RevokeApproval")
+	if readErr != nil || !flowViewOK(approval) {
+		return x.failf("ApprovalOf 未确认授权: %v", readErr)
+	}
 	return x.ok(fmt.Sprintf("份额 token%d 授权→撤销(%s→%s)", c.tokenID, c.holder.Name, spender.Name), x.txData(map[string]any{
 		"holder": c.holder.Name, "spender": spender.Name, "tokenId": c.tokenID,
 	}))
@@ -159,6 +165,7 @@ func actSftAttributes(x *seedActCtx) seedStepOutcome {
 		// 2026-12-23 SDK 同步：SetSlotAttribute/SetSlotCoverUrl/SetSlotUri 三指令已合并为
 		// SetClassMetadata(field: CoverUrl|Uri|Attribute, value)。
 		{"SetClassMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "class_id": c.slotID, "field": map[string]any{"variant": "Attribute"}, "value": attr}, "Attribute"},
+		{"SetTokenMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "token_id": c.tokenID, "field": map[string]any{"variant": "Attribute"}, "value": attr}, "TokenAttribute"},
 		{"SetClassMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "class_id": c.slotID, "field": map[string]any{"variant": "CoverUrl"}, "value": "https://picsum.photos/seed/" + prefix + "/96"}, "CoverUrl"},
 		{"SetClassMetadata", provider.Args{"author": author.Address, "sft": c.sftAddr, "class_id": c.slotID, "field": map[string]any{"variant": "Uri"}, "value": "https://meta.milon.dev/slot/" + prefix + ".json"}, "Uri"},
 	}
@@ -170,6 +177,10 @@ func actSftAttributes(x *seedActCtx) seedStepOutcome {
 		}
 		x.pushTx(txHash, s.label)
 		detail = append(detail, s.label)
+	}
+	metadata, err := flowCallView(r.mc, sftFlowIdentityApp, "TokenMetadata", provider.Args{"sft": c.sftAddr, "token_id": c.tokenID})
+	if err != nil || !flowViewOK(metadata) || !strings.Contains(fmt.Sprint(metadata), attr) {
+		return x.failf("TokenMetadata 回读未匹配 token %d 的属性: %v", c.tokenID, err)
 	}
 	return x.ok(strings.Join(detail, " → ")+"("+attr+")", x.txData(map[string]any{
 		"slotId": c.slotID, "attribute": attr,
@@ -275,6 +286,19 @@ func actSftReadbackSlot(x *seedActCtx) seedStepOutcome {
 		return x.skip("槽位上下文不全(sft.slot 未跑)")
 	}
 	base := provider.Args{"sft": c.sftAddr}
+	extended := []seedViewProbe{
+		{Name: "ClassBalanceOf", Args: provider.Args{"sft": c.sftAddr, "class_id": c.slotID, "owner": c.holder.Address}, Required: true},
+		{Name: "ActiveClassBalanceOf", Args: provider.Args{"sft": c.sftAddr, "class_id": c.slotID, "owner": c.holder.Address}, Required: true},
+		{Name: "ClassTotalSupply", Args: provider.Args{"sft": c.sftAddr, "class_id": c.slotID}, Required: true},
+		{Name: "ClassTotalMinted", Args: provider.Args{"sft": c.sftAddr, "class_id": c.slotID}, Required: true},
+		{Name: "IsClassActive", Args: provider.Args{"sft": c.sftAddr, "class_id": c.slotID}, Required: true},
+		{Name: "ClassMetadataOverride", Args: provider.Args{"sft": c.sftAddr, "class_id": c.slotID}},
+		{Name: "TokenMetadata", Args: provider.Args{"sft": c.sftAddr, "token_id": c.tokenID}},
+		{Name: "TokenInfo", Args: provider.Args{"sft": c.sftAddr, "token_id": c.tokenID}, Required: true},
+	}
+	if result := x.probeViews(sftFlowIdentityApp, extended); result.Err != nil {
+		return result
+	}
 	views := []struct {
 		name string
 		args provider.Args
@@ -311,6 +335,12 @@ func actSftReadbackRest(x *seedActCtx) seedStepOutcome {
 	holder := r.seedPickUser("", 0)
 	if tok == nil || admin == nil || holder == nil {
 		return x.skip("SFT/admin/持有人不在计划中")
+	}
+	extended := []seedViewProbe{
+		{Name: "SftOwnerOf", Args: provider.Args{"sft": tok.Address}, Required: true},
+	}
+	if result := x.probeViews(sftFlowIdentityApp, extended); result.Err != nil {
+		return result
 	}
 	views := []struct {
 		name string

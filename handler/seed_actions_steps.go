@@ -74,6 +74,9 @@ var seedActionHandlers = map[string]seedActionFn{
 	"tok.hongbao_create":   actTokHongbaoCreate,
 	"tok.hongbao_life":     actTokHongbaoLife,
 	"tok.readback_rest":    actTokReadbackRest,
+	"tok.schedule_cancel":  actTokScheduleCancel,
+	"dex.market":           actDexMarket,
+	"commission.scheme":    actCommissionScheme,
 
 	// 批2 sftoken 补全
 	"sft.split":              actSftSplit,
@@ -285,6 +288,10 @@ func actDid(x *seedActCtx) seedStepOutcome {
 		subjectType = "Personal"
 	}
 	step, err := vcFlowEnsureDID(x.r.mc, *acct.ADR, acct.SK, acct.PUB, subjectType, opts)
+	if err != nil && opts.AliasOptional && strings.Contains(err.Error(), "Invalid or reserved DID alias") {
+		opts.Alias = strings.ToLower(strings.ReplaceAll(acct.Alias, "-", ""))
+		step, err = vcFlowEnsureDID(x.r.mc, *acct.ADR, acct.SK, acct.PUB, subjectType, opts)
+	}
 	if err != nil {
 		return seedStepOutcome{Err: err}
 	}
@@ -294,7 +301,7 @@ func actDid(x *seedActCtx) seedStepOutcome {
 	if step.Skipped {
 		return x.skip(seedOr(step.Detail, "DID 已存在"))
 	}
-	return x.txOk(step.TxHash, "DID 已创建", map[string]any{"alias": acct.Alias})
+	return x.txOk(step.TxHash, "DID 已创建", map[string]any{"alias": opts.Alias})
 }
 
 // actBalanceTiers 余额档位补差(整块执行:先算 admin 可用额度再统一分配)。
@@ -550,7 +557,7 @@ func actMsDid(x *seedActCtx) seedStepOutcome {
 		return x.skip("计划未开启多签 DID")
 	}
 	opts := &vcFlowDidOptions{
-		Alias: acct.Alias,
+		Alias:         acct.Alias,
 		AliasOptional: x.params.Bool("aliasOptional", true),
 	}
 	step, err := vcFlowEnsureDID(x.r.mc, *acct.ADR, acct.SK, acct.PUB, "Personal", opts)
@@ -1355,6 +1362,14 @@ func actVestClaim(x *seedActCtx) seedStepOutcome {
 		r.logf("    ⏳ %s 等待 %ds 后领取(cliff 未到)", who, waitMs/1000)
 		time.Sleep(time.Duration(waitMs) * time.Millisecond)
 	}
+	claimArgs := provider.Args{"vesting_id": vid, "recipient": holder.Address}
+	claimable, err := seedViewU64(r.mc, seedTokenApp, "VestingClaimable", claimArgs)
+	if err != nil {
+		return x.failf("VestingClaimable: %v", err)
+	}
+	if claimable == 0 && x.params.Bool("tolerateNoClaimable", true) {
+		return seedStepOutcome{Status: seedStepDeferred, Err: fmt.Errorf("VestingClaimable 为 0，等待下个领取窗口")}
+	}
 	txHash, err := seedSendSingle(r.mc, seedTokenApp, "ClaimVesting", provider.Args{
 		"claimant": holder.Address, "vesting_id": vid,
 	}, holder)
@@ -1365,7 +1380,14 @@ func actVestClaim(x *seedActCtx) seedStepOutcome {
 		}
 		return seedStepOutcome{Err: fmt.Errorf("claim vesting %s by %s: %w", key, who, err)}
 	}
-	return x.txOk(txHash, "领取成功", map[string]any{"key": key, "vid": vid})
+	x.pushTx(txHash, "ClaimVesting")
+	state, err := flowCallView(r.mc, seedTokenApp, "VestingInfo", provider.Args{"vesting_id": vid})
+	record, _ := state.(map[string]any)
+	remaining, ok := record["remaining_amount"].(uint64)
+	if err != nil || !ok {
+		return x.failf("VestingInfo 未返回剩余金额: %v", err)
+	}
+	return x.txOk(txHash, "领取成功", map[string]any{"key": key, "vid": vid, "claimableBefore": claimable, "remainingAfter": remaining})
 }
 
 // ---------- vc ----------

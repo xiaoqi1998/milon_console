@@ -53,6 +53,9 @@ func seedMultisigViewSigners(view any) []any {
 		outer = v[1]
 	case map[string]any:
 		outer = v["1"]
+		if signers, ok := v["signers"]; ok {
+			outer = signers
+		}
 	}
 	switch v := outer.(type) {
 	case []any:

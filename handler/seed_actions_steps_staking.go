@@ -431,6 +431,11 @@ func actStkReadback(x *seedActCtx) seedStepOutcome {
 		return x.skip("poolId 未知(创建步未提取到)")
 	}
 	probes := []seedViewProbe{
+		{Name: "OwnerPools", Args: provider.Args{"owner": admin.Address, "start": nil, "limit": 10}, Required: true},
+		{Name: "PoolMembers", Args: provider.Args{"pool_id": poolID, "start": nil, "limit": 10}, Required: true},
+		{Name: "PoolAssetRewards", Args: provider.Args{"pool_id": poolID}, Required: true},
+		{Name: "CloseProgress", Args: provider.Args{"pool_id": poolID}},
+		{Name: "CommissionSchedule", Args: provider.Args{"pool_id": poolID, "recipient": admin.Address}},
 		{Name: "Pool", Args: provider.Args{"pool_id": poolID}, Required: true},
 		{Name: "TotalStake", Args: provider.Args{"pool_id": poolID}, Required: true},
 		{Name: "PoolTreasuryBalance", Args: provider.Args{"pool_id": poolID}},

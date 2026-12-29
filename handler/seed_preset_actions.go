@@ -157,6 +157,9 @@ func seedActionPresets() []SeedActionPreset {
 		{ID: "tok.hongbao_create", Enabled: true},
 		{ID: "tok.hongbao_life", Enabled: true},
 		{ID: "tok.readback_rest", Enabled: true},
+		{ID: "tok.schedule_cancel", Enabled: true},
+		{ID: "dex.market", Enabled: true},
+		{ID: "commission.scheme", Enabled: true},
 		// sftoken 补全(2026-12-10 批2)
 		{ID: "sft.split", Enabled: true},
 		{ID: "sft.approve", Enabled: true},

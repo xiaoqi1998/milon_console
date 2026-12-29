@@ -476,6 +476,12 @@ func seedActionCatalog() []SeedActionSpec {
 		).perTarget(),
 
 		act(147, "tok.readback_rest", "tokens", "token 域剩余视图回读", []string{"tok.create"}, []string{seedTargetTokens}).perTarget(),
+		act(148, "tok.schedule_cancel", "tokens", "定时转账与取消", []string{"tok.mint"}, []string{seedTargetTokens},
+			pStr("token", "测试代币", "").desc("留空使用首个普通代币。创建 1 个最小单位的定时转账，回读后立即取消"),
+		).perTarget(),
+
+		act(149, "dex.market", "tokens", "DEX 市场与限价单", []string{"tok.mint"}, []string{seedTargetTokens}).
+			desc("使用首个普通测试代币和 MIL 创建市场，挂出卖单并撤销。市场会保留在链上").perTarget(),
 
 		// ---------- sftoken 补全(批2) ----------
 		act(150, "sft.split", "sft", "拆份额实测", []string{"sft.slot"}, []string{seedTargetSfts}).perTarget().tolerable(1282, 1287, 1288),
@@ -609,6 +615,11 @@ func seedActionCatalog() []SeedActionSpec {
 		act(191, "sys.noop", "system", "system.Noop 写验证", []string{"acct.faucet"}, []string{seedTargetUsers},
 			pStr("user", "签名账户", "").desc("留空 = admin;仅首个目标真正执行"),
 		).perTarget().tolerable(513),
+
+		act(192, "commission.scheme", "tokens", "支付方案、付款与退款", []string{"tok.mint"}, []string{seedTargetTokens},
+			pStr("orderKey", "订单键", "").desc("B96，24 位十六进制，需包含有效付款期限。留空使用方案编号"),
+		).
+			desc("首个普通测试代币创建支付方案，验证暂停、恢复、付款和全额退款，最后停止方案").perTarget(),
 	}
 }
 

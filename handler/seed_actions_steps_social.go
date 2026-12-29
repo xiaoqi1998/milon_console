@@ -116,6 +116,29 @@ func actSocFollow(x *seedActCtx) seedStepOutcome {
 		return seedStepOutcome{Err: fmt.Errorf("unfollow %s→%s: %w", follower.Name, target.Name, err)}
 	}
 	x.pushTx(txHash2, "Unfollow")
+	if !following {
+		return x.failf("Follow 后 IsFollowing 未返回 true")
+	}
+	txHash, err = seedSendSingle(r.mc, socialSeedApp, "Follow", provider.Args{
+		"follower": follower.Address, "target": target.Address,
+	}, follower)
+	if err != nil {
+		return x.failf("批量取关前重新关注: %v", err)
+	}
+	x.pushTx(txHash, "Follow")
+	txHash, err = seedSendSingle(r.mc, socialSeedApp, "UnfollowBatch", provider.Args{
+		"follower": follower.Address, "targets": []any{target.Address},
+	}, follower)
+	if err != nil {
+		return x.failf("UnfollowBatch: %v", err)
+	}
+	x.pushTx(txHash, "UnfollowBatch")
+	state, err := flowCallView(r.mc, socialSeedApp, "IsFollowing", provider.Args{
+		"follower": follower.Address, "target": target.Address,
+	})
+	if err != nil || state != false {
+		return x.failf("UnfollowBatch 后仍未确认取关: %v", err)
+	}
 	return x.ok(fmt.Sprintf("关注→回读(true=%v)→取关(%s→%s)", following, follower.Name, target.Name), x.txData(map[string]any{
 		"follower": follower.Name, "target": target.Name, "following": following,
 	}))
@@ -528,21 +551,32 @@ func actSocRequestJoin(x *seedActCtx) seedStepOutcome {
 	}, admin); err != nil {
 		return seedStepOutcome{Err: fmt.Errorf("set_join_mode: %w", err)}
 	}
-	txHash, err := seedSendSingle(r.mc, socialSeedApp, "RequestJoinCommunity", provider.Args{
-		"member": applicant.Address, "community_did": commDid,
-	}, applicant)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("request_join: %w", err)}
+	request := provider.Args{"member": applicant.Address, "community_did": commDid}
+	decision := provider.Args{"admin": admin.Address, "community_did": commDid, "member": applicant.Address}
+	for _, step := range []struct {
+		method string
+		args   provider.Args
+		signer *SeedPlanAccount
+	}{
+		{"CancelJoinRequest", request, applicant},
+		{"RejectJoinRequest", decision, admin},
+		{"ApproveJoinRequest", decision, admin},
+	} {
+		tx, err := seedSendSingle(r.mc, socialSeedApp, "RequestJoinCommunity", request, applicant)
+		if err != nil {
+			return x.failf("%s 前申请入群: %v", step.method, err)
+		}
+		x.pushTx(tx, "RequestJoin")
+		tx, err = seedSendSingle(r.mc, socialSeedApp, step.method, step.args, step.signer)
+		if err != nil {
+			return x.failf("%s: %v", step.method, err)
+		}
+		x.pushTx(tx, step.method)
+		pending, err := flowCallView(r.mc, socialSeedApp, "HasPendingJoinRequest", request)
+		if err != nil || pending != false {
+			return x.failf("%s 后未确认申请已结束: %v", step.method, err)
+		}
 	}
-	x.pushTx(txHash, "RequestJoin")
-	// 审批
-	txHash2, err := seedSendSingle(r.mc, socialSeedApp, "ApproveJoinRequest", provider.Args{
-		"admin": admin.Address, "community_did": commDid, "member": applicant.Address,
-	}, admin)
-	if err != nil {
-		return seedStepOutcome{Err: fmt.Errorf("approve_join: %w", err)}
-	}
-	x.pushTx(txHash2, "ApproveJoin")
 	// 退出(成员主动;owner 不可退出)
 	txHash3, err := seedSendSingle(r.mc, socialSeedApp, "LeaveCommunity", provider.Args{
 		"member": applicant.Address, "community_did": commDid,
@@ -572,6 +606,12 @@ func actSocReadback(x *seedActCtx) seedStepOutcome {
 	// 2026-12-23 SDK 同步：SocialProfile 参数 owner → subject；CommunityMembership → IsCommunityMember；
 	// JoinRequest → HasPendingJoinRequest；CanClaimCommunityHongbao 已下线；SourceApp → GetOrigin；
 	// IsSourceAppPublisher → IsOriginPublisher；GetReference.source_app_id → origin_id，object_type 枚举改为 Profile|Tags|Content|Relationship|Other。
+	extended := []seedViewProbe{
+		{Name: "FollowRecord", Args: provider.Args{"follower": u1.Address, "target": admin.Address}},
+	}
+	if result := x.probeViews(socialSeedApp, extended); result.Err != nil {
+		return result
+	}
 	views := []struct {
 		name string
 		args provider.Args
@@ -579,6 +619,7 @@ func actSocReadback(x *seedActCtx) seedStepOutcome {
 		{"IsFollowing", provider.Args{"follower": u1.Address, "target": admin.Address}},
 		{"SocialProfile", provider.Args{"subject": u1.Address}},
 		{"FollowSponsorAddress", provider.Args{"target": admin.Address}},
+		{"FollowSponsor", provider.Args{"sponsor": admin.Address}},
 		{"Community", provider.Args{"community_did": commDid}},
 		{"IsCommunityDissolved", provider.Args{"community_did": commDid}},
 		{"IsCommunityAdmin", provider.Args{"community_did": commDid, "admin": admin.Address}},

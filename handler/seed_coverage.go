@@ -18,6 +18,8 @@ import (
 // 里写明为什么跑不通;blocker == "pending" 必须为 0。
 
 var seedCoverageMap = map[string][]string{
+	"commission.scheme": {"commission.CreateScheme", "commission.PauseScheme", "commission.ResumeScheme", "commission.StopScheme", "commission.PaymentScheme", "commission.PaymentSchemeByAddress", "commission.QuotePayment", "commission.Pay", "commission.OrderOverview", "commission.RefundOrder"},
+	"dex.market":        {"dex.CreateMarket", "dex.MarketInfo", "dex.BestBidAsk", "dex.OrderbookDepth", "dex.VaultLiability", "dex.PlaceLimitOrder", "dex.OrderInfoView", "dex.OrdersAtLevel", "dex.CancelOrder"},
 	// accounts
 	"acct.faucet":        {"account.Create", "token.ClaimFaucet"},
 	"acct.did":           {"identity.Create", "identity.AddService", "identity.SetAvatarUri"},
@@ -28,9 +30,10 @@ var seedCoverageMap = map[string][]string{
 	"ms.did":             {"identity.Create"},
 	"ms.create":          {"account.CreateMultisig", "account.ListSigners"},
 	// tokens
-	"tok.create":      {"token.Create"},
-	"tok.mint":        {"token.Mint", "token.MintBatch"},
-	"tok.freeze_demo": {"token.Freeze", "token.FrozenOf"},
+	"tok.create":          {"token.Create"},
+	"tok.mint":            {"token.Mint", "token.MintBatch"},
+	"tok.schedule_cancel": {"token.ScheduleTransfer", "token.ScheduledTransfer", "token.CancelScheduledTransfer"},
+	"tok.freeze_demo":     {"token.Freeze", "token.FrozenOf"},
 	// sft
 	"sft.create":               {"sftoken.CreateSft"},
 	"sft.slot":                 {"sftoken.CreateClass", "sftoken.Issue"},
@@ -42,7 +45,7 @@ var seedCoverageMap = map[string][]string{
 	// vesting
 	"vest.mint_escrow": {"token.Mint"},
 	"vest.create":      {"token.CreateVesting"},
-	"vest.claim":       {"token.ClaimVesting"},
+	"vest.claim":       {"token.ClaimVesting", "token.VestingInfo", "token.VestingClaimable"},
 	// vc
 	"vc.issue":  {"identity.AddCredentialSchema", "identity.DiscloseVcAttestation"},
 	"vc.freeze": {"identity.FreezeVcAttestation"},
@@ -67,7 +70,7 @@ var seedCoverageMap = map[string][]string{
 	"stk.unstake":     {"staking.RequestUnstake", "staking.CancelUnstake", "staking.ClaimPrincipal"},
 	"stk.rewards":     {"staking.AccruePoolReward", "staking.ClaimDefaultRewards", "staking.ClaimAssetRewards"},
 	"stk.commission":  {"staking.ClaimPoolCommission", "staking.RequestPoolRewardConfig", "staking.ClaimCommission"},
-	"stk.readback":    {"staking.Pool", "staking.TotalStake", "staking.Position", "staking.AssetRewards", "staking.PoolTreasuryBalance", "staking.CommissionBalance"},
+	"stk.readback":    {"staking.Pool", "staking.TotalStake", "staking.Position", "staking.AssetRewards", "staking.PoolTreasuryBalance", "staking.CommissionBalance", "staking.CommissionSchedule", "staking.OwnerPools", "staking.PoolMembers", "staking.PoolAssetRewards", "staking.CloseProgress"},
 
 	// ===== 批2 token 补全(2026-12-10) =====
 	"tok.approve":          {"token.Approve", "token.TransferFrom", "token.Revoke", "token.BalanceOf"},
@@ -77,47 +80,47 @@ var seedCoverageMap = map[string][]string{
 	"tok.compliance_admin": {"token.RemoveComplianceRequirement", "token.ClearComplianceRequirements", "token.Compliance"},
 	"tok.hongbao_create":   {"hongbao.CreateHongbao"},
 	"tok.hongbao_life":     {"hongbao.ClaimHongbao", "hongbao.RefundHongbao"},
-	"tok.readback_rest":    {"token.TotalSupply", "token.Metadata", "token.Compliance", "token.ApprovalOf", "token.FaucetCooldownRemaining", "hongbao.HongbaoInfo", "hongbao.HongbaoTaskDueMs", "hongbao.HasClaimed", "hongbao.CanClaimHongbao", "hongbao.HongbaoMessage"},
+	"tok.readback_rest":    {"token.TotalSupply", "token.Metadata", "token.Compliance", "token.ApprovalOf", "token.FaucetCooldownRemaining", "hongbao.HongbaoInfo", "hongbao.HongbaoTaskDueMs", "hongbao.HasClaimed", "hongbao.CanClaimHongbao", "hongbao.HongbaoMessage", "token.CumulativeSupply", "token.BalanceInfo", "token.PendingBalance", "token.FreezeLimit"},
 
 	// ===== 批2 sftoken 补全 =====
 	"sft.split":              {"sftoken.Split"},
-	"sft.approve":            {"sftoken.Approve", "sftoken.RevokeApproval"},
-	"sft.attributes":         {"sftoken.SetClassMetadata"},
+	"sft.approve":            {"sftoken.Approve", "sftoken.RevokeApproval", "sftoken.ApprovalOf"},
+	"sft.attributes":         {"sftoken.SetClassMetadata", "sftoken.SetTokenMetadata", "sftoken.TokenMetadata"},
 	"sft.meta":               {"sftoken.SetCoverUrl", "sftoken.SetUri"},
 	"sft.authority_transfer": {"sftoken.TransferOwner", "sftoken.TransferMintAuthority", "sftoken.TransferUpdateAuthor", "sftoken.TransferFreezeAuthority", "sftoken.TransferRoyaltyRecipient"},
 	"sft.backfill":           {}, // Blocker: 指令拒绝用户签名(expected 0 authorizing accounts)
-	"sft.readback_slot":      {"sftoken.ClassPolicy", "sftoken.ClassMetadata", "sftoken.IsClassTransferable", "sftoken.ClassOf", "sftoken.BalanceOf", "sftoken.FrozenOf"},
-	"sft.readback_rest":      {"sftoken.SftMetadata", "sftoken.RoyaltyInfo", "sftoken.MintAuthority", "sftoken.UpdateAuthor", "sftoken.FreezeAuthority", "sftoken.TotalBalanceOf", "sftoken.TotalSupply"},
+	"sft.readback_slot":      {"sftoken.ClassPolicy", "sftoken.ClassMetadata", "sftoken.IsClassTransferable", "sftoken.ClassOf", "sftoken.BalanceOf", "sftoken.FrozenOf", "sftoken.ClassBalanceOf", "sftoken.ActiveClassBalanceOf", "sftoken.ClassTotalSupply", "sftoken.ClassTotalMinted", "sftoken.IsClassActive", "sftoken.ClassMetadataOverride", "sftoken.TokenMetadata", "sftoken.TokenInfo"},
+	"sft.readback_rest":      {"sftoken.SftMetadata", "sftoken.RoyaltyInfo", "sftoken.MintAuthority", "sftoken.UpdateAuthor", "sftoken.FreezeAuthority", "sftoken.TotalBalanceOf", "sftoken.TotalSupply", "sftoken.SftOwnerOf"},
 
 	// ===== 批2 social 补全 =====
-	"soc.follow":          {"social.Follow", "social.Unfollow", "social.IsFollowing"},
+	"soc.follow":          {"social.Follow", "social.Unfollow", "social.IsFollowing", "social.UnfollowBatch"},
 	"soc.sponsor":         {"social.FundFollowSponsor", "social.FollowSponsored", "social.CloseFollowSponsor", "social.FollowSponsorAddress"},
 	"soc.profile":         {"social.UpsertSocialProfile", "social.SocialProfile"},
 	"soc.source_app":      {"social.RegisterOrigin", "social.AddOriginPublisher", "social.IsOriginPublisher", "social.RemoveOriginPublisher"},
 	"soc.community":       {"social.CreateCommunity", "social.JoinCommunity", "social.IsCommunityMember", "social.Community"},
 	"soc.community_admin": {"social.UpdateCommunityUri", "social.GrantCommunityAdmin", "social.RevokeCommunityAdmin"},
 	"soc.hongbao":         {"hongbao.CreateHongbao", "hongbao.ClaimHongbao"},
-	"soc.request_join":    {"social.SetCommunityJoinMode", "social.RequestJoinCommunity", "social.ApproveJoinRequest", "social.LeaveCommunity"},
-	"soc.readback":        {"social.IsFollowing", "social.SocialProfile", "social.FollowSponsorAddress", "social.Community", "social.IsCommunityDissolved", "social.IsCommunityAdmin", "social.IsCommunityMember", "social.HasPendingJoinRequest", "social.GetOrigin", "social.IsOriginPublisher", "social.GetReference"},
+	"soc.request_join":    {"social.SetCommunityJoinMode", "social.RequestJoinCommunity", "social.ApproveJoinRequest", "social.LeaveCommunity", "social.CancelJoinRequest", "social.RejectJoinRequest"},
+	"soc.readback":        {"social.IsFollowing", "social.SocialProfile", "social.FollowSponsorAddress", "social.Community", "social.IsCommunityDissolved", "social.IsCommunityAdmin", "social.IsCommunityMember", "social.HasPendingJoinRequest", "social.GetOrigin", "social.IsOriginPublisher", "social.GetReference", "social.FollowRecord", "social.MeetsCommunityClassRequirement", "social.FollowSponsor"},
 
 	// ===== 批3 identity 补全(2026-12-11) =====
-	"idn.keys":          {"identity.AddKey", "identity.UpdateKey", "identity.RemoveKey", "identity.Keys"},
+	"idn.keys":          {"identity.AddKey", "identity.UpdateKey", "identity.RemoveKey", "identity.Keys", "identity.UpdateKeyLabel"},
 	"idn.services":      {"identity.AddService", "identity.UpdateService", "identity.RemoveService", "identity.Services"},
 	"idn.deactivate":    {},
 	"idn.org_admin":     {},
 	"idn.vc_admin":      {"identity.UnfreezeVcAttestation", "identity.RemoveVcDisclosure"},
-	"idn.readback_rest": {"identity.Did", "identity.Document", "identity.KeyIndex", "identity.Keys", "identity.ServiceIndex", "identity.Services", "identity.Alias", "identity.Avatar", "identity.UpdatedAt", "identity.CredentialId", "identity.CredentialDefinition"},
+	"idn.readback_rest": {"identity.Did", "identity.Document", "identity.KeyIndex", "identity.Keys", "identity.ServiceIndex", "identity.Services", "identity.Alias", "identity.Avatar", "identity.UpdatedAt", "identity.CredentialId", "identity.CredentialDefinition", "identity.Resolve", "identity.AddressByName", "identity.Key", "identity.Service", "identity.DisclosedVcs", "identity.DisclosedCredentialIds", "identity.CredentialSchemas", "identity.CredentialMetadata", "identity.HasValidCredential", "identity.VcAttestation", "identity.VcLifecycle", "identity.AddressByNumber"},
 
 	// ===== 批3 account 补全 =====
-	"acct.ms_admin":      {"account.AddSigner", "account.SetSignerWeight", "account.RemoveSigner", "account.SetThreshold", "account.ListSigners"},
+	"acct.ms_admin":      {"account.AddSigner", "account.SetSignerWeight", "account.RemoveSigner", "account.SetThreshold", "account.ListSigners", "account.AddSignerByAddress"},
 	"acct.vote_init":     {"account.VoteInit", "account.Vote", "account.GetVote"},
-	"acct.readback_rest": {"account.GetAccount", "account.ResolveSigners", "account.ListActiveVotes", "account.ListSigners"},
+	"acct.readback_rest": {"account.GetAccount", "account.ResolveSigners", "account.ListActiveVotes", "account.ListSigners", "account.AutoRegistrationEnabled"},
 
 	// ===== 批3 validator / system =====
-	"val.register":  {"validator.RegisterValidator"}, // Blocker: 须经典曲线 BLS 密钥
+	"val.register":  {}, // 默认账户缺少经典曲线密钥
 	"val.lifecycle": {"validator.TopUpSelfStake", "validator.ExitValidator"},
 	"val.readback":  {"validator.ValidatorProfile", "validator.ValidatorForOwner", "validator.RegisteredValidators", "validator.CurrentValidatorPools", "validator.ValidatorMemberships", "validator.ValidatorSelfStake", "validator.ValidatorProposalActivity"},
-	"sys.readback":  {"system.UpgradeStatus", "system.ProposalHistory", "system.AvailableMethods"},
+	"sys.readback":  {"system.UpgradeStatus", "system.ProposalHistory", "system.AvailableMethods", "system.EpochClock", "funds.StandardFeeSplit", "commission.QuoteCommission", "funds.AppRewardBudget"},
 	"sys.noop":      {}, // Blocker: 指令拒绝用户签名
 }
 
@@ -143,31 +146,24 @@ var seedCoverageBlockers = map[string]string{
 	"validator.RegisterValidator": "pq_key_required",
 	// keyless:devNet 未开放(2125 ZkAuthenticationDisabled)
 	// funds:奖励预算由治理划拨,普通账户无入口
-	"funds.StandardFeeSplit": "requires_validator_role",
 	// commission:商家/催收角色语义,devNet 无商家主体
 	// token:红包方法已随 2026-12-11 gosdk 同步迁到独立 hongbao app
 	// token:未实现(需持证人或 SFT 前置,批4)
-	"token.CreateWithCompliance":       "not_implemented",
 	"token.DiscloseTokenVcAttestation": "not_implemented",
 	"token.Unfreeze":                   "not_implemented",
 	// sftoken:未实现(批4)
 	"sftoken.TransferFrom": "not_implemented",
 	"sftoken.Unfreeze":     "not_implemented",
-	"sftoken.ApprovalOf":   "not_implemented",
 	// social:复数移除方法(IDL 改名,批4);红包 view 挂 hongbao app
 	"social.RemoveCommunityMembers": "not_implemented",
 	// hongbao:凭证/SFT 红包与资格查询(批4)
-	"hongbao.CanClaimHongbao": "not_implemented",
 	// ===== 批4 未实现动作的方法归因(规格书 7.1:每个方法必须有归属) =====
 	"dex.AddLiquidity":                  "not_implemented",
 	"dex.BatchCancel":                   "not_implemented",
-	"dex.CancelOrder":                   "not_implemented",
 	"dex.CreateAmmPool":                 "not_implemented",
-	"dex.CreateMarket":                  "not_implemented",
 	"dex.DiscloseMarketVcAttestation":   "not_implemented",
 	"dex.InitializeAmmPool":             "not_implemented",
 	"dex.InitializeMarketDid":           "not_implemented",
-	"dex.PlaceLimitOrder":               "not_implemented",
 	"dex.RemoveLiquidity":               "not_implemented",
 	"dex.SetAmmStatus":                  "not_implemented",
 	"dex.SetMarketStatus":               "not_implemented",
@@ -175,12 +171,6 @@ var seedCoverageBlockers = map[string]string{
 	"dex.AmmLpBalance":                  "not_implemented",
 	"dex.AmmPoolInfo":                   "not_implemented",
 	"dex.AmmSwapEnabled":                "not_implemented",
-	"dex.BestBidAsk":                    "not_implemented",
-	"dex.MarketInfo":                    "not_implemented",
-	"dex.OrderInfoView":                 "not_implemented",
-	"dex.OrderbookDepth":                "not_implemented",
-	"dex.OrdersAtLevel":                 "not_implemented",
-	"dex.VaultLiability":                "not_implemented",
 	"demo.BatchCredit":                  "not_implemented",
 	"demo.ClaimSponsoredScore":          "not_implemented",
 	"demo.DrawBytes32":                  "not_implemented",
@@ -212,70 +202,63 @@ var seedCoverageBlockers = map[string]string{
 	"demo.SponsorPoolOf":                "not_implemented",
 	"demo.TierCapDetail":                "not_implemented",
 	"demo.TierCapOf":                    "not_implemented",
-	"commission.RefundOrder":            "not_implemented",
 	"commission.OrderId":                "not_implemented",
-	"commission.OrderOverview":          "not_implemented",
-	"commission.QuoteCommission":        "not_implemented",
 	"system.ProposalOutcome":            "env_not_supported",
-	"account.AddSignerByAddress":        "not_implemented",
 	"account.AddSigners":                "not_implemented",
 	"account.AddSignersByAddress":       "not_implemented",
 	"account.EnsureAccount":             "not_implemented",
-	"token.VestingClaimable":            "not_implemented",
-	"token.VestingInfo":                 "not_implemented",
-	"identity.DisclosedVcs":             "not_implemented",
-	"identity.Key":                      "not_implemented",
-	"identity.Service":                  "not_implemented",
-	"sftoken.SftOwnerOf":                "not_implemented",
 	"validator.BootstrapValidatorRules": "chain_bootstrap_only",
 	"validator.FreezeValidatorEpoch":    "requires_validator_role",
 	"validator.RecordValidatorActivity": "requires_validator_role",
 	"validator.SettleValidatorEpoch":    "requires_validator_role",
-	"social.CancelJoinRequest":          "not_implemented",
 	"social.DissolveCommunity":          "not_implemented",
-	"social.RejectJoinRequest":          "not_implemented",
 	"social.RetireReference":            "not_implemented",
 	"social.TransferCommunityOwner":     "not_implemented",
 	"social.UpsertReference":            "not_implemented",
-	"social.FollowSponsor":              "not_implemented",
 	// ===== 2026-12-23 SDK 同步：新版 IDL 新增方法(暂未接播种动作) =====
-	"dex.AddMarketDidKey":                   "not_implemented",
-	"funds.AppRewardBudget":                 "requires_validator_role",
-	"identity.CredentialMetadata":           "not_implemented",
-	"identity.CredentialSchemas":            "not_implemented",
-	"identity.DisclosedCredentialIds":       "not_implemented",
-	"identity.HasValidCredential":           "not_implemented",
-	"identity.UpdateCredentialSchema":       "not_implemented",
-	"identity.UpdateKeyLabel":               "not_implemented",
-	"identity.VcAttestation":                "not_implemented",
-	"identity.VcLifecycle":                  "not_implemented",
-	"sftoken.AbandonFreezeAuthority":        "not_implemented",
-	"sftoken.AbandonMintAuthority":          "not_implemented",
-	"sftoken.AbandonUpdateAuthority":        "not_implemented",
-	"sftoken.SetTokenMetadata":              "not_implemented",
-	"sftoken.TokenInfo":                     "not_implemented",
-	"social.CloseCommunityFollowSponsor":    "not_implemented",
-	"social.DisableOriginPublishing":        "not_implemented",
-	"social.EnableOriginPublishing":         "not_implemented",
-	"social.EnsureFollowerCredential":       "not_implemented",
-	"social.FreezeCommunity":                "not_implemented",
-	"social.FundCommunityFollowSponsor":     "not_implemented",
-	"social.JoinByInvitation":               "not_implemented",
-	"social.MeetsCommunityClassRequirement": "not_implemented",
-	"social.SetCommunityClassRequirement":   "not_implemented",
-	"social.TransferOriginOwner":            "not_implemented",
-	"staking.PoolAssetRewards":              "not_implemented",
-	"system.DeliverEvent":                   "not_implemented",
-	"system.EpochClock":                     "not_implemented",
-	"token.CancelScheduledTransfer":         "not_implemented",
-	"token.ClaimPendingBalance":             "not_implemented",
-	"token.CumulativeSupply":                "not_implemented",
-	"token.FreezeLimit":                     "not_implemented",
-	"token.PendingBalance":                  "not_implemented",
-	"token.RemoveTokenVcDisclosure":         "not_implemented",
-	"token.ScheduleTransfer":                "not_implemented",
-	"token.ScheduledTransfer":               "not_implemented",
-	"validator.FinalizeRetiredPool":         "not_implemented",
+	"dex.AddMarketDidKey":                 "not_implemented",
+	"identity.UpdateCredentialSchema":     "not_implemented",
+	"sftoken.AbandonFreezeAuthority":      "not_implemented",
+	"sftoken.AbandonMintAuthority":        "not_implemented",
+	"sftoken.AbandonUpdateAuthority":      "not_implemented",
+	"social.CloseCommunityFollowSponsor":  "not_implemented",
+	"social.DisableOriginPublishing":      "not_implemented",
+	"social.EnableOriginPublishing":       "not_implemented",
+	"social.EnsureFollowerCredential":     "not_implemented",
+	"social.FreezeCommunity":              "not_implemented",
+	"social.FundCommunityFollowSponsor":   "not_implemented",
+	"social.JoinByInvitation":             "not_implemented",
+	"social.SetCommunityClassRequirement": "not_implemented",
+	"social.TransferOriginOwner":          "not_implemented",
+	"system.DeliverEvent":                 "not_implemented",
+	"token.ClaimPendingBalance":           "not_implemented",
+	"token.RemoveTokenVcDisclosure":       "not_implemented",
+	"validator.FinalizeRetiredPool":       "not_implemented",
+	"account.EnableAutoRegistration":      "not_implemented",
+	"commission.BindSchemeSft":            "not_implemented",
+	"commission.DestroyScheme":            "not_implemented",
+	"commission.SchemeSftReceived":        "not_implemented",
+	"commission.SettleDueOrder":           "not_implemented",
+	"demo.ApproveVersion":                 "not_implemented",
+	"demo.ApprovedVersion":                "not_implemented",
+	"demo.Fire":                           "not_implemented",
+	"dex.QuoteExactIn":                    "not_implemented",
+	"hongbao.SettleHongbao":               "not_implemented",
+	"sftoken.CleanupExpired":              "not_implemented",
+	"sftoken.IssueBatch":                  "not_implemented",
+	"sftoken.LockClassPolicy":             "not_implemented",
+	"sftoken.Mint":                        "not_implemented",
+	"sftoken.SetClassMaxSupply":           "not_implemented",
+	"sftoken.SetClassTransferable":        "not_implemented",
+	"social.UnfollowDeactivated":          "not_implemented",
+	"staking.DrainPool":                   "not_implemented",
+	"staking.SettleClosed":                "not_implemented",
+	"staking.SettleCommission":            "not_implemented",
+	"staking.SettleDeposits":              "not_implemented",
+	"staking.SettlePosition":              "not_implemented",
+	"system.ValidatorBallot":              "not_implemented",
+	"token.Resume":                        "not_implemented",
+	"token.SettleTransfer":                "not_implemented",
 }
 
 type seedCoverageMethod struct {
@@ -303,7 +286,6 @@ type seedCoverageResult struct {
 	Apps    []seedCoverageApp `json:"apps"`
 }
 
-// splitMethodRef 把 "app.Method" 拆成两段。
 func splitMethodRef(s string) [2]string {
 	if i := strings.Index(s, "."); i >= 0 {
 		return [2]string{s[:i], s[i+1:]}
