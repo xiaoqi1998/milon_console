@@ -1,13 +1,13 @@
-// explorer_sft.js — 链上浏览 · SFT 列表 / 集合详情 / Slot 与 Token 子页
-// 数据源（scan 索引直连）：sft_list?sft=、sft/{s}/slot_list|holder_list|holder_stats|activity_list|token_list、
-// sft/{s}/slot/{n}/holder_list|token_list、sft/{s}/token/{id}/holder_list|activity_list
+// explorer_sft.js — 链上浏览 · SFT 列表 / 集合详情 / Class 与 Token 子页
+// 数据源（scan 索引直连）：sft_list?sft=、sft/{s}/class_list|holder_list|holder_stats|activity_list|token_list、
+// sft/{s}/class/{n}/holder_list|token_list、sft/{s}/token/{id}/holder_list|activity_list
 (function () {
   'use strict';
 
   var _seq = 0;
 
   function metaOf(it) {
-    return (it && it.rpc_sft_metadata) || {};
+    return (it && it.sft_metadata) || {};
   }
 
   function sftTimeCell(ms) {
@@ -44,7 +44,7 @@
     var PAGE_SIZE = 20;
     var page = 1;
 
-    root.innerHTML = explorerPageHeadHtml('SFT', 'scan 索引中的全部 SFT 集合：Slot、Token、持有人与转账统计。') +
+    root.innerHTML = explorerPageHeadHtml('SFT', 'scan 索引中的全部 SFT 集合：Class、Token、持有人与转账统计。') +
       '<div class="explorer-toolbar-row">' +
       '<input type="text" id="exSftAddrInput" class="seed-search" placeholder="按 SFT 地址直达详情" spellcheck="false" autocomplete="off" />' +
       '<button type="button" class="btn btn-sm" id="exSftAddrBtn">查看 SFT</button>' +
@@ -80,18 +80,18 @@
             '<td>' + explorerSftLinkHtml(meta, it.sft) +
             '<div class="explorer-sub"><span class="explorer-mono">' + explorerEsc(explorerAddrShort(it.sft)) + '</span> ' +
             '<button type="button" class="explorer-copy" data-copy="' + explorerEsc(it.sft) + '">复制</button></div></td>' +
-            '<td>' + partyHtml(it.rpc_sft_owner || it.owner) + '</td>' +
+            '<td>' + partyHtml(it.owner_did || it.owner) + '</td>' +
             '<td class="num">' + explorerEsc(explorerFmtNum(it.holders)) + '</td>' +
-            '<td class="num">' + explorerEsc(explorerFmtNum(it.slots)) + '</td>' +
+            '<td class="num">' + explorerEsc(explorerFmtNum(it.class_count)) + '</td>' +
             '<td class="num">' + explorerEsc(explorerFmtNum(it.token_count)) + '</td>' +
-            '<td class="num">' + explorerEsc(explorerFmtNum(it.total_value)) + '</td>' +
+            '<td class="num">' + explorerEsc(explorerFmtNum(it.total_supply)) + '</td>' +
             '<td class="num">' + explorerEsc(explorerFmtNum(it.transfers)) + '</td>' +
             '<td>' + sftTimeCell(it.created_stamp_ms) + '</td>' +
             '</tr>';
         });
         box.innerHTML = explorerTableHtml([
-          'SFT', '创建者', { label: '持有人', num: true }, { label: 'Slots', num: true },
-          { label: 'Token 数', num: true }, { label: '总价值', num: true }, { label: '转账次数', num: true }, '创建时间'
+          'SFT', '创建者', { label: '持有人', num: true }, { label: 'Class', num: true },
+          { label: 'Token 数', num: true }, { label: '总供应', num: true }, { label: '转账次数', num: true }, '创建时间'
         ], rows) + explorerPagerHtml(total, page, PAGE_SIZE);
         explorerBindPager(box, function (dir) {
           if (stale()) return;
@@ -118,7 +118,7 @@
     var sft = String(route.sft || '').trim();
     if (!sft) { explorerGo('#explorer/sfts'); return; }
     var enc = encodeURIComponent(sft);
-    var activeTab = 'slots';
+    var activeTab = 'classes';
     var tabPage = 1;
     var PAGE_SIZE = 15;
     var statSeq = 0;
@@ -131,7 +131,7 @@
       '<div id="exSftDetail">' + explorerSkeletonHtml(3) + '</div>' +
       '<section class="seed-panel">' +
       '<div class="explorer-subtabs" id="exSftTabs">' +
-      '<button type="button" class="explorer-subtab active" data-sft-tab="slots">Slots</button>' +
+      '<button type="button" class="explorer-subtab active" data-sft-tab="classes">Class</button>' +
       '<button type="button" class="explorer-subtab" data-sft-tab="holders">持有人</button>' +
       '<button type="button" class="explorer-subtab" data-sft-tab="stats">持仓分布</button>' +
       '<button type="button" class="explorer-subtab" data-sft-tab="activity">活动</button>' +
@@ -163,7 +163,7 @@
         var it = list[0];
         var meta = metaOf(it);
         var title = explorerSftMetaTitle(meta, sft);
-        var ownerAcct = it.rpc_sft_owner || {};
+        var ownerAcct = it.owner_did || {};
         var ownerAddr = ownerAcct.address || it.owner || '';
         document.getElementById('exSftTop').innerHTML = explorerPageHeadHtml(
           'SFT · ' + title,
@@ -174,13 +174,13 @@
           '<a class="btn btn-sm" href="#explorer/sfts">全部 SFT</a>'
         );
         explorerMountCheckupBadge(document.getElementById('exSftCheckupBadge'), 'sft', sft);
-        var royalty = it.rpc_sft_royalty;
+        var royalty = it.royalty;
         var royText = (royalty && royalty.bps !== undefined && royalty.bps !== null) ? (Number(royalty.bps) / 100).toFixed(2) + '%' : '—';
         var html = explorerKpisHtml([
           { label: '持有人数', value: explorerFmtNum(it.holders) },
-          { label: 'Slots', value: explorerFmtNum(it.slots) },
+          { label: 'Class 数', value: explorerFmtNum(it.class_count) },
           { label: 'Token 数', value: explorerFmtNum(it.token_count) },
-          { label: '总价值', value: explorerFmtNum(it.total_value) },
+          { label: '总供应', value: explorerFmtNum(it.total_supply) },
           { label: '转账次数', value: explorerFmtNum(it.transfers) },
           { label: '累计转账量', value: explorerFmtNum(it.total_transfer_amounts) }
         ]);
@@ -189,9 +189,9 @@
           '<dt>属性</dt><dd>' + explorerEsc(meta.attribute || '—') + '</dd>' +
           '<dt>创建时间</dt><dd>' + explorerEsc(explorerAbsTime(explorerStampMs(it.created_stamp_ms))) + ' <span class="muted">(' + explorerEsc(explorerRelTime(explorerStampMs(it.created_stamp_ms))) + ')</span></dd>' +
           '<dt>版税</dt><dd>' + explorerEsc(royText) + (royalty && royalty.recipient ? ' → ' + partyHtml(royalty.recipient) : '') + '</dd>' +
-          '<dt>Mint 权限</dt><dd>' + partyHtml(it.rpc_sft_mint_authority) + '</dd>' +
-          '<dt>Update 权限</dt><dd>' + partyHtml(it.rpc_sft_update_authority) + '</dd>' +
-          '<dt>Freeze 权限</dt><dd>' + partyHtml(it.rpc_sft_freeze_authority) + '</dd>' +
+          '<dt>Mint 权限</dt><dd>' + partyHtml(it.mint_authority_did) + '</dd>' +
+          '<dt>Update 权限</dt><dd>' + partyHtml(it.update_authority_did) + '</dd>' +
+          '<dt>Freeze 权限</dt><dd>' + partyHtml(it.freeze_authority_did) + '</dd>' +
           '</dl>';
         document.getElementById('exSftDetail').innerHTML = '<section class="seed-panel">' + html + '</section>';
       }).catch(function (err) {
@@ -237,7 +237,7 @@
       }
       var page = tabPage;
       var path;
-      if (activeTab === 'slots') path = '/index/sft/' + enc + '/slot_list';
+      if (activeTab === 'classes') path = '/index/sft/' + enc + '/class_list';
       else if (activeTab === 'holders') path = '/index/sft/' + enc + '/holder_list';
       else if (activeTab === 'activity') path = '/index/sft/' + enc + '/activity_list';
       else path = '/index/sft/' + enc + '/token_list';
@@ -248,34 +248,34 @@
         var total = (d && d.total !== undefined && d.total !== null) ? Number(d.total) : list.length;
         if (!list.length) { box.innerHTML = explorerEmptyHtml('暂无记录'); return; }
         var html = '';
-        if (activeTab === 'slots') {
+        if (activeTab === 'classes') {
           var rows = '';
-          list.forEach(function (sl) {
-            var sm = sl.rpc_sft_slot_metadata || {};
-            var slotLink = '<a class="explorer-link" href="#explorer/sft/' + enc + '/slot/' + encodeURIComponent(sl.slot_id) + '">Slot #' + explorerEsc(sl.slot_id) + '</a>';
+          list.forEach(function (cl) {
+            var cm = cl.rpc_sft_class_metadata || {};
+            var classLink = '<a class="explorer-link" href="#explorer/sft/' + enc + '/class/' + encodeURIComponent(cl.class_id) + '">Class #' + explorerEsc(cl.class_id) + '</a>';
             rows += '<tr>' +
-              '<td>' + slotLink + '</td>' +
-              '<td>' + (sm.name ? explorerEsc(sm.name) : '<span class="muted">—</span>') +
-              (sm.attribute ? '<div class="explorer-sub">' + explorerEsc(sm.attribute) + '</div>' : '') + '</td>' +
-              '<td>' + explorerBoolPill(!!sl.rpc_sft_slot_transferable, '可转让', '不可转让') + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(sl.holders)) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(sl.token_count)) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(sl.total_value)) + '</td>' +
-              '<td>' + sftTimeCell(sl.created_stamp_ms) + '</td></tr>';
+              '<td>' + classLink + '</td>' +
+              '<td>' + (cm.name ? explorerEsc(cm.name) : '<span class="muted">—</span>') +
+              (cm.attribute ? '<div class="explorer-sub">' + explorerEsc(cm.attribute) + '</div>' : '') + '</td>' +
+              '<td>' + explorerBoolPill(!!cl.transferable, '可转让', '不可转让') + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(cl.holders)) + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(cl.token_count)) + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(cl.supply)) + '</td>' +
+              '<td>' + sftTimeCell(cl.created_stamp_ms) + '</td></tr>';
           });
-          html = explorerTableHtml(['Slot', '名称 / 属性', '转让', { label: '持有人', num: true }, { label: 'Token 数', num: true }, { label: '总价值', num: true }, '创建时间'], rows);
+          html = explorerTableHtml(['Class', '名称 / 属性', '转让', { label: '持有人', num: true }, { label: 'Token 数', num: true }, { label: '供应量', num: true }, '创建时间'], rows);
         } else if (activeTab === 'holders') {
           var rows2 = '';
           list.forEach(function (hd) {
-            var acct = hd.rpc_sft_holder || {};
+            var acct = hd.holder_did || {};
             rows2 += '<tr>' +
               '<td>' + explorerAddrLinkHtml(hd.holder, acct.alias) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(hd.slots)) + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(hd.class_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(hd.token_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(hd.total_value)) + '</td>' +
               '<td class="num">' + explorerEsc(hd.percentage !== undefined && hd.percentage !== null ? hd.percentage : '—') + '</td></tr>';
           });
-          html = explorerTableHtml(['持有人', { label: 'Slots', num: true }, { label: 'Token 数', num: true }, { label: '总价值', num: true }, { label: '占比', num: true }], rows2);
+          html = explorerTableHtml(['持有人', { label: 'Class 数', num: true }, { label: 'Token 数', num: true }, { label: '总价值', num: true }, { label: '占比', num: true }], rows2);
         } else if (activeTab === 'activity') {
           var rows3 = '';
           list.forEach(function (ac) {
@@ -287,8 +287,8 @@
               '<td>' + explorerTxLinkHtml(ac.tx_hash, true) + '</td>' +
               '<td>' + explorerBlockLinkHtml(ac.block_height) + '</td>' +
               '<td>' + explorerEsc(explorerRelTime(ts)) + '<div class="explorer-sub">' + explorerEsc(explorerAbsTime(ts)) + '</div></td>' +
-              '<td>' + sftPartyHtml(ac.from_token_id, ac.from, ac.rpc_sft_activity_from) + '</td>' +
-              '<td>' + sftPartyHtml(ac.to_token_id, ac.to, ac.rpc_sft_activity_to) + '</td>' +
+              '<td>' + sftPartyHtml(ac.from_token_id, ac.from, ac.from_did) + '</td>' +
+              '<td>' + sftPartyHtml(ac.to_token_id, ac.to, ac.to_did) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(ac.amount)) + '</td></tr>';
           });
           html = explorerTableHtml(['类型', '交易', '区块', '时间', '从', '到', { label: '数量', num: true }], rows3);
@@ -297,17 +297,17 @@
           list.forEach(function (tk) {
             var tm = tk.rpc_sft_token_metadata || {};
             var tokenLink = '<a class="explorer-link" href="#explorer/sft/' + enc + '/token/' + encodeURIComponent(tk.token_id) + '">Token #' + explorerEsc(tk.token_id) + '</a>';
-            var slotLink2 = tk.slot_id !== undefined && tk.slot_id !== null && tk.slot_id !== ''
-              ? '<a class="explorer-link" href="#explorer/sft/' + enc + '/slot/' + encodeURIComponent(tk.slot_id) + '">Slot #' + explorerEsc(tk.slot_id) + '</a>'
+            var classLink2 = tk.class_id !== undefined && tk.class_id !== null && tk.class_id !== ''
+              ? '<a class="explorer-link" href="#explorer/sft/' + enc + '/class/' + encodeURIComponent(tk.class_id) + '">Class #' + explorerEsc(tk.class_id) + '</a>'
               : '<span class="muted">—</span>';
             rows4 += '<tr>' +
               '<td>' + tokenLink + '</td>' +
-              '<td>' + slotLink2 + '</td>' +
+              '<td>' + classLink2 + '</td>' +
               '<td>' + (tm.name ? explorerEsc(tm.name) : '<span class="muted">—</span>') + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(tk.holders)) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(tk.total_value)) + '</td></tr>';
+              '<td class="num">' + explorerEsc(explorerFmtNum(tk.supply)) + '</td></tr>';
           });
-          html = explorerTableHtml(['Token', 'Slot', '名称', { label: '持有人', num: true }, { label: '总价值', num: true }], rows4);
+          html = explorerTableHtml(['Token', 'Class', '名称', { label: '持有人', num: true }, { label: '供应量', num: true }], rows4);
         }
         box.innerHTML = html + explorerPagerHtml(total, page, PAGE_SIZE);
         explorerBindPager(box, function (dir) {
@@ -328,7 +328,7 @@
     loadTab();
   }
 
-  // ---------- Slot / Token 子页 ----------
+  // ---------- Class / Token 子页 ----------
   function renderSub(route, routeSeq) {
     var seq = ++_seq;
     var root = document.getElementById('explorerView');
@@ -337,27 +337,27 @@
     var sft = String(route.sft || '').trim();
     var enc = encodeURIComponent(sft);
     var subId = String(route.subId || '').trim();
-    var isSlot = route.sub === 'slot';
+    var isClass = route.sub === 'class';
     var isToken = route.sub === 'token';
-    if (!sft || (!isSlot && !isToken) || !subId) { explorerGo('#explorer/sft/' + enc); return; }
-    var activeTab = isSlot ? 'tokens' : 'holders';
+    if (!sft || (!isClass && !isToken) || !subId) { explorerGo('#explorer/sft/' + enc); return; }
+    var activeTab = isClass ? 'tokens' : 'holders';
     var tabPage = 1;
     var PAGE_SIZE = 15;
     var backHref = '#explorer/sft/' + enc;
 
-    var tabsHtml = isSlot
-      ? '<button type="button" class="explorer-subtab active" data-sftsub-tab="tokens">Slot 内 Token</button>' +
-        '<button type="button" class="explorer-subtab" data-sftsub-tab="holders">Slot 持有人</button>'
+    var tabsHtml = isClass
+      ? '<button type="button" class="explorer-subtab active" data-sftsub-tab="tokens">Class 内 Token</button>' +
+        '<button type="button" class="explorer-subtab" data-sftsub-tab="holders">Class 持有人</button>'
       : '<button type="button" class="explorer-subtab active" data-sftsub-tab="holders">持有人</button>' +
         '<button type="button" class="explorer-subtab" data-sftsub-tab="activity">活动</button>';
 
     root.innerHTML =
       '<div id="exSftSubTop">' + explorerPageHeadHtml(
-        (isSlot ? 'Slot #' : 'Token #') + subId,
+        (isClass ? 'Class #' : 'Token #') + subId,
         'SFT <a class="explorer-link" href="' + backHref + '">' + explorerEsc(explorerAddrShort(sft)) + '</a>',
         '<a class="btn btn-sm" href="' + backHref + '">← 返回 SFT 详情</a>'
       ) + '</div>' +
-      '<div id="exSftSubDetail">' + (isSlot ? explorerSkeletonHtml(2) : '') + '</div>' +
+      '<div id="exSftSubDetail">' + (isClass ? explorerSkeletonHtml(2) : '') + '</div>' +
       '<section class="seed-panel"><div class="explorer-subtabs" id="exSftSubTabs">' + tabsHtml + '</div>' +
       '<div id="exSftSubBody">' + explorerSkeletonHtml(5) + '</div></section>';
 
@@ -374,33 +374,33 @@
       loadTab();
     });
 
-    // Slot 信息：在 slot_list 里找对应 slot_id（单集合 slot 通常不超过一页）
-    if (isSlot) {
-      scanFetch('/index/sft/' + enc + '/slot_list', { page: 1, page_size: 100 }).then(function (d) {
+    // Class 信息：在 class_list 里找对应 class_id（单集合 class 通常不超过一页）
+    if (isClass) {
+      scanFetch('/index/sft/' + enc + '/class_list', { page: 1, page_size: 100 }).then(function (d) {
         if (stale()) return;
         var list = (d && d.list) || [];
-        var sl = null;
-        list.forEach(function (x) { if (String(x.slot_id) === subId) sl = x; });
+        var cl = null;
+        list.forEach(function (x) { if (String(x.class_id) === subId) cl = x; });
         var el = document.getElementById('exSftSubDetail');
         if (!el) return;
-        if (!sl) { el.innerHTML = ''; return; }
-        var sm = sl.rpc_sft_slot_metadata || {};
+        if (!cl) { el.innerHTML = ''; return; }
+        var cm = cl.rpc_sft_class_metadata || {};
         document.getElementById('exSftSubTop').innerHTML = explorerPageHeadHtml(
-          'Slot #' + sl.slot_id + (sm.name ? ' · ' + sm.name : ''),
+          'Class #' + cl.class_id + (cm.name ? ' · ' + cm.name : ''),
           'SFT <a class="explorer-link" href="' + backHref + '">' + explorerEsc(explorerAddrShort(sft)) + '</a>',
           '<a class="btn btn-sm" href="' + backHref + '">← 返回 SFT 详情</a>'
         );
         el.innerHTML = '<section class="seed-panel">' +
           explorerKpisHtml([
-            { label: '持有人', value: explorerFmtNum(sl.holders) },
-            { label: 'Token 数', value: explorerFmtNum(sl.token_count) },
-            { label: '总价值', value: explorerFmtNum(sl.total_value) },
-            { label: '可转让', value: sl.rpc_sft_slot_transferable ? '是' : '否' }
+            { label: '持有人', value: explorerFmtNum(cl.holders) },
+            { label: 'Token 数', value: explorerFmtNum(cl.token_count) },
+            { label: '供应量', value: explorerFmtNum(cl.supply) },
+            { label: '可转让', value: cl.transferable ? '是' : '否' }
           ]) +
           '<dl class="explorer-kv">' +
-          '<dt>Slot 名称</dt><dd>' + explorerEsc(sm.name || '—') + '</dd>' +
-          '<dt>属性</dt><dd>' + explorerEsc(sm.attribute || '—') + '</dd>' +
-          '<dt>创建时间</dt><dd>' + explorerEsc(explorerAbsTime(explorerStampMs(sl.created_stamp_ms))) + ' <span class="muted">(' + explorerEsc(explorerRelTime(explorerStampMs(sl.created_stamp_ms))) + ')</span></dd>' +
+          '<dt>Class 名称</dt><dd>' + explorerEsc(cm.name || '—') + '</dd>' +
+          '<dt>属性</dt><dd>' + explorerEsc(cm.attribute || '—') + '</dd>' +
+          '<dt>创建时间</dt><dd>' + explorerEsc(explorerAbsTime(explorerStampMs(cl.created_stamp_ms))) + ' <span class="muted">(' + explorerEsc(explorerRelTime(explorerStampMs(cl.created_stamp_ms))) + ')</span></dd>' +
           '</dl></section>';
       }).catch(function (err) {
         if (stale()) return;
@@ -415,9 +415,9 @@
       box.innerHTML = explorerSkeletonHtml(5);
       var page = tabPage;
       var path;
-      if (isSlot) path = activeTab === 'tokens'
-        ? '/index/sft/' + enc + '/slot/' + encodeURIComponent(subId) + '/token_list'
-        : '/index/sft/' + enc + '/slot/' + encodeURIComponent(subId) + '/holder_list';
+      if (isClass) path = activeTab === 'tokens'
+        ? '/index/sft/' + enc + '/class/' + encodeURIComponent(subId) + '/token_list'
+        : '/index/sft/' + enc + '/class/' + encodeURIComponent(subId) + '/holder_list';
       else path = activeTab === 'holders'
         ? '/index/sft/' + enc + '/token/' + encodeURIComponent(subId) + '/holder_list'
         : '/index/sft/' + enc + '/token/' + encodeURIComponent(subId) + '/activity_list';
@@ -428,7 +428,7 @@
         var total = (d && d.total !== undefined && d.total !== null) ? Number(d.total) : list.length;
         if (!list.length) { box.innerHTML = explorerEmptyHtml('暂无记录'); return; }
         var html = '';
-        if (isSlot && activeTab === 'tokens') {
+        if (isClass && activeTab === 'tokens') {
           var rows = '';
           list.forEach(function (tk) {
             var tm = tk.rpc_sft_token_metadata || {};
@@ -436,32 +436,32 @@
               '<td><a class="explorer-link" href="#explorer/sft/' + enc + '/token/' + encodeURIComponent(tk.token_id) + '">Token #' + explorerEsc(tk.token_id) + '</a></td>' +
               '<td>' + (tm.name ? explorerEsc(tm.name) : '<span class="muted">—</span>') + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(tk.holders)) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(tk.total_value)) + '</td></tr>';
+              '<td class="num">' + explorerEsc(explorerFmtNum(tk.supply)) + '</td></tr>';
           });
-          html = explorerTableHtml(['Token', '名称', { label: '持有人', num: true }, { label: '总价值', num: true }], rows);
-        } else if (isSlot && activeTab === 'holders') {
+          html = explorerTableHtml(['Token', '名称', { label: '持有人', num: true }, { label: '供应量', num: true }], rows);
+        } else if (isClass && activeTab === 'holders') {
           var rows2 = '';
           list.forEach(function (hd) {
-            var acct = hd.rpc_sft_slot_holder || {};
+            var acct = hd.holder_did || {};
             rows2 += '<tr>' +
               '<td>' + explorerAddrLinkHtml(hd.holder, acct.alias) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(hd.token_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(hd.total_value)) + '</td></tr>';
           });
           html = explorerTableHtml(['持有人', { label: 'Token 数', num: true }, { label: '总价值', num: true }], rows2);
-        } else if (!isSlot && activeTab === 'holders') {
+        } else if (!isClass && activeTab === 'holders') {
           var rows3 = '';
           list.forEach(function (hd) {
-            var acct = hd.rpc_sft_token_holder || {};
+            var acct = hd.holder_did || {};
             rows3 += '<tr>' +
-              '<td>' + (hd.slot_id !== undefined && hd.slot_id !== null
-                ? '<a class="explorer-link" href="#explorer/sft/' + enc + '/slot/' + encodeURIComponent(hd.slot_id) + '">Slot #' + explorerEsc(hd.slot_id) + '</a>'
+              '<td>' + (hd.class_id !== undefined && hd.class_id !== null
+                ? '<a class="explorer-link" href="#explorer/sft/' + enc + '/class/' + encodeURIComponent(hd.class_id) + '">Class #' + explorerEsc(hd.class_id) + '</a>'
                 : '<span class="muted">—</span>') + '</td>' +
               '<td>' + explorerAddrLinkHtml(hd.holder, acct.alias) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(hd.amount)) + '</td>' +
               '<td class="num">' + explorerEsc(hd.percentage !== undefined && hd.percentage !== null ? hd.percentage : '—') + '</td></tr>';
           });
-          html = explorerTableHtml(['Slot', '持有人', { label: '数量', num: true }, { label: '占比', num: true }], rows3);
+          html = explorerTableHtml(['Class', '持有人', { label: '数量', num: true }, { label: '占比', num: true }], rows3);
         } else {
           var rows4 = '';
           list.forEach(function (ac) {
@@ -473,8 +473,8 @@
               '<td>' + explorerTxLinkHtml(ac.tx_hash, true) + '</td>' +
               '<td>' + explorerBlockLinkHtml(ac.block_height) + '</td>' +
               '<td>' + explorerEsc(explorerRelTime(ts)) + '<div class="explorer-sub">' + explorerEsc(explorerAbsTime(ts)) + '</div></td>' +
-              '<td>' + sftPartyHtml(ac.from_token_id, ac.from, ac.rpc_sft_activity_from) + '</td>' +
-              '<td>' + sftPartyHtml(ac.to_token_id, ac.to, ac.rpc_sft_activity_to) + '</td>' +
+              '<td>' + sftPartyHtml(ac.from_token_id, ac.from, ac.from_did) + '</td>' +
+              '<td>' + sftPartyHtml(ac.to_token_id, ac.to, ac.to_did) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(ac.amount)) + '</td></tr>';
           });
           html = explorerTableHtml(['类型', '交易', '区块', '时间', '从', '到', { label: '数量', num: true }], rows4);

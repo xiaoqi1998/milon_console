@@ -49,15 +49,15 @@
   // local: {symbol, slotCount, tokenCount, address}；remoteItem: sft_list 的 list[0] 或 null
   function explorerCheckCompareSft(local, remoteItem) {
     if (!remoteItem) return { status: 'miss', detail: 'scan 索引未收录该 SFT 地址' };
-    var meta = remoteItem.rpc_sft_metadata || {};
+    var meta = remoteItem.sft_metadata || {};
     var diffs = [];
     if (local.symbol && !meta.symbol) diffs.push('索引元数据缺少符号');
     else if (local.symbol && meta.symbol && String(local.symbol) !== String(meta.symbol)) {
       diffs.push('符号 本地 ' + local.symbol + ' ≠ 索引 ' + meta.symbol);
     }
-    if (local.slotCount !== undefined && remoteItem.slots !== undefined && remoteItem.slots !== null &&
-      Number(local.slotCount) !== Number(remoteItem.slots)) {
-      diffs.push('Slots 本地 ' + local.slotCount + ' ≠ 索引 ' + remoteItem.slots);
+    if (local.slotCount !== undefined && remoteItem.class_count !== undefined && remoteItem.class_count !== null &&
+      Number(local.slotCount) !== Number(remoteItem.class_count)) {
+      diffs.push('Class 本地 ' + local.slotCount + ' ≠ 索引 ' + remoteItem.class_count);
     }
     if (local.tokenCount !== undefined && remoteItem.token_count !== undefined && remoteItem.token_count !== null &&
       Number(local.tokenCount) !== Number(remoteItem.token_count)) {
@@ -66,7 +66,7 @@
     if (diffs.length) return { status: 'warn', detail: diffs.join('；') };
     return {
       status: 'ok',
-      detail: '已收录 · slots ' + remoteItem.slots + ' · token ' + remoteItem.token_count
+      detail: '已收录 · classes ' + remoteItem.class_count + ' · token ' + remoteItem.token_count
     };
   }
 

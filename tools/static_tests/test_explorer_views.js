@@ -98,9 +98,9 @@ check('核对-代币 精度差异', explorerCheckCompareToken({ symbol: 'ST01', 
 check('核对-代币 元数据缺符号', explorerCheckCompareToken({ symbol: 'ST01', decimals: 6 }, { rpc_token_metadata: {} }).status === 'warn');
 check('核对-代币 合规代币 decimals 为空不误报', explorerCheckCompareToken({ symbol: 'C1', name: '', decimals: null }, { rpc_token_metadata: { symbol: 'C1', decimals: 6 } }).status === 'ok');
 check('核对-代币 未收录', explorerCheckCompareToken({ symbol: 'ST01' }, null).status === 'miss');
-check('核对-SFT 一致', explorerCheckCompareSft({ symbol: 'SS10', slotCount: 10, tokenCount: 203 }, { rpc_sft_metadata: { symbol: 'SS10' }, slots: 10, token_count: 203 }).status === 'ok');
-check('核对-SFT slots 差异', explorerCheckCompareSft({ symbol: 'SS10', slotCount: 9, tokenCount: 203 }, { rpc_sft_metadata: { symbol: 'SS10' }, slots: 10, token_count: 203 }).status === 'warn');
-check('核对-SFT token 数差异', explorerCheckCompareSft({ symbol: 'SS10', slotCount: 10, tokenCount: 200 }, { rpc_sft_metadata: { symbol: 'SS10' }, slots: 10, token_count: 203 }).status === 'warn');
+check('核对-SFT 一致', explorerCheckCompareSft({ symbol: 'SS10', slotCount: 10, tokenCount: 203 }, { sft_metadata: { symbol: 'SS10' }, class_count: 10, token_count: 203 }).status === 'ok');
+check('核对-SFT class_count 差异', explorerCheckCompareSft({ symbol: 'SS10', slotCount: 9, tokenCount: 203 }, { sft_metadata: { symbol: 'SS10' }, class_count: 10, token_count: 203 }).status === 'warn');
+check('核对-SFT token 数差异', explorerCheckCompareSft({ symbol: 'SS10', slotCount: 10, tokenCount: 200 }, { sft_metadata: { symbol: 'SS10' }, class_count: 10, token_count: 203 }).status === 'warn');
 check('核对-SFT 未收录', explorerCheckCompareSft({ symbol: 'SS10' }, null).status === 'miss');
 
 // 并发池：全部任务都执行且结果按序

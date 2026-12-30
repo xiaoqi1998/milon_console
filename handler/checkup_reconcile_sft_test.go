@@ -13,19 +13,19 @@ func newFakeSFTHappyScan(defaultTokenCount any) map[string]any {
 	return map[string]any{
 		"/index/sft_list": map[string]any{"list": []any{
 			map[string]any{
-				"sft": "SFT1", "slots": json.Number("1"), "token_count": json.Number("2"),
+				"sft": "SFT1", "class_count": json.Number("1"), "token_count": json.Number("2"),
 				"total_supply": json.Number("207"),
 			},
 		}},
-		"/index/sft/SFT1/slot_list": map[string]any{"list": []any{
+		"/index/sft/SFT1/class_list": map[string]any{"list": []any{
 			map[string]any{
-				"slot_id":                   json.Number("1"),
-				"token_count":               defaultTokenCount,
-				"rpc_sft_slot_transferable": true,
-				"rpc_sft_slot_metadata":     map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"},
+				"class_id":               json.Number("1"),
+				"token_count":            defaultTokenCount,
+				"transferable":           true,
+				"rpc_sft_class_metadata": map[string]any{"name": "Class1", "symbol": "C1", "cover_url": "u"},
 			},
 		}},
-		"/index/sft/SFT1/slot/1/token_list": map[string]any{
+		"/index/sft/SFT1/class/1/token_list": map[string]any{
 			"list":  []any{map[string]any{"token_id": json.Number("1")}, map[string]any{"token_id": json.Number("2")}},
 			"total": json.Number("2"),
 		},
@@ -55,7 +55,7 @@ func newFakeSFTReader() *fakeCheckupReader {
 			case "TotalBalanceOf":
 				return uint64(100), nil
 			case "ClassMetadata":
-				return map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"}, nil
+				return map[string]any{"name": "Class1", "symbol": "C1", "cover_url": "u"}, nil
 			case "IsClassTransferable":
 				return true, nil
 			case "BalanceOf":
@@ -81,11 +81,11 @@ func TestReconcileSFTsHappyPath(t *testing.T) {
 	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
 
 	assertItem(t, items, "L2.sft.SFT1.total_supply", CheckupStatusPass, "")
-	assertItem(t, items, "L2.sft.SFT1.slot_count", CheckupStatusPass, "")
+	assertItem(t, items, "L2.sft.SFT1.class_count", CheckupStatusPass, "")
 	assertItem(t, items, "L2.sft.SFT1.token_count", CheckupStatusPass, "")
 	assertItem(t, items, "L2.sft.SFT1.total_balance_of", CheckupStatusPass, "")
-	assertItem(t, items, "L2.sft.SFT1.slot.1.token_count", CheckupStatusPass, "")
-	assertItem(t, items, "L2.sft.SFT1.slot.1.meta", CheckupStatusPass, "")
+	assertItem(t, items, "L2.sft.SFT1.class.1.token_count", CheckupStatusPass, "")
+	assertItem(t, items, "L2.sft.SFT1.class.1.meta", CheckupStatusPass, "")
 	assertItem(t, items, "L2.sft.SFT1.token_holder_balance.1.H1", CheckupStatusPass, "")
 	assertItem(t, items, "L2.sft.SFT1.token_holder_balance.2.H2", CheckupStatusPass, "")
 }
@@ -121,17 +121,30 @@ func TestReconcileSFTsTotalSupplyNotReadySkip(t *testing.T) {
 	}
 }
 
-func TestReconcileSFTsSlotTokenCountMismatchDirty(t *testing.T) {
+// sft_list 缺新字段 total_supply 时不得拿旧 total_value 兜底判定通过。
+func TestReconcileSFTsTotalSupplyDoesNotFallbackToTotalValue(t *testing.T) {
 	shrinkCheckupReconcileDelay(t)
-	routes := newFakeSFTHappyScan(json.Number("5")) // slot_list 说 5 个 token
-	routes["/index/sft/SFT1/slot/1/token_list"] = map[string]any{
+	routes := newFakeSFTHappyScan(json.Number("2"))
+	routes["/index/sft_list"] = map[string]any{"list": []any{
+		map[string]any{"sft": "SFT1", "class_count": json.Number("1"), "token_count": json.Number("2"), "total_value": json.Number("207")},
+	}}
+	newFakeCheckupScan(t, routes)
+	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
+	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
+
+	assertItem(t, items, "L2.sft.SFT1.total_supply", CheckupStatusSkip, "")
+}
+
+func TestReconcileSFTsClassTokenCountMismatchDirty(t *testing.T) {
+	shrinkCheckupReconcileDelay(t)
+	routes := newFakeSFTHappyScan(json.Number("5")) // class_list 说 5 个 token
+	routes["/index/sft/SFT1/class/1/token_list"] = map[string]any{
 		"list": []any{map[string]any{"token_id": json.Number("1")}, map[string]any{"token_id": json.Number("2")}},
 		// 不给 total → 回退 len(list)=2,与 5 不一致
 	}
-	// token_count 顶层自洽改成 5 以免干扰
 	routes["/index/sft_list"] = map[string]any{"list": []any{
 		map[string]any{
-			"sft": "SFT1", "slots": json.Number("1"), "token_count": json.Number("5"),
+			"sft": "SFT1", "class_count": json.Number("1"), "token_count": json.Number("5"),
 			"total_supply": json.Number("207"),
 		},
 	}}
@@ -139,7 +152,7 @@ func TestReconcileSFTsSlotTokenCountMismatchDirty(t *testing.T) {
 	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
 	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
 
-	it := assertItem(t, items, "L2.sft.SFT1.slot.1.token_count", CheckupStatusFail, CheckupCatDirty)
+	it := assertItem(t, items, "L2.sft.SFT1.class.1.token_count", CheckupStatusFail, CheckupCatDirty)
 	if it.Evidence["onchain"] != "5" || it.Evidence["index"] != "2" {
 		t.Fatalf("evidence 原值不对: %+v", it.Evidence)
 	}
@@ -154,17 +167,16 @@ func TestReconcileSFTsHolderSampleLimit(t *testing.T) {
 		})
 	}
 	routes := newFakeSFTHappyScan(json.Number("1"))
-	routes["/index/sft/SFT1/slot_list"] = map[string]any{"list": []any{
+	routes["/index/sft/SFT1/class_list"] = map[string]any{"list": []any{
 		map[string]any{
-			"slot_id": json.Number("1"), "token_count": json.Number("1"),
-			"rpc_sft_slot_transferable": true,
-			"rpc_sft_slot_metadata":     map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"},
+			"class_id": json.Number("1"), "token_count": json.Number("1"), "transferable": true,
+			"rpc_sft_class_metadata": map[string]any{"name": "Class1", "symbol": "C1", "cover_url": "u"},
 		},
 	}}
 	routes["/index/sft_list"] = map[string]any{"list": []any{
-		map[string]any{"sft": "SFT1", "slots": json.Number("1"), "token_count": json.Number("1"), "total_supply": json.Number("207")},
+		map[string]any{"sft": "SFT1", "class_count": json.Number("1"), "token_count": json.Number("1"), "total_supply": json.Number("207")},
 	}}
-	routes["/index/sft/SFT1/slot/1/token_list"] = map[string]any{
+	routes["/index/sft/SFT1/class/1/token_list"] = map[string]any{
 		"list": []any{map[string]any{"token_id": json.Number("1")}}, "total": json.Number("1"),
 	}
 	routes["/index/sft/SFT1/token/1/holder_list"] = map[string]any{"list": holdersArr}
@@ -194,61 +206,77 @@ func TestReconcileSFTsHolderSampleLimit(t *testing.T) {
 	assertItem(t, items, "L2.sft.SFT1.token_holder_balance.1.H1", CheckupStatusPass, "")
 }
 
-func TestReconcileSFTsSlotListScanDownAPIError(t *testing.T) {
+func TestReconcileSFTsClassListScanDownAPIError(t *testing.T) {
 	shrinkCheckupReconcileDelay(t)
-	// sft_list ok, slot_list 502
 	newFakeCheckupScan(t, map[string]any{
 		"/index/sft_list": map[string]any{"list": []any{
-			map[string]any{"sft": "SFT1", "slots": json.Number("1"), "token_count": json.Number("2"), "total_supply": json.Number("207")},
+			map[string]any{"sft": "SFT1", "class_count": json.Number("1"), "token_count": json.Number("2"), "total_supply": json.Number("207")},
 		}},
 	})
 	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
 	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
-	it := assertItem(t, items, "L2.sft.SFT1.slot_list", CheckupStatusFail, CheckupCatUpstream)
+	it := assertItem(t, items, "L2.sft.SFT1.class_list", CheckupStatusFail, CheckupCatUpstream)
 	if it.Evidence["error"] == nil {
 		t.Fatalf("应带 error evidence: %+v", it.Evidence)
 	}
 	assertItem(t, items, "L2.sft.SFT1.token_holder_balance", CheckupStatusFail, CheckupCatUpstream)
 }
 
-// TestReconcileSFTsSlotMetaNewTransferableField 复现 2026-12-21 体检误报:
-// 索引槽位接口已把 rpc_sft_slot_transferable 改名为顶层 transferable,
-// 体检读旧字段拿到空值 → 10 个 SFT × 10 槽位共 100 条 slot meta 全被判脏数据。
-func TestReconcileSFTsSlotMetaNewTransferableField(t *testing.T) {
+func TestReconcileSFTsClassMetaTopLevelTransferable(t *testing.T) {
 	shrinkCheckupReconcileDelay(t)
 	routes := newFakeSFTHappyScan(json.Number("2"))
-	routes["/index/sft/SFT1/slot_list"] = map[string]any{"list": []any{
+	routes["/index/sft/SFT1/class_list"] = map[string]any{"list": []any{
 		map[string]any{
-			"slot_id":               json.Number("1"),
-			"token_count":           json.Number("2"),
-			"transferable":          true, // 新版顶层字段(旧字段已下线)
-			"rpc_sft_slot_metadata": map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"},
+			"class_id": json.Number("1"), "token_count": json.Number("2"),
+			"transferable": true, "rpc_sft_class_metadata": map[string]any{"name": "Class1", "symbol": "C1", "cover_url": "u"},
 		},
 	}}
 	newFakeCheckupScan(t, routes)
 	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
 	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
-	it := assertItem(t, items, "L2.sft.SFT1.slot.1.meta", CheckupStatusPass, "")
-	if checkupScalarText(it.Evidence["index"]) != "transferable=true;name=Slot1;symbol=S1;cover_url=u" {
-		t.Fatalf("索引侧应读到新字段 transferable: %+v", it.Evidence)
+	it := assertItem(t, items, "L2.sft.SFT1.class.1.meta", CheckupStatusPass, "")
+	if checkupScalarText(it.Evidence["index"]) != "transferable=true;name=Class1;symbol=C1;cover_url=u" {
+		t.Fatalf("索引侧应读到新字段 transferable 与 class metadata: %+v", it.Evidence)
 	}
 }
 
-// TestReconcileSFTsSlotMetaTransferableMismatchDirty 新字段读到但真不一致时仍要报脏数据
-// (防止「改成新字段后一律 pass」把真实差异盖掉)。
-func TestReconcileSFTsSlotMetaTransferableMismatchDirty(t *testing.T) {
+func TestReconcileSFTsClassMetaTransferableMismatchDirty(t *testing.T) {
 	shrinkCheckupReconcileDelay(t)
 	routes := newFakeSFTHappyScan(json.Number("2"))
-	routes["/index/sft/SFT1/slot_list"] = map[string]any{"list": []any{
+	routes["/index/sft/SFT1/class_list"] = map[string]any{"list": []any{
 		map[string]any{
-			"slot_id":               json.Number("1"),
-			"token_count":           json.Number("2"),
-			"transferable":          false, // 链上 IsClassTransferable=true
-			"rpc_sft_slot_metadata": map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"},
+			"class_id": json.Number("1"), "token_count": json.Number("2"),
+			"transferable": false, "rpc_sft_class_metadata": map[string]any{"name": "Class1", "symbol": "C1", "cover_url": "u"},
 		},
 	}}
 	newFakeCheckupScan(t, routes)
 	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
 	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
-	assertItem(t, items, "L2.sft.SFT1.slot.1.meta", CheckupStatusFail, CheckupCatDirty)
+	assertItem(t, items, "L2.sft.SFT1.class.1.meta", CheckupStatusFail, CheckupCatDirty)
+}
+
+func TestSFTCheckupMatrixUsesClassScanEndpoints(t *testing.T) {
+	foundClassCount, foundClassMeta := false, false
+	for _, row := range checkupFieldMatrix {
+		if row.Object != "sft" {
+			continue
+		}
+		switch row.Field {
+		case "class_count":
+			foundClassCount = true
+			if row.Index != "/index/sft/{s}/class_list" {
+				t.Fatalf("class_count Index = %q", row.Index)
+			}
+		case "class_meta":
+			foundClassMeta = true
+			if row.Index != "class_list 的 rpc_sft_class_metadata / transferable" {
+				t.Fatalf("class_meta Index = %q", row.Index)
+			}
+		case "slot_count", "slot_meta":
+			t.Fatalf("SFT 矩阵仍暴露旧字段 %s", row.Field)
+		}
+	}
+	if !foundClassCount || !foundClassMeta {
+		t.Fatalf("SFT 矩阵缺少 class_count/class_meta: found=%v/%v", foundClassCount, foundClassMeta)
+	}
 }

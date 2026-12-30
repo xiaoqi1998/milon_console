@@ -235,7 +235,7 @@ func scanPickExact(data json.RawMessage, key, want string) (json.RawMessage, boo
 // ==================== 1. explorer_overview ====================
 
 type explorerOverviewArgs struct {
-	Part string `json:"part,omitempty" jsonschema:"统计口径（缺省 home）：home 全链概览（交易/区块/账户/TPS 峰值/24h 新增） | tps TPS 曲线 | token 代币统计 | sft SFT 统计 | tx 交易统计 | account 账户统计 | validator 验证者概览 | did DID 概览 | tx_daily 交易日增 | token_daily 代币日增 | transfer_daily 转账日增 | sft_slot_daily SFT 新增 slot 日增"`
+	Part string `json:"part,omitempty" jsonschema:"统计口径（缺省 home）：home 全链概览（交易/区块/账户/TPS 峰值/24h 新增） | tps TPS 曲线 | token 代币统计 | sft SFT 统计 | tx 交易统计 | account 账户统计 | validator 验证者概览 | did DID 概览 | tx_daily 交易日增 | token_daily 代币日增 | transfer_daily 转账日增 | sft_token_daily SFT token 日增统计（token_amount_date_stats）"`
 	Min  int    `json:"min,omitempty" jsonschema:"可选：part 为 tps 时的时间范围（分钟），缺省由索引决定"`
 	Day  string `json:"day,omitempty" jsonschema:"可选：*_daily 口径的日期 YYYY-MM-DD，缺省由索引决定"`
 }
@@ -273,10 +273,10 @@ func explorerOverviewCall(ctx context.Context, a explorerOverviewArgs) (json.Raw
 		path = "/index/token/date_stats"
 	case "transfer_daily":
 		path = "/index/token/transfer_date_stats"
-	case "sft_slot_daily":
-		path = "/index/sft/new_slot_date_stats"
+	case "sft_token_daily":
+		path = "/index/sft/token_amount_date_stats"
 	default:
-		return scanBadArgs("未知 part「" + a.Part + "」，可用：home/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_slot_daily")
+		return scanBadArgs("未知 part「" + a.Part + "」，可用：home/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_token_daily")
 	}
 	if strings.HasSuffix(part, "_daily") && strings.TrimSpace(a.Day) != "" {
 		q.Set("day", strings.TrimSpace(a.Day))
@@ -428,10 +428,10 @@ func explorerTokenCall(ctx context.Context, a explorerTokenArgs) (json.RawMessag
 
 type explorerSftArgs struct {
 	Sft      string `json:"sft,omitempty" jsonschema:"SFT 地址：除 view 为 list 外必填"`
-	View     string `json:"view,omitempty" jsonschema:"视图（缺省：传了 传入 sft 取 info，否则 list）：list SFT 分页列表 | info SFT 详情（名称/符号/持有人/slot/token/总量/转账/版税/权限，按列表精确匹配） | slots slot 列表 | holders 持有人列表 | holder_stats 持有人分布 | activities 活动记录 | tokens token 列表 | slot_holders 某 slot 持有人（需 slot） | slot_tokens 某 slot token 列表（需 slot） | token_holders 某 token 持有人（需 token_id） | token_activities 某 token 活动（需 token_id）"`
-	Slot     string `json:"slot,omitempty" jsonschema:"可选：slot 编号（slot_holders/slot_tokens 必填路径参数；slots/tokens 作 slot_id 过滤）"`
-	TokenId  string `json:"token_id,omitempty" jsonschema:"可选：token id（token_holders/token_activities 必填路径参数；tokens/slot_tokens 作过滤）"`
-	Holder   string `json:"holder,omitempty" jsonschema:"可选：按持有人地址过滤（holders/slot_holders/token_holders）"`
+	View     string `json:"view,omitempty" jsonschema:"视图（缺省：传了 sft 取 info，否则 list）：list SFT 分页列表 | info SFT 详情（名称/符号/持有人/class/token/总量/转账/版税/权限，按列表精确匹配） | classes class 列表 | holders 持有人列表 | holder_stats 持有人分布 | activities 活动记录 | tokens token 列表 | class_holders 某 class 持有人（需 class） | class_tokens 某 class token 列表（需 class） | token_holders 某 token 持有人（需 token_id） | token_activities 某 token 活动（需 token_id）"`
+	Class    string `json:"class,omitempty" jsonschema:"可选：class 编号（class_holders/class_tokens 必填路径参数；classes/tokens 作 class_id 过滤）"`
+	TokenId  string `json:"token_id,omitempty" jsonschema:"可选：token id（token_holders/token_activities 必填路径参数；tokens/class_tokens 作过滤）"`
+	Holder   string `json:"holder,omitempty" jsonschema:"可选：按持有人地址过滤（holders/class_holders/token_holders）"`
 	Page     int    `json:"page,omitempty" jsonschema:"可选：页码（从 1 起，缺省 1）"`
 	PageSize int    `json:"page_size,omitempty" jsonschema:"可选：每页条数（缺省 20，建议 ≤100）"`
 }
@@ -446,7 +446,7 @@ func explorerSftCall(ctx context.Context, a explorerSftArgs) (json.RawMessage, i
 			view = "info"
 		}
 	}
-	slot := strings.TrimSpace(a.Slot)
+	classID := strings.TrimSpace(a.Class)
 	tokenID := strings.TrimSpace(a.TokenId)
 	holder := strings.TrimSpace(a.Holder)
 	q := scanPageParams(a.Page, a.PageSize)
@@ -474,16 +474,16 @@ func explorerSftCall(ctx context.Context, a explorerSftArgs) (json.RawMessage, i
 			return nil, 404, "scan 索引未找到该 SFT（可能尚未被索引）: " + sft, false
 		}
 		return item, 0, "ok", true
-	case "slots", "holders", "holder_stats", "activities", "tokens":
+	case "classes", "holders", "holder_stats", "activities", "tokens":
 		if sft == "" {
 			return scanBadArgs("view=" + view + " 须传 sft（SFT 地址）")
 		}
 		switch view {
-		case "slots":
-			if slot != "" {
-				q.Set("slot_id", slot)
+		case "classes":
+			if classID != "" {
+				q.Set("class_id", classID)
 			}
-			return scanFetch(ctx, base+"/slot_list", q)
+			return scanFetch(ctx, base+"/class_list", q)
 		case "holders":
 			if holder != "" {
 				q.Set("holder", holder)
@@ -494,29 +494,29 @@ func explorerSftCall(ctx context.Context, a explorerSftArgs) (json.RawMessage, i
 		case "activities":
 			return scanFetch(ctx, base+"/activity_list", q)
 		case "tokens":
-			if slot != "" {
-				q.Set("slot_id", slot)
+			if classID != "" {
+				q.Set("class_id", classID)
 			}
 			if tokenID != "" {
 				q.Set("token_id", tokenID)
 			}
 			return scanFetch(ctx, base+"/token_list", q)
 		}
-	case "slot_holders", "slot_tokens":
+	case "class_holders", "class_tokens":
 		if sft == "" {
 			return scanBadArgs("view=" + view + " 须传 sft（SFT 地址）")
 		}
-		if slot == "" || !scanDigits(slot) {
-			return scanBadArgs("view=" + view + " 须传 slot（十进制 slot 编号）")
+		if classID == "" || !scanDigits(classID) {
+			return scanBadArgs("view=" + view + " 须传 class（十进制 class 编号）")
 		}
-		sub := map[string]string{"slot_holders": "holder_list", "slot_tokens": "token_list"}[view]
-		if view == "slot_holders" && holder != "" {
+		sub := map[string]string{"class_holders": "holder_list", "class_tokens": "token_list"}[view]
+		if view == "class_holders" && holder != "" {
 			q.Set("holder", holder)
 		}
-		if view == "slot_tokens" && tokenID != "" {
+		if view == "class_tokens" && tokenID != "" {
 			q.Set("token_id", tokenID)
 		}
-		return scanFetch(ctx, base+"/slot/"+slot+"/"+sub, q)
+		return scanFetch(ctx, base+"/class/"+classID+"/"+sub, q)
 	case "token_holders", "token_activities":
 		if sft == "" {
 			return scanBadArgs("view=" + view + " 须传 sft（SFT 地址）")
@@ -530,7 +530,7 @@ func explorerSftCall(ctx context.Context, a explorerSftArgs) (json.RawMessage, i
 		}
 		return scanFetch(ctx, base+"/token/"+tokenID+"/"+sub, q)
 	}
-	return scanBadArgs("未知 view「" + a.View + "」，可用：list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities")
+	return scanBadArgs("未知 view「" + a.View + "」，可用：list/info/classes/holders/holder_stats/activities/tokens/class_holders/class_tokens/token_holders/token_activities")
 }
 
 // ==================== 7. explorer_validators ====================
@@ -644,7 +644,7 @@ func registerExplorerTools(srv *mcp.Server) {
 		"代币浏览（scan 索引，只读）：代币分页列表、单代币详情（元数据/供应/持有人数/验证/合规）、持有人列表、转账记录、交易记录；按 view 切换（传 token 缺省 info，不传缺省 list）",
 		"/index/token/{token}/*", explorerTokenCall)
 	registerScanTool[explorerSftArgs](srv, "explorer_sft",
-		"SFT 浏览（scan 索引，只读）：SFT 分页列表与详情（元数据/版税/权限）、slot 与 token 列表、持有人及分布、活动记录、slot/token 维度下钻；按 view 切换（传 sft 缺省 info，不传缺省 list）",
+		"SFT 浏览（scan 索引，只读）：SFT 分页列表与详情（元数据/版税/权限）、class 与 token 列表、持有人及分布、活动记录、class/token 维度下钻；按 view 切换（传 sft 缺省 info，不传缺省 list）",
 		"/index/sft/{sft}/*", explorerSftCall)
 	registerScanTool[explorerValidatorsArgs](srv, "explorer_validators",
 		"验证者浏览（scan 索引，只读）：验证者概览（活跃/待定数量、当前 epoch、轮换倒计时、质押总量）及活跃/待定验证者分页列表（质押量、委托人数、APY、佣金率、加入 epoch 等）",

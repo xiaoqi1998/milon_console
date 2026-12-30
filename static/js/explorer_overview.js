@@ -197,7 +197,7 @@
       d = d || {};
       el.innerHTML = '<dl class="explorer-kv">' +
         kvRow('SFT 集合数', explorerEsc(explorerFmtNum(d.total_sfts))) +
-        kvRow('Slot 总数', explorerEsc(explorerFmtNum(d.total_slots))) +
+        kvRow('Class 总数', explorerEsc(explorerFmtNum(d.total_class))) +
         kvRow('Token 总数', explorerEsc(explorerFmtNum(d.total_tokens))) +
         kvRow('持有人数', explorerEsc(explorerFmtNum(d.total_holders))) +
         kvRow('总转账次数', explorerEsc(explorerFmtNum(d.total_transfers)) + ' / 数量 ' + explorerEsc(explorerFmtNum(d.total_transfer_amounts))) +

@@ -42,12 +42,12 @@ var checkupFieldMatrix = []checkupMatrixRow{
 	{Object: "token", Field: "transfer_count", Onchain: "—", Index: "transfer_list total vs list 长度", Local: "", Compare: "索引内部自洽", Comparable: false, BlindReason: "盲区:链上无按代币枚举全部转账的 O(1) 对照,只做索引自洽"},
 
 	// ---------- SFT ----------
-	{Object: "sft", Field: "total_supply", Onchain: "sftoken.TotalSupply", Index: "/index/sft/{s} → total_supply", Local: "", Compare: "整数精确比较(未就绪 1298 → skip)", Comparable: true},
-	{Object: "sft", Field: "slot_count", Onchain: "sftoken.SftMetadata(IDL view)", Index: "/index/sft/{s}/slot_list", Local: "", Compare: "整数精确比较", Comparable: true},
-	{Object: "sft", Field: "token_count", Onchain: "sftoken.SftMetadata / slot 查询", Index: "/index/sft/{s}/token_list", Local: "", Compare: "整数精确比较", Comparable: true},
+	{Object: "sft", Field: "total_supply", Onchain: "sftoken.TotalSupply", Index: "/index/sft_list → total_supply", Local: "", Compare: "整数精确比较(未就绪 1298 → skip)", Comparable: true},
+	{Object: "sft", Field: "class_count", Onchain: "sft_list.class_count", Index: "/index/sft/{s}/class_list", Local: "", Compare: "整数精确比较(索引自洽)", Comparable: true},
+	{Object: "sft", Field: "token_count", Onchain: "sftoken.SftMetadata / class 查询", Index: "/index/sft/{s}/token_list", Local: "", Compare: "整数精确比较", Comparable: true},
 	{Object: "sft", Field: "total_balance_of", Onchain: "sftoken.TotalBalanceOf(owner)", Index: "holder 列表聚合求和", Local: "", Compare: "整数精确比较(未就绪 1297 → skip)", Comparable: true},
 	{Object: "sft", Field: "token_holder_balance", Onchain: "sftoken.BalanceOf(owner,sft,tokenId)", Index: "token_holders 项", Local: "", Compare: "整数精确比较(抽样上限 5)", Comparable: true},
-	{Object: "sft", Field: "slot_meta", Onchain: "sftoken.ClassMetadata / IsClassTransferable", Index: "/slot_list 对应字段", Local: "", Compare: "字段相等", Comparable: true},
+	{Object: "sft", Field: "class_meta", Onchain: "sftoken.ClassMetadata / IsClassTransferable", Index: "class_list 的 rpc_sft_class_metadata / transferable", Local: "", Compare: "字段相等", Comparable: true},
 	{Object: "sft", Field: "holder_count", Onchain: "—", Index: "holder_stats 之和 vs holder_list 条数", Local: "", Compare: "索引内部自洽", Comparable: false, BlindReason: "链上无 O(1) SFT 持有人统计,只做索引自洽"},
 
 	// ---------- Block ----------

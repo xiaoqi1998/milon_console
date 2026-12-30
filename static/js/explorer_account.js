@@ -188,28 +188,28 @@
         } else if (activeTab === 'holderSft') {
           var rows3 = '';
           list.forEach(function (it) {
-            var meta = it.rpc_sft_metadata || {};
+            var meta = it.sft_metadata || {};
             rows3 += '<tr><td>' + explorerSftLinkHtml(meta, it.sft) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(it.slots)) + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(it.class_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(it.token_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(it.total_value)) + '</td></tr>';
           });
-          html = explorerTableHtml(['SFT', { label: 'Slots', num: true }, { label: 'Token 数', num: true }, { label: '总价值', num: true }], rows3);
+          html = explorerTableHtml(['SFT', { label: 'Class', num: true }, { label: 'Token 数', num: true }, { label: '总价值', num: true }], rows3);
         } else if (activeTab === 'ownedSft') {
           var rows4 = '';
           list.forEach(function (it) {
-            var meta = it.rpc_sft_metadata || {};
-            var roy = it.rpc_sft_royalty;
+            var meta = it.sft_metadata || {};
+            var roy = it.royalty;
             var royText = (roy && roy.bps !== undefined && roy.bps !== null) ? (Number(roy.bps) / 100).toFixed(2) + '%' : '—';
             rows4 += '<tr><td>' + explorerSftLinkHtml(meta, it.sft) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(it.slots)) + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(it.class_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(it.token_count)) + '</td>' +
               '<td class="num">' + explorerEsc(explorerFmtNum(it.holders)) + '</td>' +
-              '<td class="num">' + explorerEsc(explorerFmtNum(it.total_value)) + '</td>' +
+              '<td class="num">' + explorerEsc(explorerFmtNum(it.total_supply)) + '</td>' +
               '<td class="num">' + explorerEsc(royText) + '</td>' +
               '<td>' + sftTimeCell(it.created_stamp_ms) + '</td></tr>';
           });
-          html = explorerTableHtml(['SFT', { label: 'Slots', num: true }, { label: 'Token 数', num: true }, { label: '持有人', num: true }, { label: '总价值', num: true }, { label: '版税', num: true }, '创建时间'], rows4);
+          html = explorerTableHtml(['SFT', { label: 'Class', num: true }, { label: 'Token 数', num: true }, { label: '持有人', num: true }, { label: '总供应', num: true }, { label: '版税', num: true }, '创建时间'], rows4);
         } else if (activeTab === 'allocs') {
           var rows5 = '';
           list.forEach(function (it) {

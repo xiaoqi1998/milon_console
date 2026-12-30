@@ -93,7 +93,7 @@
         var rows3 = '';
         sfts.forEach(function (s) {
           rows3 += '<tr>' +
-            '<td>' + explorerSftLinkHtml(s.rpc_sft_metadata || {}, s.sft) + '</td>' +
+            '<td>' + explorerSftLinkHtml(s.sft_metadata || {}, s.sft) + '</td>' +
             '<td class="num">' + explorerEsc(explorerFmtNum(s.holders)) + '</td>' +
             '<td><a class="btn btn-sm" href="' + explorerEsc(explorerSftHref(s.sft)) + '">查看 SFT</a></td></tr>';
         });

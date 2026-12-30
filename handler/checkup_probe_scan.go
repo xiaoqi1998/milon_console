@@ -122,7 +122,7 @@ func checkupScanRequest(ctx context.Context, base, method, path string, params u
 type scanProbeSpec struct {
 	Path   string            `json:"path"`
 	Method string            `json:"method,omitempty"` // 空=GET
-	Needs  []string          `json:"needs,omitempty"`  // account/token/sft/slot/sft_token/tx/block/search
+	Needs  []string          `json:"needs,omitempty"`  // account/token/sft/class/sft_token/tx/block/search
 	Query  map[string]string `json:"query,omitempty"`
 	Body   string            `json:"body,omitempty"` // POST body 模板,支持 {token}
 }
@@ -154,14 +154,14 @@ var scanProbeCatalog = []scanProbeSpec{
 	{Path: "/index/mil_holder_list", Query: checkupListQuery()},
 	{Path: "/index/on_chain_account_list", Query: checkupListQuery()},
 	{Path: "/index/search/{search}", Needs: []string{"search"}},
-	{Path: "/index/sft/new_slot_date_stats"},
+	{Path: "/index/sft/token_amount_date_stats"},
 	{Path: "/index/sft/overview"},
 	{Path: "/index/sft/{sft}/activity_list", Needs: []string{"sft"}, Query: checkupListQuery()},
 	{Path: "/index/sft/{sft}/holder_list", Needs: []string{"sft"}, Query: checkupListQuery()},
 	{Path: "/index/sft/{sft}/holder_stats", Needs: []string{"sft"}},
-	{Path: "/index/sft/{sft}/slot/{slot}/holder_list", Needs: []string{"sft", "slot"}, Query: checkupListQuery()},
-	{Path: "/index/sft/{sft}/slot/{slot}/token_list", Needs: []string{"sft", "slot"}, Query: checkupListQuery()},
-	{Path: "/index/sft/{sft}/slot_list", Needs: []string{"sft"}, Query: checkupListQuery()},
+	{Path: "/index/sft/{sft}/class/{class}/holder_list", Needs: []string{"sft", "class"}, Query: checkupListQuery()},
+	{Path: "/index/sft/{sft}/class/{class}/token_list", Needs: []string{"sft", "class"}, Query: checkupListQuery()},
+	{Path: "/index/sft/{sft}/class_list", Needs: []string{"sft"}, Query: checkupListQuery()},
 	{Path: "/index/sft/{sft}/token/{sft_token}/activity_list", Needs: []string{"sft", "sft_token"}, Query: checkupListQuery()},
 	{Path: "/index/sft/{sft}/token/{sft_token}/holder_list", Needs: []string{"sft", "sft_token"}, Query: checkupListQuery()},
 	{Path: "/index/sft/{sft}/token_list", Needs: []string{"sft"}, Query: checkupListQuery()},
@@ -187,7 +187,7 @@ type checkupProbeSamples struct {
 	Account  string
 	Token    string
 	SFT      string
-	Slot     string
+	Class    string
 	SFTToken string
 	Tx       string
 	Block    string
@@ -202,8 +202,8 @@ func (s checkupProbeSamples) value(kind string) string {
 		return s.Token
 	case "sft":
 		return s.SFT
-	case "slot":
-		return s.Slot
+	case "class":
+		return s.Class
 	case "sft_token":
 		return s.SFTToken
 	case "tx":
@@ -302,14 +302,14 @@ func collectProbeSamples(ctx context.Context, cc *checkupCtx) checkupProbeSample
 	}
 	if s.SFT != "" {
 		esc := url.PathEscape(s.SFT)
-		if r := checkupScanRequest(ctx, base, "GET", "/index/sft/"+esc+"/slot_list", checkupListParams(), nil); r.Code == 0 {
+		if r := checkupScanRequest(ctx, base, "GET", "/index/sft/"+esc+"/class_list", checkupListParams(), nil); r.Code == 0 {
 			var d struct {
 				List []struct {
-					SlotID int64 `json:"slot_id"`
+					ClassID int64 `json:"class_id"`
 				} `json:"list"`
 			}
 			if json.Unmarshal(r.Raw, &d) == nil && len(d.List) > 0 {
-				s.Slot = strconv.FormatInt(d.List[0].SlotID, 10)
+				s.Class = strconv.FormatInt(d.List[0].ClassID, 10)
 			}
 		}
 		if r := checkupScanRequest(ctx, base, "GET", "/index/sft/"+esc+"/token_list", checkupListParams(), nil); r.Code == 0 {

@@ -3461,15 +3461,17 @@ ZCode / Claude 通用片段：
 
 | 工具 | scan 端点（`/scan-api` 下） | 说明 |
 |---|---|---|
-| `explorer_overview` | `/index/home_overview` 等 | 统计总览：part=home（缺省）/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_slot_daily |
+| `explorer_overview` | `/index/home_overview` 等 | 统计总览：part=home（缺省）/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_token_daily |
 | `explorer_search` | `GET /index/search/{search}` | 全局搜索（地址/别名/代币/SFT/交易哈希/区块高度） |
 | `explorer_block` | `GET /index/block/{block}` | 区块详情（交易数/成功失败/转账/gas + 区块头） |
 | `explorer_account` | `GET /index/account/{account}` 及子列表 | 账户画像：view=info（缺省）/token_list/owned_token_list/holder_sft_list/owned_sft_list/token_allocation_list/tx_list/sft_holder_tokens |
 | `explorer_token` | `GET /index/token_list` 等 | 代币浏览：view=list/info/holders/transfers/txs（传 token 缺省 info，不传缺省 list） |
-| `explorer_sft` | `GET /index/sft_list` 等 | SFT 浏览：view=list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities |
+| `explorer_sft` | `GET /index/sft_list`、`/class_list` 等 | SFT 浏览：view=list/info/classes/holders/holder_stats/activities/tokens/class_holders/class_tokens/token_holders/token_activities；`class` 入参传类别编号（转成查询参数 `class_id` 或路径 `/class/{class}`） |
 | `explorer_validators` | `GET /index/validator/*` | 验证者：view=overview（缺省）/active/pending |
 | `explorer_did` | `GET /index/did/*` | DID 概览（view=overview）与 VC 组织列表（view=vc_orgs） |
 | `explorer_list` | `GET /index/tx_list` 等 | 全局列表：type=tx（缺省，可按 block_height）/onchain_accounts/mil_holders |
+
+> SFT scan 接口已完成 `slot → class` 硬切换（不保留旧 URL/字段兼容）：路径为 `class_list`、`class/{class}/token_list`、`class/{class}/holder_list`；响应字段替换为 `class_count`（原 `slots`）、`class_id`（原 `slot_id`）、`total_class`（原 `total_slots`）、`class_expires_at_ms`（原 `slot_expires_at_ms`；2026-12-30 实测上游 `token_list` 返回 `class_expires_at_ms`，而 `class_list` 的到期字段为 `expires_at_ms`）、`rpc_sft_class_metadata`（原 `rpc_sft_slot_metadata`）；可转让标志读顶层 `transferable`；`class/{class}/holder_list` 持有人别名对象实测为 `holder_did`。仅 `/index/sft_list`（含详情）与 `/index/account/{account}/owned_sft_list` 的 `total_value` 改为 `total_supply`。原 `sft_slot_daily` 已硬切为 `sft_token_daily` → `/index/sft/token_amount_date_stats`（旧 part 报「未知 part」，体检探测目录同步改到新路径；旧 `new_slot_date_stats` 线上已 404）。2026-12-30 另对照线上 OpenAPI 与真实响应修正了既有字段偏差：SFT 元数据/版税/创建者/权限在 `sft_list` 中实际为 `sft_metadata` / `royalty` / `owner` + `owner_did` / `*_authority_did`（全局搜索、索引核对与体检目标自举也同步读 `sft_metadata`）；持有人别名统一为 `holder_did`，活动双方为 `from_did` / `to_did`；`class_list` 与 `token_list` 供应量字段为 `supply`（无 `total_value`），对应 Web 列展示「供应量」并读 `supply`。
 
 #### 本地工具（1）
 

@@ -18,7 +18,7 @@ func TestScanProbeCatalogShape(t *testing.T) {
 	if len(scanProbeCatalog) != 43 {
 		t.Fatalf("scanProbeCatalog 条数 = %d, want 43(与 openapi 对齐)", len(scanProbeCatalog))
 	}
-	allowed := map[string]bool{"account": true, "token": true, "sft": true, "slot": true, "sft_token": true, "tx": true, "block": true, "search": true}
+	allowed := map[string]bool{"account": true, "token": true, "sft": true, "class": true, "sft_token": true, "tx": true, "block": true, "search": true}
 	seen := map[string]bool{}
 	ph := regexp.MustCompile(`\{([a-z_]+)\}`)
 	postCount := 0
@@ -33,6 +33,9 @@ func TestScanProbeCatalogShape(t *testing.T) {
 			t.Errorf("重复路径: %s", sp.Path)
 		}
 		seen[sp.Path] = true
+		if strings.Contains(sp.Path, "slot") {
+			t.Errorf("SFT 探测路径仍含 slot: %s", sp.Path)
+		}
 		needSet := map[string]bool{}
 		for _, n := range sp.Needs {
 			if !allowed[n] {
@@ -55,6 +58,9 @@ func TestScanProbeCatalogShape(t *testing.T) {
 			}
 		}
 	}
+	if !seen["/index/sft/token_amount_date_stats"] {
+		t.Errorf("缺少新统计接口探测 /index/sft/token_amount_date_stats")
+	}
 	if postCount != 1 {
 		t.Errorf("POST 条数 = %d, want 1", postCount)
 	}
@@ -74,8 +80,8 @@ func TestProbeScanCatalogInjected(t *testing.T) {
 			writeEnvelope(w, 0, map[string]any{"total": 1, "list": []map[string]any{{"token": "TOK1", "owner": "ACC1"}}})
 		case "/index/sft_list":
 			writeEnvelope(w, 0, map[string]any{"total": 1, "list": []map[string]any{{"sft": "SFT1", "owner": "ACC1"}}})
-		case "/index/sft/SFT1/slot_list":
-			writeEnvelope(w, 0, map[string]any{"total": 1, "list": []map[string]any{{"slot_id": 7}}})
+		case "/index/sft/SFT1/class_list":
+			writeEnvelope(w, 0, map[string]any{"total": 1, "list": []map[string]any{{"class_id": 7}}})
 		case "/index/sft/SFT1/token_list":
 			writeEnvelope(w, 0, map[string]any{"total": 1, "list": []map[string]any{{"token_id": 3}}})
 		case "/index/home_overview":
@@ -157,8 +163,8 @@ func TestProbeScanCatalogInjected(t *testing.T) {
 	} else if it.Evidence["path"] != "/index/token/{token}/holder_list" {
 		t.Errorf("evidence.path 应保留模板: %v", it.Evidence["path"])
 	}
-	if it := get("/index/sft/{sft}/slot/{slot}/token_list"); it.Status != CheckupStatusPass {
-		t.Errorf("sft/slot 占位符应替换并 pass: %+v", it)
+	if it := get("/index/sft/{sft}/class/{class}/token_list"); it.Status != CheckupStatusPass {
+		t.Errorf("sft/class 占位符应替换并 pass: %+v", it)
 	}
 }
 
@@ -187,8 +193,8 @@ func TestCollectProbeSamplesFromScan(t *testing.T) {
 			_, _ = w.Write([]byte(`{"code":0,"data":{"total":1,"list":[{"token":"T2","owner":"O2"}]}}`))
 		case "/index/sft_list":
 			_, _ = w.Write([]byte(`{"code":0,"data":{"total":1,"list":[{"sft":"S2","owner":"O2"}]}}`))
-		case "/index/sft/S2/slot_list":
-			_, _ = w.Write([]byte(`{"code":0,"data":{"total":1,"list":[{"slot_id":9}]}}`))
+		case "/index/sft/S2/class_list":
+			_, _ = w.Write([]byte(`{"code":0,"data":{"total":1,"list":[{"class_id":9}]}}`))
 		case "/index/sft/S2/token_list":
 			_, _ = w.Write([]byte(`{"code":0,"data":{"total":1,"list":[{"token_id":11}]}}`))
 		default:
@@ -198,7 +204,7 @@ func TestCollectProbeSamplesFromScan(t *testing.T) {
 	defer srv.Close()
 	t.Setenv("MILON_SCAN_API_BASE", srv.URL)
 	s := collectProbeSamples(context.Background(), nil)
-	for k, want := range map[string]string{"token": "T2", "sft": "S2", "slot": "9", "sft_token": "11"} {
+	for k, want := range map[string]string{"token": "T2", "sft": "S2", "class": "9", "sft_token": "11"} {
 		if got := s.value(k); got != want {
 			t.Errorf("sample %s = %q, want %q", k, got, want)
 		}

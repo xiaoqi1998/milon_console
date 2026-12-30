@@ -732,7 +732,7 @@ func buildCheckupTargets(cc *checkupCtx) checkupTargets {
 				}
 				seen[addr] = true
 				label := ""
-				if meta, _ := m["rpc_sft_metadata"].(map[string]any); meta != nil {
+				if meta, _ := m["sft_metadata"].(map[string]any); meta != nil {
 					label = checkupScalarText(meta["symbol"])
 					if label == "" {
 						label = checkupScalarText(meta["name"])

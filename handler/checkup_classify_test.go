@@ -18,7 +18,7 @@ func TestDetectFlakyPattern(t *testing.T) {
 		{"batch_list 2082", "/index/token/batch_list", 200, 2082, `null`, CheckupFlakyBatch2082},
 		{"空 token 元数据", "/index/token_list", 200, 0, `{"total":1,"list":[{"rpc_token_metadata":{"name":"","symbol":""}}]}`, CheckupFlakyEmptyMetadata},
 		{"正常 token 元数据", "/index/token_list", 200, 0, `{"total":1,"list":[{"rpc_token_metadata":{"name":"Milon","symbol":"MIL"}}]}`, ""},
-		{"SFT 元数据可为空(不算抖动)", "/index/sft_list", 200, 0, `{"total":1,"list":[{"rpc_sft_metadata":{"name":"","symbol":""}}]}`, ""},
+		{"SFT 元数据可为空(不算抖动)", "/index/sft_list", 200, 0, `{"total":1,"list":[{"sft_metadata":{"name":"","symbol":""}}]}`, ""},
 		{"大整数超 2^53", "/index/token_list", 200, 0, `{"total":1,"list":[{"total_value":18446744073709551615}]}`, CheckupFlakyBigInt},
 		{"字符串里的大数字不算", "/index/token_list", 200, 0, `{"total":1,"list":[{"note":"18446744073709551615","v":123456789012345}]}`, ""},
 		{"传输失败/超时", "/index/home_overview", 0, -1, ``, CheckupFlakyTimeout},

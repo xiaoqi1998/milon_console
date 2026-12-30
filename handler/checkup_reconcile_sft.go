@@ -9,11 +9,11 @@ import (
 )
 
 // ==================== 体检中心:L2 SFT 对账 ====================
-// 字段:total_supply(未就绪 1298 → skip)/ slot_count(索引自洽)/ token_count(索引自洽)/
+// 字段:total_supply(未就绪 1298 → skip,仅取 sft_list.total_supply)/ class_count(索引自洽)/ token_count(索引自洽)/
 // total_balance_of(未就绪 1297 → skip)/ token_holder_balance 抽样(上限 5)/
-// slot_meta(ClassMetadata + IsClassTransferable);holder_count 为矩阵声明的盲区。
-// 链上无 O(1) 槽位计数/份额计数 view(ClassOf 需逐个 token_id 反查),
-// slot_count 与 token_count 以「索引自洽」方式核对并在 evidence 里标注 note。
+// class_meta(ClassMetadata + IsClassTransferable);holder_count 为矩阵声明的盲区。
+// 链上无 O(1) 类别计数/份额计数 view(ClassOf 需逐个 token_id 反查),
+// class_count 与 token_count 以「索引自洽」方式核对并在 evidence 里标注 note。
 
 const sftFlowAppName = "sftoken"
 
@@ -58,13 +58,13 @@ func fetchCheckupSftMapList(cc *checkupCtx, path string) ([]map[string]any, any,
 	return checkupScanListToMaps(d), checkupMapGetFold(d, "total"), nil
 }
 
-func fetchCheckupSftSlotList(cc *checkupCtx, sft string) ([]map[string]any, error) {
-	list, _, err := fetchCheckupSftMapList(cc, "/index/sft/"+url.PathEscape(sft)+"/slot_list")
+func fetchCheckupSftClassList(cc *checkupCtx, sft string) ([]map[string]any, error) {
+	list, _, err := fetchCheckupSftMapList(cc, "/index/sft/"+url.PathEscape(sft)+"/class_list")
 	return list, err
 }
 
-func fetchCheckupSftSlotTokenList(cc *checkupCtx, sft, slot string) ([]map[string]any, any, error) {
-	return fetchCheckupSftMapList(cc, "/index/sft/"+url.PathEscape(sft)+"/slot/"+url.PathEscape(slot)+"/token_list")
+func fetchCheckupSftClassTokenList(cc *checkupCtx, sft, classID string) ([]map[string]any, any, error) {
+	return fetchCheckupSftMapList(cc, "/index/sft/"+url.PathEscape(sft)+"/class/"+url.PathEscape(classID)+"/token_list")
 }
 
 func fetchCheckupSftHolderList(cc *checkupCtx, sft string) ([]map[string]any, any, error) {
@@ -113,20 +113,20 @@ type checkupSftBalanceSample struct {
 	index   any
 }
 
-// collectCheckupSftTokenHolderSamples 遍历 slot → token_list → token holder_list,
+// collectCheckupSftTokenHolderSamples 遍历 class → token_list → token holder_list,
 // 收集至多 max 个 (token_id, holder, amount) 抽样对。
 func collectCheckupSftTokenHolderSamples(cc *checkupCtx, sft string, max int) ([]checkupSftBalanceSample, error) {
 	out := []checkupSftBalanceSample{}
-	slots, err := fetchCheckupSftSlotList(cc, sft)
+	classes, err := fetchCheckupSftClassList(cc, sft)
 	if err != nil {
 		return nil, err
 	}
-	for _, sl := range slots {
-		slotID := checkupScalarText(sl["slot_id"])
-		if slotID == "" {
+	for _, cl := range classes {
+		classID := checkupScalarText(cl["class_id"])
+		if classID == "" {
 			continue
 		}
-		tokens, _, err := fetchCheckupSftSlotTokenList(cc, sft, slotID)
+		tokens, _, err := fetchCheckupSftClassTokenList(cc, sft, classID)
 		if err != nil {
 			return out, err
 		}
@@ -154,7 +154,7 @@ func collectCheckupSftTokenHolderSamples(cc *checkupCtx, sft string, max int) ([
 	return out, nil
 }
 
-func checkupSlotMetaCanon(meta map[string]any, transferable any) string {
+func checkupClassMetaCanon(meta map[string]any, transferable any) string {
 	if meta == nil && transferable == nil {
 		return ""
 	}
@@ -175,7 +175,7 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			continue
 		}
 
-		// 1) total_supply:TotalSupply onchain vs sft_list(total_supply 优先,total_value 兜底)
+		// 1) total_supply:TotalSupply onchain vs sft_list.total_supply（不回退旧 total_value）
 		items = append(items, reconcileL2Field(cc, "sft", t, "total_supply", func() (any, any, error) {
 			if r == nil {
 				return nil, nil, fmt.Errorf("链上客户端不可用")
@@ -200,13 +200,13 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			}
 			idx, has := li["total_supply"]
 			if !has {
-				idx = li["total_value"]
+				return nil, nil, fmt.Errorf("%w: sft_list.total_supply", errCheckupIndexFieldAbsent)
 			}
 			return sup, idx, nil
 		}))
 
-		// 2) slot_count:索引自洽 sft_list.slots vs slot_list 条数(total 优先)
-		items = append(items, reconcileL2Field(cc, "sft", t, "slot_count", func() (any, any, error) {
+		// 2) class_count:索引自洽 sft_list.class_count vs class_list 条数(total 优先)
+		items = append(items, reconcileL2Field(cc, "sft", t, "class_count", func() (any, any, error) {
 			li, err := fetchCheckupSftIndexItem(cc, addr)
 			if err != nil {
 				return nil, nil, err
@@ -214,18 +214,18 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			if li == nil {
 				return nil, nil, nil
 			}
-			slots, total, err := fetchCheckupSftMapList(cc, "/index/sft/"+url.PathEscape(addr)+"/slot_list")
+			classes, total, err := fetchCheckupSftMapList(cc, "/index/sft/"+url.PathEscape(addr)+"/class_list")
 			if err != nil {
 				return nil, nil, err
 			}
-			var idx any = len(slots)
+			var idx any = len(classes)
 			if total != nil {
 				idx = total
 			}
-			return li["slots"], idx, nil
+			return li["class_count"], idx, nil
 		}))
 
-		// 3) token_count:索引自洽 sft_list.token_count vs Σ slot_list[].token_count
+		// 3) token_count:索引自洽 sft_list.token_count vs Σ class_list[].token_count
 		items = append(items, reconcileL2Field(cc, "sft", t, "token_count", func() (any, any, error) {
 			li, err := fetchCheckupSftIndexItem(cc, addr)
 			if err != nil {
@@ -234,16 +234,16 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			if li == nil {
 				return nil, nil, nil
 			}
-			slots, err := fetchCheckupSftSlotList(cc, addr)
+			classes, err := fetchCheckupSftClassList(cc, addr)
 			if err != nil {
 				return nil, nil, err
 			}
-			if len(slots) == 0 {
+			if len(classes) == 0 {
 				return li["token_count"], nil, nil
 			}
 			sum := uint64(0)
-			for _, sl := range slots {
-				if n, err := checkupAnyU64(sl["token_count"]); err == nil {
+			for _, cl := range classes {
+				if n, err := checkupAnyU64(cl["token_count"]); err == nil {
 					sum += n
 				}
 			}
@@ -294,32 +294,32 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 			return tb, idx, nil
 		}))
 
-		// 5) 槽位级:slot.{id}.token_count 对账 + slot.{id}.meta
-		slotList, slotErr := fetchCheckupSftSlotList(cc, addr)
-		if slotErr != nil {
-			it := checkupL2SkipItem("sft", t, "slot_list", checkupErrCategory(slotErr),
-				"scan slot_list 取数失败: "+truncateErr(slotErr), map[string]any{"error": slotErr.Error()})
+		// 5) class 级:class.{id}.token_count 对账 + class.{id}.meta
+		classList, classErr := fetchCheckupSftClassList(cc, addr)
+		if classErr != nil {
+			it := checkupL2SkipItem("sft", t, "class_list", checkupErrCategory(classErr),
+				"scan class_list 取数失败: "+truncateErr(classErr), map[string]any{"error": classErr.Error()})
 			it.Status = CheckupStatusFail
 			items = append(items, it)
-		} else if len(slotList) == 0 {
-			items = append(items, checkupL2SkipItem("sft", t, "slot_list", "", "slot_list 为空,无槽位可对账", nil))
+		} else if len(classList) == 0 {
+			items = append(items, checkupL2SkipItem("sft", t, "class_list", "", "class_list 为空,无 class 可对账", nil))
 		} else {
-			for _, sl := range slotList {
-				slotID := checkupScalarText(sl["slot_id"])
-				if slotID == "" {
+			for _, cl := range classList {
+				classID := checkupScalarText(cl["class_id"])
+				if classID == "" {
 					continue
 				}
 
-				// slot token_count vs token_list 长度(total 优先)
-				fieldTC := "slot." + slotID + ".token_count"
+				// class token_count vs token_list 长度(total 优先)
+				fieldTC := "class." + classID + ".token_count"
 				items = append(items, reconcileL2Field(cc, "sft", t, fieldTC, func() (any, any, error) {
-					slots, err := fetchCheckupSftSlotList(cc, addr)
+					classes, err := fetchCheckupSftClassList(cc, addr)
 					if err != nil {
 						return nil, nil, err
 					}
 					var cur any
-					for _, x := range slots {
-						if checkupScalarText(x["slot_id"]) == slotID {
+					for _, x := range classes {
+						if checkupScalarText(x["class_id"]) == classID {
 							cur = x["token_count"]
 							break
 						}
@@ -327,7 +327,7 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 					if cur == nil {
 						return nil, nil, nil
 					}
-					list, total, err := fetchCheckupSftSlotTokenList(cc, addr, slotID)
+					list, total, err := fetchCheckupSftClassTokenList(cc, addr, classID)
 					if err != nil {
 						return nil, nil, err
 					}
@@ -338,13 +338,13 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 					return cur, idx, nil
 				}))
 
-				// slot meta:ClassMetadata + IsClassTransferable vs rpc_sft_slot_metadata / transferable
-				fieldMeta := "slot." + slotID + ".meta"
+				// class meta:ClassMetadata + IsClassTransferable vs rpc_sft_class_metadata / transferable
+				fieldMeta := "class." + classID + ".meta"
 				items = append(items, reconcileL2Field(cc, "sft", t, fieldMeta, func() (any, any, error) {
 					if r == nil {
 						return nil, nil, fmt.Errorf("链上客户端不可用")
 					}
-					mv, err := r.CallView(sftFlowAppName, "ClassMetadata", map[string]any{"sft": addr, "class_id": slotID})
+					mv, err := r.CallView(sftFlowAppName, "ClassMetadata", map[string]any{"sft": addr, "class_id": classID})
 					if err != nil {
 						return nil, nil, fmt.Errorf("链上 ClassMetadata: %w", err)
 					}
@@ -352,18 +352,18 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 					if !ok || m == nil {
 						return nil, nil, fmt.Errorf("链上 ClassMetadata 返回异常: %s", checkupViewFailureMsg(mv))
 					}
-					tv, err := r.CallView(sftFlowAppName, "IsClassTransferable", map[string]any{"sft": addr, "class_id": slotID})
+					tv, err := r.CallView(sftFlowAppName, "IsClassTransferable", map[string]any{"sft": addr, "class_id": classID})
 					if err != nil {
 						return nil, nil, fmt.Errorf("链上 IsClassTransferable: %w", err)
 					}
-					onCanon := checkupSlotMetaCanon(m, tv)
-					slots, err := fetchCheckupSftSlotList(cc, addr)
+					onCanon := checkupClassMetaCanon(m, tv)
+					classes, err := fetchCheckupSftClassList(cc, addr)
 					if err != nil {
 						return nil, nil, err
 					}
 					var cur map[string]any
-					for _, x := range slots {
-						if checkupScalarText(x["slot_id"]) == slotID {
+					for _, x := range classes {
+						if checkupScalarText(x["class_id"]) == classID {
 							cur = x
 							break
 						}
@@ -371,15 +371,12 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 					if cur == nil {
 						return onCanon, nil, nil
 					}
-					// 索引槽位字段历史改名:旧版 rpc_sft_slot_transferable / rpc_sft_slot_metadata,
-					// 现版顶层 transferable(2026-12-21 体检实锤:读旧字段导致 100 条误判脏数据)。
-					// 新字段优先,旧字段兜底。
-					im, _ := checkupMapGetFold(cur, "rpc_sft_slot_metadata", "slot_metadata").(map[string]any)
-					tr := checkupMapGetFold(cur, "transferable", "rpc_sft_slot_transferable", "is_transferable")
+					im, _ := cur["rpc_sft_class_metadata"].(map[string]any)
+					tr := cur["transferable"]
 					if im == nil && tr == nil {
 						return onCanon, nil, nil
 					}
-					return onCanon, checkupSlotMetaCanon(im, tr), nil
+					return onCanon, checkupClassMetaCanon(im, tr), nil
 				}))
 			}
 		}

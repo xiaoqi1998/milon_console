@@ -78,8 +78,8 @@ func defaultScanHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	if strings.HasSuffix(path, "/index/sft_list") && q.Get("sft") != "" {
 		_, _ = w.Write([]byte(`{"code":0,"data":{"total":2,"list":[` +
-			`{"sft":"OtherSftAddr","rpc_sft_metadata":{"name":"Decoy"}},` +
-			`{"sft":"` + testScanSft + `","rpc_sft_metadata":{"name":"Seed Set 10","symbol":"SS10"},"slots":10,"token_count":203,"big":60001004136000000}]}}`))
+			`{"sft":"OtherSftAddr","sft_metadata":{"name":"Decoy"}},` +
+			`{"sft":"` + testScanSft + `","sft_metadata":{"name":"Seed Set 10","symbol":"SS10"},"class_count":10,"token_count":203,"big":60001004136000000}]}}`))
 		return
 	}
 	_, _ = w.Write([]byte(`{"code":0,"data":{"ok":true,"big":60001004136000000}}`))
@@ -116,7 +116,7 @@ func TestExplorerScanRouting(t *testing.T) {
 		{"explorer_overview", map[string]any{"part": "tx_daily", "day": "2026-12-15"}, "/scan-api/index/tx/date_stats?day=2026-12-15"},
 		{"explorer_overview", map[string]any{"part": "token_daily"}, "/scan-api/index/token/date_stats"},
 		{"explorer_overview", map[string]any{"part": "transfer_daily"}, "/scan-api/index/token/transfer_date_stats"},
-		{"explorer_overview", map[string]any{"part": "sft_slot_daily"}, "/scan-api/index/sft/new_slot_date_stats"},
+		{"explorer_overview", map[string]any{"part": "sft_token_daily", "day": "2026-12-30"}, "/scan-api/index/sft/token_amount_date_stats?day=2026-12-30"},
 		// 搜索 / 区块
 		{"explorer_search", map[string]any{"q": "seed-admin"}, "/scan-api/index/search/seed-admin"},
 		{"explorer_block", map[string]any{"height": "123"}, "/scan-api/index/block/123"},
@@ -145,16 +145,16 @@ func TestExplorerScanRouting(t *testing.T) {
 		{"explorer_sft", map[string]any{}, "/scan-api/index/sft_list"},
 		{"explorer_sft", map[string]any{"view": "list", "sft": testScanSft, "page": 1}, "/scan-api/index/sft_list?page=1&sft=" + testScanSft},
 		{"explorer_sft", map[string]any{"sft": testScanSft}, "/scan-api/index/sft_list?sft=" + testScanSft},
-		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "slots", "slot": "2"}, "/scan-api/index/sft/" + testScanSft + "/slot_list?slot_id=2"},
+		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "classes", "class": "2"}, "/scan-api/index/sft/" + testScanSft + "/class_list?class_id=2"},
 		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "holders", "holder": testScanAcct},
 			"/scan-api/index/sft/" + testScanSft + "/holder_list?holder=" + testScanAcct},
 		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "holder_stats"}, "/scan-api/index/sft/" + testScanSft + "/holder_stats"},
 		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "activities"}, "/scan-api/index/sft/" + testScanSft + "/activity_list"},
-		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "tokens", "slot": "1", "token_id": "215"},
-			"/scan-api/index/sft/" + testScanSft + "/token_list?slot_id=1&token_id=215"},
-		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "slot_holders", "slot": "3", "holder": testScanAcct},
-			"/scan-api/index/sft/" + testScanSft + "/slot/3/holder_list?holder=" + testScanAcct},
-		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "slot_tokens", "slot": "3"}, "/scan-api/index/sft/" + testScanSft + "/slot/3/token_list"},
+		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "tokens", "class": "1", "token_id": "215"},
+			"/scan-api/index/sft/" + testScanSft + "/token_list?class_id=1&token_id=215"},
+		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "class_holders", "class": "3", "holder": testScanAcct},
+			"/scan-api/index/sft/" + testScanSft + "/class/3/holder_list?holder=" + testScanAcct},
+		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "class_tokens", "class": "3"}, "/scan-api/index/sft/" + testScanSft + "/class/3/token_list"},
 		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "token_holders", "token_id": "215"},
 			"/scan-api/index/sft/" + testScanSft + "/token/215/holder_list"},
 		{"explorer_sft", map[string]any{"sft": testScanSft, "view": "token_activities", "token_id": "215"},
@@ -315,12 +315,15 @@ func TestExplorerArgValidation(t *testing.T) {
 		wantMsg string
 	}{
 		{"explorer_overview", map[string]any{"part": "nope"}, "未知 part"},
+		{"explorer_overview", map[string]any{"part": "sft_slot_daily"}, "未知 part"},
 		{"explorer_block", map[string]any{"height": "abc"}, "十进制非负整数"},
 		{"explorer_account", map[string]any{"address": testScanAcct, "view": "nope"}, "未知 view"},
 		{"explorer_account", map[string]any{"address": testScanAcct, "view": "sft_holder_tokens"}, "须传 sft"},
 		{"explorer_token", map[string]any{"view": "holders"}, "须传 token"},
 		{"explorer_token", map[string]any{"view": "info"}, "须传 token"},
-		{"explorer_sft", map[string]any{"view": "slot_holders", "sft": testScanSft}, "须传 slot"},
+		{"explorer_sft", map[string]any{"view": "class_holders", "sft": testScanSft}, "须传 class"},
+		{"explorer_sft", map[string]any{"view": "class_tokens", "sft": testScanSft, "class": "abc"}, "十进制 class 编号"},
+		{"explorer_sft", map[string]any{"view": "slots", "sft": testScanSft}, "未知 view"},
 		{"explorer_sft", map[string]any{"view": "token_holders", "sft": testScanSft, "token_id": "x"}, "须传 token_id"},
 		{"explorer_sft", map[string]any{"view": "holders"}, "须传 sft"},
 		{"explorer_validators", map[string]any{"view": "nope"}, "未知 view"},

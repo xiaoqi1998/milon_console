@@ -21,7 +21,7 @@ import (
 // 2026.11.25：水龙头单次降为 1 MIL；bulk_transfer 改按余额百分比归集（缺省 98%）。
 // 2026.12.16：新增「链上浏览」scan 索引只读工具组（explorer_* 9 个）。
 // 2026.12.17：新增「体检中心」路由工具 checkup + checkup 主题页。
-const guideDocVersion = "2026.12.17"
+const guideDocVersion = "2026.12.30"
 
 // sourceRepoURL 本服务开源仓库地址（2026-10-13：告知 AI「不懂可看源码」）。
 // 与 handler 包 buildRepoURL（/api/version 的 repoURL）同值同源——那边可被
@@ -138,7 +138,7 @@ explorer_overview 统计总览（part=home/tps/token/sft/tx/account/validator/di
 explorer_search 全局搜索 · explorer_block 区块详情 · explorer_list 全局列表（tx/onchain_accounts/mil_holders）·
 explorer_account 账户画像（view=info/token_list/owned_token_list/holder_sft_list/owned_sft_list/token_allocation_list/tx_list/sft_holder_tokens）·
 explorer_token 代币（view=list/info/holders/transfers/txs）·
-explorer_sft SFT（view=list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities）·
+explorer_sft SFT（view=list/info/classes/holders/holder_stats/activities/tokens/class_holders/class_tokens/token_holders/token_activities）·
 explorer_validators 验证者（view=overview/active/pending）· explorer_did DID/VC 组织（view=overview/vc_orgs）
 这批工具直连 scan 索引（MILON_SCAN_API_BASE 可覆盖基址），只读、零链上副作用
 

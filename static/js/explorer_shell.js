@@ -29,7 +29,7 @@
       .replace(/'/g, '&#39;');
   }
 
-  // explorerParseJson：文本级大整数保护。scan 返回的 rpc_token_supply / rpc_sft_royalty 等
+  // explorerParseJson：文本级大整数保护。scan 返回的 rpc_token_supply / total_supply 等
   // 大整数会超过 JS Number 安全整数（2^53-1，约 9e15），直接 JSON.parse 会静默丢精度。
   // 这里扫描字符串之外的数字 token，整数字面量位数 > 15 时转成 JSON 字符串再 parse，
   // 调用方用 explorerFmtAmount 按 decimals 精确格式化。

@@ -246,7 +246,7 @@ func TestResolveCheckupTargetsFromScanAndHead(t *testing.T) {
 			map[string]any{"token": "TokA", "rpc_token_metadata": map[string]any{"symbol": "TA"}},
 		}},
 		"/index/sft_list": map[string]any{"list": []any{
-			map[string]any{"sft": "SftA", "rpc_sft_metadata": map[string]any{"name": "Set A"}},
+			map[string]any{"sft": "SftA", "sft_metadata": map[string]any{"name": "Set A"}},
 		}},
 		"/index/tx_list": map[string]any{"list": []any{
 			map[string]any{"tx_hash": "TxA", "block_height": 100},
@@ -261,7 +261,7 @@ func TestResolveCheckupTargetsFromScanAndHead(t *testing.T) {
 	if len(tg.Tokens) != 1 || tg.Tokens[0].Label != "TA" {
 		t.Fatalf("代币自举不对: %+v", tg.Tokens)
 	}
-	if len(tg.SFTs) != 1 || tg.SFTs[0].Address != "SftA" {
+	if len(tg.SFTs) != 1 || tg.SFTs[0].Address != "SftA" || tg.SFTs[0].Label != "Set A" {
 		t.Fatalf("SFT 自举不对: %+v", tg.SFTs)
 	}
 	wantBlocks := []uint64{100, 99, 98, 50}

@@ -60,7 +60,7 @@ scan 接口恰好补的是"**索引读**"。本设计新增一个一级页签 **
 | `#explorer/account/{address}` | 账户详情 |
 | `#explorer/token/{token}` | 代币详情 |
 | `#explorer/sft/{sft}` | SFT 详情 |
-| `#explorer/sft/{sft}/slot/{slotId}` | SFT 槽位下钻 |
+| `#explorer/sft/{sft}/class/{classId}` | SFT class 下钻 |
 | `#explorer/sft/{sft}/token/{tokenId}` | SFT 份额（token）下钻 |
 | `#explorer/validators` | 验证者 |
 | `#explorer/did` | DID / VC |
@@ -77,7 +77,7 @@ scan 接口恰好补的是"**索引读**"。本设计新增一个一级页签 **
 | 区块 | `/index/block/{block}`、`/index/tx_list?block_height=`、回退 `/api/rpc/blocks/:height`（本地） |
 | 账户 | `/index/account/{account}`、`/account/{account}/token_list`、`owned_token_list`、`holder_sft_list`、`owned_sft_list`、`token_allocation_list`、`tx_list` |
 | 代币 | `/index/token_list?token=`、`/token/{token}/holder_list`、`/transfer_list`、`/tx_list` |
-| SFT | `/index/sft_list?sft=`、`/sft/{sft}/slot_list`、`holder_list`、`holder_stats`、`activity_list`、`token_list`、`slot/{slot}/token_list`、`slot/{slot}/holder_list`、`token/{token}/holder_list`、`token/{token}/activity_list` |
+| SFT | `/index/sft_list?sft=`、`/sft/{sft}/class_list`、`holder_list`、`holder_stats`、`activity_list`、`token_list`、`class/{class}/token_list`、`class/{class}/holder_list`、`token/{token}/holder_list`、`token/{token}/activity_list` |
 | 验证者 | `/index/validator/overview`、`active_list`、`pending_list` |
 | DID / VC | `/index/did/overview`、`/index/did/vc_org_list` |
 | 搜索 | `/index/search/{search}` |
@@ -102,7 +102,7 @@ scan 接口恰好补的是"**索引读**"。本设计新增一个一级页签 **
 └──────────────────────────────────────────────────────────┘
 
 代币（前 5，查看全部 →）                 SFT（前 5，查看全部 →）
- symbol 名称 | 持有人 | 转账 | 总量      名称 | 槽位 | tokens | 持有人
+ symbol 名称 | 持有人 | 转账 | 总量      名称 | Class | tokens | 持有人
 ```
 
 - KPI 全部是**可点击的卡片**：点"总账户"进 `#explorer` 里对应的列表（账户列表可用 `/index/on_chain_account_list`，见 3.7 备注）；点"代币"进代币页；点"验证者"进验证者页。
@@ -168,7 +168,7 @@ scan 接口恰好补的是"**索引读**"。本设计新增一个一级页签 **
 | --- | --- | --- |
 | 持仓 Token | `account/{a}/token_list` | 名称/符号（`rpc_token_metadata`，空则缩略地址）、代币地址（→ 代币页）、余额（`token_balance`） |
 | 管理代币 | `account/{a}/owned_token_list` | 名称/符号、地址、总供应 `rpc_token_supply`、合规模式标签、持有人数 `holders` → 代币页 |
-| SFT | `holder_sft_list` + `owned_sft_list` | 两个小区块：「持有」SFT 卡片行（名称/符号、slots、token_count、total_value → SFT 页）；「拥有/管理」同上 + created_stamp_ms |
+| SFT | `holder_sft_list` + `owned_sft_list` | 「持有」SFT 卡片行（名称/符号、class_count、token_count、total_value → SFT 页）；「拥有/管理」读 class_count、token_count、total_supply（原 total_value）+ holders、版税、created_stamp_ms |
 | 分配/归属 | `account/{a}/token_allocation_list` | 计划名 `name`、代币、总额 `total_amount`、已领 `claimed_amount`（进度条：claimed / initial_amount）、周期 `periods × period_seconds`、「可领取」徽标（`rpc_vesting_claimable > 0`） |
 | 交易历史 | `account/{a}/tx_list` | 与区块页同款交易表（hash/状态/时间/指令/fee），分页；`total` 来自响应 |
 
@@ -219,7 +219,7 @@ scan 接口恰好补的是"**索引读**"。本设计新增一个一级页签 **
 
 ```
 SFT  共 13 个   [过滤 名称/符号/地址 _________ ] [刷新]
-┌ cover ┬ 名称 / 符号 ─────┬ SFT 地址 ─────────┬ Owner ─────────┬ 槽位 ┬ 份额 ┬ 持有人 ┬ 转移 ┬ 总量 ┬ 创建时间 ┐
+┌ cover ┬ 名称 / 符号 ─────┬ SFT 地址 ─────────┬ Owner ─────────┬ Class ┬ Token ┬ 持有人 ┬ 转移 ┬ 总供应 ┬ 创建时间 ┐
 │  🖼   │ Seed Set 10 (SS10)│ mcHTkjhF…kwA [复制]│ seed-admin-3001→│ 10   │ 203  │ 13     │ 18   │ 207  │ 12-12  │
 ```
 
@@ -228,24 +228,24 @@ SFT  共 13 个   [过滤 名称/符号/地址 _________ ] [刷新]
 ```
 [cover] Seed Set 10 (SS10)
  mcHTkjhFRxzEUDMd7rwB6yNVkwA [复制]   Owner hWLoJ6… → seed-admin-3001   metadata ↗
- 槽位 10 │ 份额 203 │ 持有人 13 │ 转移 18（18） │ 总量 207 │ 创建 12-12 10:06
+ Class 7 │ Token 203 │ 持有人 13 │ 转移 18（18） │ 总供应 207 │ 创建 12-12 10:06
  持有人分布  ▁▂▃▅▂▁  1 | 2–3 | 4–10 | 11–50 | 51–100 | >100  （hover 显示人数）
-[槽位 10] [持有人 13] [活动 229]
-┌ 槽位表 ─────────────────────────────────────────────────────► 点击行 ↓
-│ slot #1 │ 不可转 🔒 │ 22 tokens │ total 22 │ 4 holders │ 创建 12-12 10:15 │
+[Class] [持有人] [持仓分布] [活动] [Token]
+┌ Class 表 ───────────────────────────────────────────────────► 点击行 ↓
+│ Class #1 │ 可转让 │ 名称 │ 22 tokens │ total 22 │ 4 holders │ 创建 12-12 10:15 │
 └──────────────────────────────────────────────────────────
-  ↓ 槽位下钻（#explorer/sft/{sft}/slot/1）
+  ↓ Class 下钻（#explorer/sft/{sft}/class/1）
   ┌ token 列表：token_id │ 持有人数 │ total_value │ metadata（name/symbol） │ 点 token_id ↓
   └ token 下钻（#explorer/sft/{sft}/token/1）：[持有人（amount/percentage）] [活动]
 ```
 
-- 详情数据来自 `/index/sft_list?sft={sft}` 第一项（`rpc_sft_metadata.name/symbol/cover_url/metadata/attribute`、`owner`、`slots`、`token_count`、`holders`、`transfers`、`total_transfer_amounts`、`total_value`、`created_stamp_ms`、`rpc_sft_owner`）。
+- 详情数据来自 `/index/sft_list?sft={sft}` 第一项（2026-12-30 对照 OpenAPI/线上实测：`sft_metadata.name/symbol/cover_url/metadata/attribute`、`owner` + `owner_did`、`royalty`、`mint_authority_did / update_authority_did / freeze_authority_did`、`class_count`、`token_count`、`holders`、`transfers`、`total_supply`、`total_transfer_amounts`、`created_stamp_ms`）；`total_supply` 已取代旧 `total_value`。
 - 「持有人分布」来自 `/sft/{sft}/holder_stats` 的 6 个桶（`one / two_to_three / four_to_ten / eleven_to_fifty / fifty_one_to_hundred / over_hundred`），用 6 根竖条/横条（纯 CSS 宽度百分比）画，无图表库。
-- 槽位表：`slot_list` → `slot_id / rpc_sft_slot_transferable / token_count / total_value / holders / created_stamp_ms / rpc_sft_slot_metadata`；`transferable=false` 显示 🔒「不可转」徽标。
-- 槽位下钻：`slot/{slot}/token_list`（`token_id / holders / total_value / rpc_sft_token_metadata`）+ `slot/{slot}/holder_list`（`holder / amount / percentage`）。
-- 持有人页签：`sft/{sft}/holder_list` → 每个 holder 的 `holder / slots / token_count / total_value / percentage` + alias（`rpc_sft_holder`）。
+- Class 表：`class_list` → `class_id / transferable / token_count / holders / created_stamp_ms / rpc_sft_class_metadata`（2026-12-30 对照 OpenAPI/线上实测：`class_list` 另含 `supply / remaining_supply / max_supply / expires_at_ms / locked`，无 `total_value`；UI 该列展示「供应量」并读 `supply`）；`transferable=false` 显示「不可转让」徽标。
+- Class 下钻：`class/{class}/token_list`（`token_id / holders / supply / remaining_supply / rpc_sft_token_metadata`）+ `class/{class}/holder_list`（`holder / token_count / total_value`，别名对象实测为 `holder_did`）。
+- 持有人页签：`sft/{sft}/holder_list` → 每个 holder 的 `holder / class_count / token_count / total_value / percentage` + alias（`holder_did`）。
 - 活动页签：`sft/{sft}/activity_list` → `kind / transfer_kind` 徽标、`from(from_token_id) → to(to_token_id)`、`amount`、`block_height`（→ 区块页）、`tx_hash`（→ 交易抽屉）、`tx_stamp_ms`。分页每页 20/50。
-- 面包屑：`SFT / Seed Set 10 / 槽位 #1`，点前级可返回。
+- 面包屑：`SFT / Seed Set 10 / Class #1`，点前级可返回。
 - 空态/降级同全局约定。
 
 ### 3.6 搜索（`#explorer/search/{keyword}`）
@@ -263,7 +263,7 @@ SFT (0)   — 不显示
 区块  #119353        → 区块页
 ```
 
-- 一次请求 `/api/explorer/search?q=...`（代理 `/index/search/{search}`），响应字段：`account_list[]`（`account/balance/rpc_account`）、`token_list[]`（`token/holder_count/rpc_token_metadata`）、`sft_list[]`（`sft/holders/rpc_sft_metadata`）、`tx_hash`、`rpc_block_height`。
+- 一次请求 `/api/explorer/search?q=...`（代理 `/index/search/{search}`），响应字段：`account_list[]`（`account/balance/rpc_account`）、`token_list[]`（`token/holder_count/rpc_token_metadata`）、`sft_list[]`（`sft/holders/sft_metadata`）、`tx_hash`、`rpc_block_height`。
 - 分节展示，空的分节不显示；全部为空 → 空态「没有找到"xxx"」+ 搜索语法提示 + 「在控制台调试」。
 - 搜索框在左栏常驻；进入搜索结果页后输入框保持关键词。回车即搜；hash 写入 `#explorer/search/{encodeURIComponent(q)}`（可直接分享）。
 - 注意：`search` 返回的代币元数据也可能为空（实测 `ST03` 命中项的 `rpc_token_metadata` 为空）→ 兜底显示缩略地址 + 持有人数。
@@ -303,7 +303,7 @@ VC 组织 1
 2. **`GET /api/accounts/:address/summary`** 增加 `indexed` 子对象：`tx_count / first_tx / last_tx / token_count / token_preview(前 3 个) / vesting_count / valid_vc_count`。子项失败置 null + `errors`（沿用 summary 现有约定）。控制台的 summary 返回与浏览页账户头部同源。
 3. **测试数据 · 总览**新增「链上索引核对」区（P2）：按钮「核对本数据集」→ 用索引做独立断言：
    - 每个 seed 代币：本地期望持有人数（分发目标数） vs `token_list` 的 `holder_count`、`total_transfer_count`；
-   - 每个 seed SFT：本地 `slots/token_count/holders` vs `sft_list` 同行字段；
+   - 每个 seed SFT：本地 `slotCount/tokenCount` vs `sft_list` 的 `class_count/token_count`；
    - 管理员/测试用户：`account/{a}` 的 `tx_count` > 0、余额 > 0。
    - 表现：`实体 | 类型 | 本地期望 | 索引读数 | 结果 ✅/⚠️` 表格，不符项给「去浏览页看」链接；顶部一行总结「N 项一致 / M 项有差异 / K 项索引不可用」。
 4. **交叉链接**：浏览页的交易行/区块行提供「在控制台跟踪」；控制台 `/api/transactions/:hash/track`、`/api/rpc/blocks/:height` 的响应面板顶部加一个「在链上浏览打开」按钮（有 hash/height 时可见）。测试数据总览里的地址列可点击进账户页（P2 顺手）。
@@ -321,7 +321,7 @@ VC 组织 1
   - `GET /api/explorer/block/:height?txPage=&txPageSize=` → `{block:{...BlockDetailRsp}, txs:{total,list}, rpcBlock}`（rpcBlock 走本地 RPC，失败可空）
   - `GET /api/explorer/account/:address` → `{account:{mil_info}, counts:{tokens,ownedTokens,sfts,vestings,txs}}`；列表页签走 `GET /api/explorer/account/:address/:section?page=&page_size=`，`section ∈ tokens|owned-tokens|held-sfts|owned-sfts|vestings|txs`
   - `GET /api/explorer/tokens?page=&page_size=&token=`、`GET /api/explorer/token/:token`、`.../holders`、`.../transfers`、`.../txs`
-  - `GET /api/explorer/sfts?page=&page_size=&sft=`、`GET /api/explorer/sft/:sft`、`.../slots`、`.../holders`、`.../holder-stats`、`.../activities`、`.../slot/:slot`（tokens+holders）、`.../token/:tokenId`（holders+activities）
+  - `GET /api/explorer/sfts?page=&page_size=&sft=`、`GET /api/explorer/sft/:sft`、`.../classes`、`.../holders`、`.../holder-stats`、`.../activities`、`.../class/:class`（tokens+holders）、`.../token/:tokenId`（holders+activities）
   - `GET /api/explorer/validators` → `{overview, active:{total,list}, pending:{total,list}}`
   - `GET /api/explorer/did?page=&page_size=&account=` → `{overview, orgs}`
   - `GET /api/explorer/search?q=`
@@ -343,7 +343,7 @@ VC 组织 1
 | `static/js/explorer_block.js` | 区块页 + 交易抽屉 |
 | `static/js/explorer_account.js` | 账户页 + 5 个页签 |
 | `static/js/explorer_token.js` | 代币列表 + 详情 + 持有人/转账/交易页签 |
-| `static/js/explorer_sft.js` | SFT 列表 + 详情 + 槽位/持有人/活动/下钻 |
+| `static/js/explorer_sft.js` | SFT 列表 + 详情 + class/持有人/活动/下钻 |
 | `static/js/explorer_search.js` | 搜索结果 |
 | `static/js/explorer_validator.js` | 验证者 + DID/VC（同文件两个渲染函数即可） |
 | `static/js/explorer_misc` — 不建，直接并入 shell | |
@@ -392,12 +392,12 @@ VC 组织 1
 - **入口**：新增一级页签「链上浏览」（位于测试数据之后）；确认「全做」，概览/区块/账户/代币/SFT/搜索/验证者/DID·VC/测试数据核对全部纳入首版（上文 P0/P1/P2 分期与代理层、待确认点均已被此裁决取代）。
 - **数据通路**：前端直连 scan-api（`https://scan.milonlabs.com/scan-api`），不做 `/api/explorer/*` 服务端代理、不加控制台 explorer 代理端点组；`explorer_shell.js` 内做 5s 缓存、9s 超时、失败重试 1 次、大整数文本级解析与降级重试 UI。
 - **Milon MCP 同步加强**：`mcpserver/explorer.go` 新增 9 个只读工具（分组「链上浏览」、Method=SCAN、只读+幂等、统一信封出参，scan 业务错误 code!=0 与传输失败回 `success=false`+`isError=true`，传输错误/5xx 自动重试 1 次；基址可用 `MILON_SCAN_API_BASE` 覆盖，默认 `https://scan.milonlabs.com/scan-api`）：
-  - `explorer_overview`（part=home/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_slot_daily）
+  - `explorer_overview`（part=home/tps/token/sft/tx/account/validator/did/tx_daily/token_daily/transfer_daily/sft_token_daily）
   - `explorer_search`（q）
   - `explorer_block`（height）
   - `explorer_account`（address + view=info/token_list/owned_token_list/holder_sft_list/owned_sft_list/token_allocation_list/tx_list/sft_holder_tokens）
   - `explorer_token`（view=list/info/holders/transfers/txs；info 从 token_list 精确匹配）
-  - `explorer_sft`（view=list/info/slots/holders/holder_stats/activities/tokens/slot_holders/slot_tokens/token_holders/token_activities；info 从 sft_list 精确匹配）
+  - `explorer_sft`（view=list/info/classes/holders/holder_stats/activities/tokens/class_holders/class_tokens/token_holders/token_activities；info 从 sft_list 精确匹配）
   - `explorer_validators`（view=overview/active/pending）
   - `explorer_did`（view=overview/vc_orgs）
   - `explorer_list`（type=tx/onchain_accounts/mil_holders）
