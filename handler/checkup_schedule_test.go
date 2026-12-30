@@ -122,7 +122,12 @@ func TestStartCheckupScheduleFirstRun(t *testing.T) {
 	h := NewCheckupHandler(nil)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	StartCheckupSchedule(ctx, nil, h)
+	done := StartCheckupSchedule(ctx, nil, h)
+	// 最后注册(按 LIFO 最先执行): 先等后台协程退出,再让其它 cleanup 还原 checkupDir 等全局变量。
+	t.Cleanup(func() {
+		cancel()
+		<-done
+	})
 
 	deadline := time.Now().Add(3 * time.Second)
 	var entry CheckupIndexEntry

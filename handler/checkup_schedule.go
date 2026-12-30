@@ -147,12 +147,16 @@ func runScheduledOnce(nm *client.NetworkManager, h *CheckupHandler, cfg checkupS
 	return id
 }
 
-// StartCheckupSchedule 启动后台定时体检协程(非阻塞)。ctx 取消即退出。
-func StartCheckupSchedule(ctx context.Context, nm *client.NetworkManager, h *CheckupHandler) {
+// StartCheckupSchedule 启动后台定时体检协程(非阻塞)。ctx 取消即退出;
+// 返回的 channel 在协程完全退出后关闭(测试可等待它再还原全局变量,避免 data race)。
+func StartCheckupSchedule(ctx context.Context, nm *client.NetworkManager, h *CheckupHandler) <-chan struct{} {
+	done := make(chan struct{})
 	if h == nil {
-		return
+		close(done)
+		return done
 	}
 	go func() {
+		defer close(done)
 		// 启动即按 90 天保留期清理一次历史。
 		pruneCheckupRuns(checkupDir, checkupNow()-checkupRetentionMs)
 
@@ -183,6 +187,7 @@ func StartCheckupSchedule(ctx context.Context, nm *client.NetworkManager, h *Che
 			runScheduledOnce(nm, h, cfg)
 		}
 	}()
+	return done
 }
 
 // CheckupScheduleGet GET /api/checkup/schedule
