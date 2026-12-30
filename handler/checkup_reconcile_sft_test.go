@@ -204,9 +204,51 @@ func TestReconcileSFTsSlotListScanDownAPIError(t *testing.T) {
 	})
 	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
 	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
-	it := assertItem(t, items, "L2.sft.SFT1.slot_list", CheckupStatusFail, CheckupCatAPIError)
+	it := assertItem(t, items, "L2.sft.SFT1.slot_list", CheckupStatusFail, CheckupCatUpstream)
 	if it.Evidence["error"] == nil {
 		t.Fatalf("应带 error evidence: %+v", it.Evidence)
 	}
-	assertItem(t, items, "L2.sft.SFT1.token_holder_balance", CheckupStatusFail, CheckupCatAPIError)
+	assertItem(t, items, "L2.sft.SFT1.token_holder_balance", CheckupStatusFail, CheckupCatUpstream)
+}
+
+// TestReconcileSFTsSlotMetaNewTransferableField 复现 2026-12-21 体检误报:
+// 索引槽位接口已把 rpc_sft_slot_transferable 改名为顶层 transferable,
+// 体检读旧字段拿到空值 → 10 个 SFT × 10 槽位共 100 条 slot meta 全被判脏数据。
+func TestReconcileSFTsSlotMetaNewTransferableField(t *testing.T) {
+	shrinkCheckupReconcileDelay(t)
+	routes := newFakeSFTHappyScan(json.Number("2"))
+	routes["/index/sft/SFT1/slot_list"] = map[string]any{"list": []any{
+		map[string]any{
+			"slot_id":               json.Number("1"),
+			"token_count":           json.Number("2"),
+			"transferable":          true, // 新版顶层字段(旧字段已下线)
+			"rpc_sft_slot_metadata": map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"},
+		},
+	}}
+	newFakeCheckupScan(t, routes)
+	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
+	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
+	it := assertItem(t, items, "L2.sft.SFT1.slot.1.meta", CheckupStatusPass, "")
+	if checkupScalarText(it.Evidence["index"]) != "transferable=true;name=Slot1;symbol=S1;cover_url=u" {
+		t.Fatalf("索引侧应读到新字段 transferable: %+v", it.Evidence)
+	}
+}
+
+// TestReconcileSFTsSlotMetaTransferableMismatchDirty 新字段读到但真不一致时仍要报脏数据
+// (防止「改成新字段后一律 pass」把真实差异盖掉)。
+func TestReconcileSFTsSlotMetaTransferableMismatchDirty(t *testing.T) {
+	shrinkCheckupReconcileDelay(t)
+	routes := newFakeSFTHappyScan(json.Number("2"))
+	routes["/index/sft/SFT1/slot_list"] = map[string]any{"list": []any{
+		map[string]any{
+			"slot_id":               json.Number("1"),
+			"token_count":           json.Number("2"),
+			"transferable":          false, // 链上 IsClassTransferable=true
+			"rpc_sft_slot_metadata": map[string]any{"name": "Slot1", "symbol": "S1", "cover_url": "u"},
+		},
+	}}
+	newFakeCheckupScan(t, routes)
+	cc := &checkupCtx{Ctx: context.Background(), reader: newFakeSFTReader()}
+	items := reconcileSFTs(cc, checkupTargets{SFTs: []checkupTarget{{Kind: "sft", Address: "SFT1"}}})
+	assertItem(t, items, "L2.sft.SFT1.slot.1.meta", CheckupStatusFail, CheckupCatDirty)
 }

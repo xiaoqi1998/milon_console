@@ -2,11 +2,13 @@ package handler
 
 import (
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"net/url"
+	"os"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,6 +16,7 @@ import (
 
 	"milon-api-server/types"
 
+	"github.com/btcsuite/btcutil/base58"
 	milon "github.com/milon-labs/milon-go-sdk"
 	"github.com/milon-labs/milon-go-sdk/api"
 	"github.com/milon-labs/milon-go-sdk/lib"
@@ -49,6 +52,11 @@ var errCheckupIndexFieldAbsent = errors.New("索引未暴露该字段")
 
 // errCheckupNotReady 链端聚合/索引尚未就绪(如 SFT 1297/1298),该字段跳过而非报错。
 var errCheckupNotReady = errors.New("链端聚合尚未就绪")
+
+// errCheckupScanUpstream 上游 scan 索引服务自身异常(传输失败 / HTTP 5xx / scan 返回非 0 错误码)。
+// 这类失败与「本服务或链端取数失败」性质不同:索引服务挂了不代表数据脏,
+// 统一归 CheckupCatUpstream 单独统计,不混进 dirty。
+var errCheckupScanUpstream = errors.New("上游 scan 索引异常")
 
 // checkupChainBlock 链上区块头摘要。
 type checkupChainBlock struct {
@@ -444,6 +452,15 @@ func reconcileL2Field(cc *checkupCtx, object string, target checkupTarget, field
 			it.Evidence["reason"] = err.Error()
 			return it
 		}
+		if errors.Is(err, errCheckupScanUpstream) {
+			// 上游 scan 索引服务异常:不算脏数据,单独归类(仍记 fail,便于暴露索引不可用)
+			it.Status = CheckupStatusFail
+			it.Category = CheckupCatUpstream
+			it.Conclusion = "上游索引异常(非脏数据): " + truncateErr(err)
+			it.Evidence["error"] = err.Error()
+			it.Evidence["upstream"] = true
+			return it
+		}
 		it.Status = CheckupStatusFail
 		it.Category = CheckupCatAPIError
 		it.Conclusion = "取数失败: " + truncateErr(err)
@@ -484,10 +501,31 @@ func reconcileL2Field(cc *checkupCtx, object string, target checkupTarget, field
 
 // ---------- 目标解析(播种数据集优先 → scan 自举 → 空) ----------
 
-func checkupSeedDatasetAccounts() []checkupTarget {
+// checkupSnapshotCreatedMs 账号本快照文件的落盘时刻(毫秒);取不到返回 0(未知,不过滤)。
+func checkupSnapshotCreatedMs(datasetID string) int64 {
+	p := accountSnapshotPath(seedAccountBookDir, datasetID)
+	if p == "" {
+		return 0
+	}
+	st, err := os.Stat(p)
+	if err != nil {
+		return 0
+	}
+	return st.ModTime().UnixMilli()
+}
+
+// checkupSeedDatasetAccounts 取播种数据集账号本里「属于当前链」的账户。
+//
+// notBeforeMs > 0(当前链创世时间)时丢弃创建时刻早于它的快照:链重置后旧账号本里的
+// 地址在当前链上根本不存在,拿它们当对账目标只会得到一堆「账户不存在」取数失败
+// (2026-12-21 体检 8 个账户 balance 全挂即此因)。传 0 = 不过滤(无链上下文/测试)。
+func checkupSeedDatasetAccounts(notBeforeMs int64) []checkupTarget {
 	type ds struct {
 		id      string
 		created int64
+	}
+	fresh := func(created int64) bool {
+		return notBeforeMs <= 0 || created <= 0 || created >= notBeforeMs
 	}
 	reg := loadSeedDatasetRegistry(seedDatasetRegistryPath)
 	list := make([]ds, 0, len(reg))
@@ -515,18 +553,44 @@ func checkupSeedDatasetAccounts() []checkupTarget {
 		}
 	}
 	for _, d := range list {
+		if !fresh(d.created) {
+			continue // 旧链残留快照:当前链上没有这些账户
+		}
 		appendRows(loadAccountSnapshot(seedAccountBookDir, d.id))
 		if len(out) >= checkupMaxAccountTargets {
 			break
 		}
 	}
-	if len(out) == 0 {
+	if len(out) == 0 && len(list) == 0 {
+		// 登记表为空时才按文件名回落扫快照(用文件落盘时刻判断是否属于当前链)。
+		// 登记表非空但全被过滤 = 这些数据集明确属于旧链,不能再从磁盘上把它们捞回来。
 		ids := listAccountSnapshotIDs(seedAccountBookDir)
 		for i := len(ids) - 1; i >= 0 && len(out) < checkupMaxAccountTargets; i-- {
+			if !fresh(checkupSnapshotCreatedMs(ids[i])) {
+				continue
+			}
 			appendRows(loadAccountSnapshot(seedAccountBookDir, ids[i]))
 		}
 	}
 	return out
+}
+
+// checkupResolveGenesisTimeMs 当前链创世时间(毫秒,取自 block 0);取不到返回 0。
+func checkupResolveGenesisTimeMs(cc *checkupCtx) int64 {
+	if cc == nil {
+		return 0
+	}
+	if r := cc.chainReader(); r != nil {
+		if b, err := r.Block(0); err == nil && b.TimestampMs > 0 {
+			return b.TimestampMs
+		}
+	}
+	if cc.MC != nil {
+		if _, _, _, gTime, err := chainHeadInfo(cc.MC); err == nil && gTime > 0 {
+			return gTime
+		}
+	}
+	return 0
 }
 
 func checkupResolveHeadHeight(cc *checkupCtx) uint64 {
@@ -543,6 +607,47 @@ func checkupResolveHeadHeight(cc *checkupCtx) uint64 {
 	return 0
 }
 
+// checkupBlockCandidates 区块对账候选高度:链头往前 3 个 + 1 个历史(head/2),
+// 再追加链头附近若干备选(索引通常落后链头几个块,head~head-2 常取不到)。
+func checkupBlockCandidates(head uint64) []uint64 {
+	cands := []uint64{head}
+	if head >= 1 {
+		cands = append(cands, head-1)
+	}
+	if head >= 2 {
+		cands = append(cands, head-2)
+	}
+	if head/2 > 0 {
+		cands = append(cands, head/2)
+	}
+	for d := uint64(3); d <= 8; d++ {
+		if head < d {
+			break
+		}
+		cands = append(cands, head-d)
+	}
+	seen := map[uint64]bool{}
+	out := []uint64{}
+	for _, h := range cands {
+		if h == 0 || seen[h] {
+			continue
+		}
+		seen[h] = true
+		out = append(out, h)
+	}
+	return out
+}
+
+// checkupScanBlockAvailable 索引是否已收录该高度区块。链头附近区块索引可能还没落库,
+// 直接拿它们对账只会得到一堆上游错误(2026-12-21 体检 head~head-2 全是 scan 8013)。
+func checkupScanBlockAvailable(cc *checkupCtx, h uint64) bool {
+	raw, resp := checkupScanGet(cc, "/index/block/"+strconv.FormatUint(h, 10), nil)
+	if err := checkupScanRespError(resp); err != nil {
+		return false
+	}
+	return checkupDecodeObject(raw) != nil
+}
+
 // buildCheckupTargets 组装对账目标:账户取播种数据集账号本(优先),其余从 scan 自举。
 func buildCheckupTargets(cc *checkupCtx) checkupTargets {
 	tg := checkupTargets{}
@@ -555,7 +660,7 @@ func buildCheckupTargets(cc *checkupCtx) checkupTargets {
 	}
 	base := checkupScanBase()
 
-	tg.Accounts = checkupSeedDatasetAccounts()
+	tg.Accounts = checkupSeedDatasetAccounts(checkupResolveGenesisTimeMs(cc))
 	if len(tg.Accounts) == 0 {
 		if r := checkupScanRequest(ctx, base, "GET", "/index/mil_holder_list", checkupListParams(), nil); checkupScanRespError(&r) == nil {
 			if d := checkupDecodeObject(r.Raw); d != nil {
@@ -641,27 +746,25 @@ func buildCheckupTargets(cc *checkupCtx) checkupTargets {
 		}
 	}
 
-	// 区块:chain head 往前 3 个 + 1 个历史(head/2)
+	// 区块:链头往前 3 个 + 1 个历史(head/2),并只保留索引已收录的高度
 	if head := checkupResolveHeadHeight(cc); head > 0 {
-		cands := []uint64{head}
-		if head >= 1 {
-			cands = append(cands, head-1)
-		}
-		if head >= 2 {
-			cands = append(cands, head-2)
-		}
-		if head/2 > 0 {
-			cands = append(cands, head/2)
-		}
-		seen := map[uint64]bool{}
+		cands := checkupBlockCandidates(head)
 		for _, h := range cands {
-			if h == 0 || seen[h] {
-				continue
-			}
-			seen[h] = true
-			tg.Blocks = append(tg.Blocks, h)
 			if len(tg.Blocks) >= checkupMaxBlockTargets {
 				break
+			}
+			if checkupScanBlockAvailable(cc, h) {
+				tg.Blocks = append(tg.Blocks, h)
+			}
+		}
+		if len(tg.Blocks) == 0 {
+			// 索引整体不可用:保留原候选,让上游错误显式暴露成 upstream 条目,
+			// 而不是静默跳过区块对账。
+			for _, h := range cands {
+				if len(tg.Blocks) >= checkupMaxBlockTargets {
+					break
+				}
+				tg.Blocks = append(tg.Blocks, h)
 			}
 		}
 	}
@@ -840,13 +943,19 @@ func checkupScanRespError(resp *checkupScanResp) error {
 		return fmt.Errorf("scan 请求失败")
 	}
 	if resp.Transport != "" {
-		return fmt.Errorf("scan 请求失败: %s", resp.Transport)
+		return fmt.Errorf("%w: %s", errCheckupScanUpstream, resp.Transport)
 	}
 	if resp.HTTPStatus < 200 || resp.HTTPStatus >= 300 {
-		return fmt.Errorf("scan HTTP %d: %s", resp.HTTPStatus, checkupSnippet([]byte(resp.ErrMsg)))
+		err := fmt.Errorf("scan HTTP %d: %s", resp.HTTPStatus, checkupSnippet([]byte(resp.ErrMsg)))
+		if resp.HTTPStatus >= 500 {
+			return fmt.Errorf("%w: %s", errCheckupScanUpstream, err.Error())
+		}
+		return err
 	}
 	if resp.Code != 0 {
-		return fmt.Errorf("scan code=%d: %s", resp.Code, checkupSnippet([]byte(resp.ErrMsg)))
+		// scan 自身返回业务错误码(如 8013 server error):索引服务没能提供数据,
+		// 属上游异常,不是链上/索引数据不一致。
+		return fmt.Errorf("%w: scan code=%d: %s", errCheckupScanUpstream, resp.Code, checkupSnippet([]byte(resp.ErrMsg)))
 	}
 	return nil
 }
@@ -959,12 +1068,20 @@ func checkupFetchTxPair(cc *checkupCtx, r checkupChainReader, t checkupTarget) (
 
 // ---------- 账户对账 ----------
 
+// checkupErrCategory 取数失败归类:上游 scan 索引异常 → upstream,其余(本服务/链端)→ api_error。
+func checkupErrCategory(err error) string {
+	if errors.Is(err, errCheckupScanUpstream) {
+		return CheckupCatUpstream
+	}
+	return CheckupCatAPIError
+}
+
 func checkupAccountVCConsistency(cc *checkupCtx, t checkupTarget) CheckupItem {
 	it := checkupL2Item("account", t, "vc_compliance")
 	mi, err := fetchCheckupScanAccount(cc, t.Address)
 	if err != nil {
 		it.Status = CheckupStatusFail
-		it.Category = CheckupCatAPIError
+		it.Category = checkupErrCategory(err)
 		it.Conclusion = "scan 取数失败: " + truncateErr(err)
 		it.Evidence = map[string]any{"object": "account", "field": "vc_compliance", "address": t.Address, "error": err.Error(), "checkedAt": checkupNow()}
 		return it
@@ -1172,7 +1289,7 @@ func reconcileTokens(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 		// 3) holder_balance 抽样
 		holders, herr := fetchCheckupTokenHolderList(cc, addr)
 		if herr != nil {
-			it := checkupL2SkipItem("token", t, "holder_balance", CheckupCatAPIError, "scan 持有人列表取数失败: "+truncateErr(herr), map[string]any{"error": herr.Error()})
+			it := checkupL2SkipItem("token", t, "holder_balance", checkupErrCategory(herr), "scan 持有人列表取数失败: "+truncateErr(herr), map[string]any{"error": herr.Error()})
 			it.Status = CheckupStatusFail
 			items = append(items, it)
 			continue
@@ -1223,9 +1340,45 @@ func reconcileTokens(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 
 // ---------- 区块对账 ----------
 
-func checkupNormHashStr(v any) string {
-	s := strings.ToLower(strings.TrimSpace(checkupScalarText(v)))
-	return strings.TrimPrefix(s, "0x")
+// checkupAllHex 判定字符串是否纯十六进制(大小写均可)。
+func checkupAllHex(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, c := range s {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F') {
+			return false
+		}
+	}
+	return true
+}
+
+// checkupCanonHash 把链上/索引两侧的区块哈希规范成同一可比形式。
+//
+// 现状(2026-12-21 体检实锤):链上侧是 32 字节 hex(如 f3890711…),
+// 索引侧是 base58(btc 字母表)且已被小写化(如 hpffzwjc…)。直接比字符串必然不等,
+// 曾被误判成 100% 脏数据。
+//
+// 小写化后的 base58 无法反解(大写/小写在 base58 里都是合法字符,信息已丢失),
+// 所以统一规范成「小写 base58」:
+//   - 64 位纯 hex → 按字节编码成 base58 再小写;
+//   - 其余(base58,无论是否被小写化) → 原样小写。
+//
+// 两侧都走同一条路径,hex 与小写 base58 因此可以直接比较。
+func checkupCanonHash(v any) string {
+	orig := strings.TrimSpace(checkupScalarText(v))
+	if len(orig) > 2 && (strings.HasPrefix(orig, "0x") || strings.HasPrefix(orig, "0X")) {
+		orig = orig[2:]
+	}
+	if orig == "" {
+		return ""
+	}
+	if len(orig) == 64 && checkupAllHex(orig) {
+		if raw, err := hex.DecodeString(orig); err == nil {
+			return strings.ToLower(base58.Encode(raw))
+		}
+	}
+	return strings.ToLower(orig)
 }
 
 // reconcileBlocks 区块对账:hash / prev_hash / timestamp / tx_count;
@@ -1243,7 +1396,7 @@ func reconcileBlocks(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 				return nil, nil, err
 			}
 			rpc, _ := checkupMapGetFold(data, "rpc_block_height").(map[string]any)
-			return checkupNormHashStr(b.Hash), checkupNormHashStr(checkupMapGetFold(rpc, "hash")), nil
+			return checkupCanonHash(b.Hash), checkupCanonHash(checkupMapGetFold(rpc, "hash")), nil
 		}))
 		items = append(items, reconcileL2Field(cc, "block", t, "prev_hash", func() (any, any, error) {
 			b, data, err := fetchCheckupBlockPair(cc, r, h)
@@ -1251,7 +1404,7 @@ func reconcileBlocks(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 				return nil, nil, err
 			}
 			rpc, _ := checkupMapGetFold(data, "rpc_block_height").(map[string]any)
-			return checkupNormHashStr(b.PrevHash), checkupNormHashStr(checkupMapGetFold(rpc, "prev_hash")), nil
+			return checkupCanonHash(b.PrevHash), checkupCanonHash(checkupMapGetFold(rpc, "prev_hash")), nil
 		}))
 		items = append(items, reconcileL2Field(cc, "block", t, "timestamp", func() (any, any, error) {
 			b, data, err := fetchCheckupBlockPair(cc, r, h)

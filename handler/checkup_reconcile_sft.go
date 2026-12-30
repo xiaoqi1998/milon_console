@@ -297,7 +297,7 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 		// 5) 槽位级:slot.{id}.token_count 对账 + slot.{id}.meta
 		slotList, slotErr := fetchCheckupSftSlotList(cc, addr)
 		if slotErr != nil {
-			it := checkupL2SkipItem("sft", t, "slot_list", CheckupCatAPIError,
+			it := checkupL2SkipItem("sft", t, "slot_list", checkupErrCategory(slotErr),
 				"scan slot_list 取数失败: "+truncateErr(slotErr), map[string]any{"error": slotErr.Error()})
 			it.Status = CheckupStatusFail
 			items = append(items, it)
@@ -371,8 +371,11 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 					if cur == nil {
 						return onCanon, nil, nil
 					}
-					im, _ := cur["rpc_sft_slot_metadata"].(map[string]any)
-					tr := cur["rpc_sft_slot_transferable"]
+					// 索引槽位字段历史改名:旧版 rpc_sft_slot_transferable / rpc_sft_slot_metadata,
+					// 现版顶层 transferable(2026-12-21 体检实锤:读旧字段导致 100 条误判脏数据)。
+					// 新字段优先,旧字段兜底。
+					im, _ := checkupMapGetFold(cur, "rpc_sft_slot_metadata", "slot_metadata").(map[string]any)
+					tr := checkupMapGetFold(cur, "transferable", "rpc_sft_slot_transferable", "is_transferable")
 					if im == nil && tr == nil {
 						return onCanon, nil, nil
 					}
@@ -384,7 +387,7 @@ func reconcileSFTs(cc *checkupCtx, tg checkupTargets) []CheckupItem {
 		// 6) token_holder_balance 抽样(上限 5)
 		samples, serr := collectCheckupSftTokenHolderSamples(cc, addr, checkupSFTTokenSampleLimit)
 		if serr != nil {
-			it := checkupL2SkipItem("sft", t, "token_holder_balance", CheckupCatAPIError,
+			it := checkupL2SkipItem("sft", t, "token_holder_balance", checkupErrCategory(serr),
 				"scan SFT token/holder 列表取数失败: "+truncateErr(serr), map[string]any{"error": serr.Error()})
 			it.Status = CheckupStatusFail
 			items = append(items, it)

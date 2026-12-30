@@ -286,6 +286,18 @@ func (h *CheckupHandler) RunAsync(mc *milon.Client, netName, mode string, layers
 	return run.ID, nil
 }
 
+// checkupHeadBlockTimestamp 取链头高度对应区块的时间戳(毫秒);取不到返回 0。
+func checkupHeadBlockTimestamp(mc *milon.Client, height uint64) int64 {
+	if mc == nil || height == 0 {
+		return 0
+	}
+	b, err := (&checkupMilonReader{mc: mc}).Block(height)
+	if err != nil {
+		return 0
+	}
+	return b.TimestampMs
+}
+
 // executeRun 依次执行各层并落盘。
 func (h *CheckupHandler) executeRun(mc *milon.Client, netName string, run *CheckupRun) {
 	defer func() {
@@ -307,9 +319,17 @@ func (h *CheckupHandler) executeRun(mc *milon.Client, netName string, run *Check
 	if mc != nil {
 		if chainID, height, gHash, gTime, err := chainHeadInfo(mc); err == nil {
 			run.ChainID = chainID
-			run.ChainHead = map[string]any{
-				"chainId": chainID, "height": height, "genesisHash": gHash, "timestamp": gTime,
+			head := map[string]any{
+				"chainId": chainID, "height": height, "genesisHash": gHash,
+				// gTime 是创世(block 0)时间,只能放 genesisTimeMs。
+				// 之前误写进 timestamp,导致每轮 run 的「链头时间」永远停在创世时刻,
+				// 看起来就像链头几天没动(2026-12-21 体检实锤)。
+				"genesisTimeMs": gTime,
 			}
+			if ts := checkupHeadBlockTimestamp(mc, height); ts > 0 {
+				head["timestamp"] = ts
+			}
+			run.ChainHead = head
 		} else {
 			run.ChainHead = map[string]any{"error": err.Error()}
 		}

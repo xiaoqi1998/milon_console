@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -459,9 +460,10 @@ func TestReconcileAccountsScanDownAPIError(t *testing.T) {
 	}
 	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
 	items := reconcileAccounts(cc, checkupTargets{Accounts: []checkupTarget{{Kind: "account", Address: "Acc1"}}})
-	it := assertItem(t, items, "L2.account.Acc1.balance", CheckupStatusFail, CheckupCatAPIError)
+	// scan 502 属上游索引异常,归 upstream(不算脏数据)
+	it := assertItem(t, items, "L2.account.Acc1.balance", CheckupStatusFail, CheckupCatUpstream)
 	if it.Evidence["error"] == nil {
-		t.Fatalf("api_error 应带 error: %+v", it.Evidence)
+		t.Fatalf("upstream 应带 error: %+v", it.Evidence)
 	}
 }
 
@@ -529,7 +531,7 @@ func TestReconcileTokensHolderListScanDown(t *testing.T) {
 	}
 	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
 	items := reconcileTokens(cc, checkupTargets{Tokens: []checkupTarget{{Kind: "token", Address: "Tok1"}}})
-	hb := assertItem(t, items, "L2.token.Tok1.holder_balance", CheckupStatusFail, CheckupCatAPIError)
+	hb := assertItem(t, items, "L2.token.Tok1.holder_balance", CheckupStatusFail, CheckupCatUpstream)
 	if hb.Evidence["error"] == nil {
 		t.Fatalf("应带 error evidence: %+v", hb.Evidence)
 	}
@@ -699,3 +701,227 @@ func TestRunCheckupL2AndLayerRegistered(t *testing.T) {
 
 // 防止 os 导入未用(临时目录清理依赖)
 var _ = os.Getenv
+
+// ---------- 哈希规范化:链上 hex vs 索引小写 base58 ----------
+
+// TestCheckupCanonHash 复现 2026-12-21 体检误报:链上给 32 字节 hex,
+// 索引给 base58 且已小写化,直接比字符串必然不等 → 曾被判脏数据。
+// 两组数据取自当时的真实 run(block 955 / block 831)。
+func TestCheckupCanonHash(t *testing.T) {
+	hexHash := "f3890711cc19f4658f6e1c5fcf6bfcf4c850cd111f3dbd14050ee107e41f2c7e"
+	b58Lower := "hpffzwjc6g2ygku27vplaa8cbbn6n7f8fsyal6zrvybs"
+	b58Mixed := "HPfFzWJc6G2yGKu27VPLAA8cBbN6n7f8FsYaL6zRvyBs"
+	hexOther := "356bd2c26652202bdc71eb0601eba327d6769a1d3d78d497c84dba5e4b34a5b8"
+
+	if a, b := checkupCanonHash(hexHash), checkupCanonHash(b58Lower); a != b {
+		t.Fatalf("hex 与小写 base58 应规范成同一形式: %q vs %q", a, b)
+	}
+	if a, b := checkupCanonHash(hexHash), checkupCanonHash(b58Mixed); a != b {
+		t.Fatalf("hex 与规范 base58 应一致: %q vs %q", a, b)
+	}
+	if a, b := checkupCanonHash("0x"+hexHash), checkupCanonHash(b58Lower); a != b {
+		t.Fatalf("0x 前缀应被剥离: %q vs %q", a, b)
+	}
+	if a, b := checkupCanonHash(hexHash), checkupCanonHash(hexOther); a == b {
+		t.Fatalf("不同哈希不应被判等: %q", a)
+	}
+	if got := checkupCanonHash(nil); got != "" {
+		t.Fatalf("空值应规范成空串, got %q", got)
+	}
+	if got := checkupCanonHash("AABB"); got != "aabb" {
+		t.Fatalf("非 64 位 hex 应原样小写, got %q", got)
+	}
+}
+
+func TestReconcileBlocksHashIndexBase58Lowercase(t *testing.T) {
+	shrinkCheckupReconcileDelay(t)
+	hexHash := "f3890711cc19f4658f6e1c5fcf6bfcf4c850cd111f3dbd14050ee107e41f2c7e"
+	b58Lower := "hpffzwjc6g2ygku27vplaa8cbbn6n7f8fsyal6zrvybs"
+	hexPrev := "356bd2c26652202bdc71eb0601eba327d6769a1d3d78d497c84dba5e4b34a5b8"
+	b58Prev := "4bxy7tkrm8zeenz4rahyvfef3dkzta5f5tqw2w7p97iw"
+	newFakeCheckupScan(t, map[string]any{
+		"/index/block/10": map[string]any{
+			"rpc_block_height": map[string]any{
+				"hash": b58Lower, "prev_hash": b58Prev, "timestamp": json.Number("1700000000"),
+			},
+			"tx_count": json.Number("2"),
+		},
+	})
+	reader := &fakeCheckupReader{
+		blockFn: func(h uint64) (checkupChainBlock, error) {
+			return checkupChainBlock{
+				Height: 10, Hash: hexHash, PrevHash: hexPrev, TxCount: 2, TimestampMs: 1700000000000,
+			}, nil
+		},
+	}
+	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
+	items := reconcileBlocks(cc, checkupTargets{Blocks: []uint64{10}})
+	assertItem(t, items, "L2.block.10.hash", CheckupStatusPass, "")
+	assertItem(t, items, "L2.block.10.prev_hash", CheckupStatusPass, "")
+	assertItem(t, items, "L2.block.10.timestamp", CheckupStatusPass, "")
+}
+
+// ---------- 上游 scan 异常单独归类(不算脏数据) ----------
+
+func TestCheckupScanRespErrorUpstream(t *testing.T) {
+	cases := []struct {
+		name     string
+		resp     *checkupScanResp
+		wantUp   bool
+		wantNoEr bool
+	}{
+		{"scan 内部错误码 8013", &checkupScanResp{HTTPStatus: 200, Code: 8013, ErrMsg: "server error"}, true, false},
+		{"HTTP 500", &checkupScanResp{HTTPStatus: 500, ErrMsg: "boom"}, true, false},
+		{"传输失败", &checkupScanResp{Transport: "connection refused"}, true, false},
+		{"HTTP 404", &checkupScanResp{HTTPStatus: 404, ErrMsg: "not found"}, false, false},
+		{"正常响应", &checkupScanResp{HTTPStatus: 200, Code: 0}, false, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			err := checkupScanRespError(c.resp)
+			if c.wantNoEr {
+				if err != nil {
+					t.Fatalf("正常响应不应报错: %v", err)
+				}
+				return
+			}
+			if err == nil {
+				t.Fatalf("应报错")
+			}
+			if got := errors.Is(err, errCheckupScanUpstream); got != c.wantUp {
+				t.Fatalf("upstream 判定=%v, want %v (err=%v)", got, c.wantUp, err)
+			}
+		})
+	}
+}
+
+func TestReconcileL2FieldUpstreamNotDirty(t *testing.T) {
+	it := reconcileL2Field(nil, "block", checkupTarget{Kind: "block", Address: "1908"}, "hash", func() (any, any, error) {
+		return nil, nil, fmt.Errorf("%w: scan code=8013: server error", errCheckupScanUpstream)
+	})
+	if it.Status != CheckupStatusFail || it.Category != CheckupCatUpstream {
+		t.Fatalf("scan 8013 应归 upstream: %s/%s %s", it.Status, it.Category, it.Conclusion)
+	}
+	if it.Evidence["upstream"] != true {
+		t.Fatalf("evidence 应标 upstream: %+v", it.Evidence)
+	}
+}
+
+// ---------- 账号本:过滤旧链快照 ----------
+
+func TestCheckupSeedDatasetAccountsFiltersPreGenesis(t *testing.T) {
+	dir := t.TempDir()
+	oldDir, oldReg := seedAccountBookDir, seedDatasetRegistryPath
+	seedAccountBookDir = dir
+	seedDatasetRegistryPath = filepath.Join(dir, "registry.json")
+	t.Cleanup(func() { seedAccountBookDir, seedDatasetRegistryPath = oldDir, oldReg })
+
+	const genesis = int64(1797476773000) // 2026-12-17 11:06:13
+	oldID, newID := "0123456789abcdef", "fedcba9876543210"
+	if err := saveAccountSnapshot(dir, oldID, []AccountBookEntry{{Name: "old", Address: "OldAcc"}}); err != nil {
+		t.Fatalf("saveAccountSnapshot: %v", err)
+	}
+	if err := saveAccountSnapshot(dir, newID, []AccountBookEntry{{Name: "new", Address: "NewAcc"}}); err != nil {
+		t.Fatalf("saveAccountSnapshot: %v", err)
+	}
+	if err := saveSeedDatasetRegistry(seedDatasetRegistryPath, map[string]seedDatasetMeta{
+		oldID: {CreatedAt: genesis - 86400000}, // 旧链残留
+		newID: {CreatedAt: genesis + 3600000},  // 当前链
+	}); err != nil {
+		t.Fatalf("saveSeedDatasetRegistry: %v", err)
+	}
+
+	got := checkupSeedDatasetAccounts(genesis)
+	if len(got) != 1 || got[0].Address != "NewAcc" {
+		t.Fatalf("旧链快照应被过滤, got %+v", got)
+	}
+	if all := checkupSeedDatasetAccounts(0); len(all) != 2 {
+		t.Fatalf("notBeforeMs=0 应不过滤(兼容旧行为), got %+v", all)
+	}
+}
+
+func TestResolveCheckupTargetsSkipsStaleAccountBook(t *testing.T) {
+	dir := t.TempDir()
+	oldDir, oldReg := seedAccountBookDir, seedDatasetRegistryPath
+	seedAccountBookDir = dir
+	seedDatasetRegistryPath = filepath.Join(dir, "registry.json")
+	t.Cleanup(func() { seedAccountBookDir, seedDatasetRegistryPath = oldDir, oldReg })
+
+	const genesis = int64(1797476773000)
+	dsID := "0123456789abcdef"
+	if err := saveAccountSnapshot(dir, dsID, []AccountBookEntry{{Name: "old", Address: "OldAcc"}}); err != nil {
+		t.Fatalf("saveAccountSnapshot: %v", err)
+	}
+	if err := saveSeedDatasetRegistry(seedDatasetRegistryPath, map[string]seedDatasetMeta{
+		dsID: {CreatedAt: genesis - 86400000},
+	}); err != nil {
+		t.Fatalf("saveSeedDatasetRegistry: %v", err)
+	}
+	newFakeCheckupScan(t, map[string]any{
+		"/index/mil_holder_list": map[string]any{"list": []any{map[string]any{"account": "ScanAcc"}}},
+	})
+	reader := &fakeCheckupReader{
+		head: 100,
+		blockFn: func(h uint64) (checkupChainBlock, error) {
+			if h == 0 {
+				return checkupChainBlock{Height: 0, TimestampMs: genesis}, nil
+			}
+			return checkupChainBlock{}, fmt.Errorf("unexpected block %d", h)
+		},
+	}
+	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
+	tg := resolveCheckupTargets(cc)
+	if len(tg.Accounts) != 1 || tg.Accounts[0].Address != "ScanAcc" {
+		t.Fatalf("旧链账号本应被过滤并回落 scan: %+v", tg.Accounts)
+	}
+}
+
+// ---------- 区块目标:只取索引已收录的高度 ----------
+
+func TestCheckupBlockCandidates(t *testing.T) {
+	got := checkupBlockCandidates(100)
+	want := []uint64{100, 99, 98, 50, 97, 96, 95, 94, 93, 92}
+	if len(got) != len(want) {
+		t.Fatalf("候选数量不对: %v", got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("候选[%d]=%d want %d (%v)", i, got[i], want[i], got)
+		}
+	}
+	// 小高度不越界、不出现 0
+	for _, h := range checkupBlockCandidates(1) {
+		if h == 0 {
+			t.Fatalf("候选不应包含 0: %v", checkupBlockCandidates(1))
+		}
+	}
+}
+
+func TestResolveCheckupTargetsPrefersIndexedBlocks(t *testing.T) {
+	oldDir, oldReg := seedAccountBookDir, seedDatasetRegistryPath
+	seedAccountBookDir = t.TempDir()
+	seedDatasetRegistryPath = filepath.Join(t.TempDir(), "registry.json")
+	t.Cleanup(func() { seedAccountBookDir, seedDatasetRegistryPath = oldDir, oldReg })
+	// 链头附近区块索引还没落库(502),只有 50 和 97 可查
+	newFakeCheckupScan(t, map[string]any{
+		"/index/block/97": map[string]any{"tx_count": json.Number("1")},
+		"/index/block/50": map[string]any{"tx_count": json.Number("1")},
+	})
+	reader := &fakeCheckupReader{
+		head: 100,
+		blockFn: func(h uint64) (checkupChainBlock, error) {
+			return checkupChainBlock{}, fmt.Errorf("unexpected block %d", h)
+		},
+	}
+	cc := &checkupCtx{Ctx: context.Background(), reader: reader}
+	tg := resolveCheckupTargets(cc)
+	want := []uint64{50, 97}
+	if len(tg.Blocks) != len(want) {
+		t.Fatalf("应只保留索引已收录的区块: %+v", tg.Blocks)
+	}
+	for i := range want {
+		if tg.Blocks[i] != want[i] {
+			t.Fatalf("区块目标[%d]=%d want %d (%v)", i, tg.Blocks[i], want[i], tg.Blocks)
+		}
+	}
+}

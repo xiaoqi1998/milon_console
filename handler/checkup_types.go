@@ -24,7 +24,8 @@ const (
 	CheckupCatMissing   = "missing"   // 索引缺失对象/空列表
 	CheckupCatDirty     = "dirty"     // 重读确认后仍不一致(真实差异)
 	CheckupCatBlind     = "blind"     // 盲区:链上无对照,只能索引自洽
-	CheckupCatAPIError  = "api_error" // 接口/链上取数失败
+	CheckupCatAPIError  = "api_error" // 接口/链上取数失败(本服务或链端问题)
+	CheckupCatUpstream  = "upstream"  // 上游 scan 索引异常(传输失败/5xx/scan 内部错误码),不算脏数据
 	CheckupCatInvariant = "invariant" // 不变量违背
 	CheckupCatConfig    = "config"    // 配置漂移
 	CheckupCatObserved  = "observed"  // 观察项(负例被拒但码不同等)

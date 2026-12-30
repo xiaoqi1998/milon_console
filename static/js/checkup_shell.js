@@ -20,6 +20,7 @@
     dirty: '脏数据',
     blind: '盲区',
     api_error: '接口错误',
+    upstream: '上游异常',
     invariant: '不变量',
     config: '配置漂移',
     observed: '观察项',
