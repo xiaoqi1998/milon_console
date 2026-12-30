@@ -100,6 +100,24 @@ func TestCheckupScheduleAPIGetSet(t *testing.T) {
 	}
 }
 
+// waitCheckupIdle 等异步体检 executeRun 协程完全退出: running/active 由该协程
+// 收尾时在 h.mu 下清空,返回 true 即它与 cleanup 对全局变量的访问有锁同步。
+func waitCheckupIdle(h *CheckupHandler, timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for {
+		h.mu.Lock()
+		idle := h.running == "" && h.active == nil
+		h.mu.Unlock()
+		if idle {
+			return true
+		}
+		if !time.Now().Before(deadline) {
+			return false
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestStartCheckupScheduleFirstRun(t *testing.T) {
 	oldDir := checkupDir
 	checkupDir = t.TempDir()
@@ -123,10 +141,12 @@ func TestStartCheckupScheduleFirstRun(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := StartCheckupSchedule(ctx, nil, h)
-	// 最后注册(按 LIFO 最先执行): 先等后台协程退出,再让其它 cleanup 还原 checkupDir 等全局变量。
+	// 最后注册(按 LIFO 最先执行): 先停定时协程并等它和异步体检协程都退出,
+	// 再让其它 cleanup 还原 checkupDir 等全局变量,避免与协程读并发。
 	t.Cleanup(func() {
 		cancel()
 		<-done
+		waitCheckupIdle(h, 3*time.Second)
 	})
 
 	deadline := time.Now().Add(3 * time.Second)
